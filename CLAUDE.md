@@ -1,0 +1,15 @@
+# Baa-ck to Bed
+
+A sleep-aid pixel-art game for phones by Godzill Crafts (studio rules and the team are in `/home/user/landlord-simulator/CLAUDE.md`, "The studio" section). It is a plain static site with no build step and no server.
+
+## Read first
+- `docs/pitch.md`: the greenlit pitch card.
+- `docs/room-notes.md`: every decision the Creative Director made in the Creative Room, then the full conversation. These decisions are final: build on them.
+- `docs/game-design.md`: the design spec (Gus, Game Designer), once it exists.
+
+## House rules
+- Played on a phone: check every UI change at 390×800 (Playwright; Chromium is preinstalled).
+- Dark, low-contrast and calm: no white, no bright flashes.
+- Icon-based UI with tap-to-drill-down. No helper or explanatory text in the UI; tours teach instead.
+- After every change, add an entry to `js/changes.js` (newest first): the build number (commit count on main after the push), the date, and short lines starting with Added, Fixed, Changed or Removed.
+- Team members never commit; Penny (Producer) commits and pushes.
