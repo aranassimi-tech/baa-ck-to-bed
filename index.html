@@ -1,19 +1,21 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d1e">
 <title>Baa-ck to Bed</title>
 <style>
-html,body{margin:0;height:100%;background:#0b0d1e;color:#5a5f8a;font:14px/1.3 monospace;overflow:hidden}
-canvas{display:block;width:100vw;height:100vh;image-rendering:pixelated}
+html,body{margin:0;height:100%;background:#0b0d1e;color:#4a4e7a;font:14px/1.3 monospace;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+body{display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);box-sizing:border-box}
+body.blk,html:has(body.blk){background:#000}
+canvas{display:block;image-rendering:pixelated}
 #ver{position:fixed;right:10px;bottom:8px;font-size:11px;opacity:.5}
+body.run #ver,body.blk #ver{display:none}
 </style></head><body>
 <canvas id="c"></canvas><div id="ver"></div>
 <script src="js/changes.js"></script>
-<script>
-(function(){const c=document.getElementById('c'),x=c.getContext('2d');
-function draw(){c.width=130;c.height=267;x.fillStyle='#0b0d1e';x.fillRect(0,0,130,267);
- x.fillStyle='#141834';x.fillRect(0,190,130,77);x.fillStyle='#262a52';x.beginPath();x.arc(100,40,10,0,7);x.fill();
- x.fillStyle='#0b0d1e';x.beginPath();x.arc(104,37,9,0,7);x.fill();
- x.fillStyle='#3a3f6e';for(const[a,b]of[[12,20],[40,52],[70,18],[22,90],[60,110],[115,80]])x.fillRect(a,b,1,1);}
-draw();document.getElementById('ver').textContent='b'+BB.CHANGES[0].b;})();
-</script></body></html>
+<script src="js/core.js"></script>
+<script src="js/game/night.js"></script>
+<script src="js/game/lock.js"></script>
+<script src="js/main.js"></script>
+<script>document.getElementById('ver').textContent='b'+BB.CHANGES[0].b;</script>
+</body></html>

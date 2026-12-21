@@ -140,3 +140,9 @@ Then in parallel (different files):
 | Bea (QA) / Theo | `tools/sim/nightsim.js`, `tools/tests/` | sheep counts per timer, palette ceiling check, black-screen and wake-lock tests at 390×800 |
 
 Risks: Wake Lock missing or dropped (handled: wall clock, re-request); iPhone has no fullscreen (dark chrome instead); a bright sprite slips in (palette test); a player wakes the screen by accident in bed (10 s ignore plus hold-to-wake).
+
+## 7. The Director's answers (21 Dec 2026, final)
+- Numbers: a very faint number on every hop, brighter when you tap (this replaces "only on tap" above).
+- Sound: a soft ambient loop that fades out with the timer, with a mute icon.
+- Locked field and fence slots: hidden until Career Mode exists.
+- Waking the black screen: press and hold for 2 s.
