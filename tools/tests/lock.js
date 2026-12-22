@@ -16,9 +16,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     const stage = () => pg.evaluate(() => __bb.night.stage());
     const allBlack = () => pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
       for (let i = 0; i < d.length; i += 4) if (d[i] || d[i + 1] || d[i + 2]) return false; return true; });
+    await pg.waitForFunction(() => __bb.night.stage() === 'pick'); await sleep(1200);   // past the fade-in
     const maxCh = await pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
       let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, d[i], d[i + 1], d[i + 2]); return m; });
-    ok(maxCh <= 0x80, 'pick screen dusk ceiling (max channel 0x' + maxCh.toString(16) + ')');
+    ok(maxCh >= 0xc0, 'pick screen bright and colourful (max channel 0x' + maxCh.toString(16) + ')');
     await pg.screenshot({path: path.join(require('os').tmpdir(), 'lock-pick.png')});
     const PL = await pg.evaluate(() => __bb.ui.pick.lay()), m = await at(PL.moons[0].x, PL.moons[0].y); await pg.mouse.click(m.x, m.y); const g = await at(PL.go.x, PL.go.y); await pg.mouse.click(g.x, g.y);
     ok(await stage() === 'run', 'moon then sleep button starts the night'); await sleep(100);

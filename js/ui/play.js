@@ -1,10 +1,10 @@
 // Baa-ck to Bed: ui/play.js, the night (spec 1.3-1.6). Programmer B.
 // draw() ticks BB.night and paints the view with BB.art.draw (dim fallback until art lands); returns the view so main.js
-// can stop the loop on black. The whole field is one tap zone -> BB.night.tap (it routes dream star, golden sheep, field).
+// can stop the loop on black. view.drift 0..1 (smooth over the first 60% of the night): art fades the colourful sunset to dark by it. The whole field is one tap zone -> BB.night.tap (it routes dream star, golden sheep, field).
 // Tours (8.2): the first time each special kind appears (dream, gold, capless, stubborn: once it sits), one slow dim pulse follows it; the kind goes into save.toursSeen.
 // Until art.js sets BB.art.v11 (it draws view.dream, jar, sun and sheep.kind/ring), a plain fallback draws dream stars and the jar.
 (function (B) {
-  const U = B.ui, JR = B.TUNE.play.jar;
+  const U = B.ui, JR = B.TUNE.play.jar, DRIFT = 0.6;   // view.drift reaches 1 at DRIFT of the night
   let t0 = 0, tour = 0, sp = null;   // sp = {kind, t}: the tour pulse on a new special
   B.on('special', e => { const sv = B.save.get(); if (sv.toursSeen.indexOf(e.kind) >= 0) return;
     sp = {kind: e.kind, t: Date.now()}; B.save.set({toursSeen: sv.toursSeen.concat(e.kind)}); });
@@ -37,6 +37,7 @@
     draw(x, now) {
       const v = B.night.tick(now);
       if (v.stage === 'black') return v;
+      if (v.drift == null) v.drift = B.smooth(0, (B.TUNE.night && B.TUNE.night.driftEnd) || DRIFT, v.p || 0);   // 0 colourful sunset -> 1 dark, by ~60% of the night
       if (v.dimmer == null) v.dimmer = U.dimK();   // comfort dim (9.7): art multiplies the scene by view.dimmer; older art, a black overlay
       if (B.art && B.art.draw) { try { B.art.draw(x, v); } catch (e) { own(x, v); } } else own(x, v);
       if (!U.art13()) U.dimmer(x, v.dimmer);

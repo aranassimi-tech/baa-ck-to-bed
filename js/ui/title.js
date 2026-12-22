@@ -48,6 +48,9 @@ window.BB = window.BB || {};
       x.globalAlpha = 1; });
   };
   U.dimmer = (x, k) => { if (!(k < 1)) return; x.globalAlpha = 1 - k; x.fillStyle = '#000'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; };
+  U.undim = fn => {   // run fn with the comfort dim off (title and pick stay bright; the dim toggle is for the night only)
+    const c0 = B.comfort; if (typeof c0 !== 'function' || !c0().dim) return fn();
+    B.comfort = () => Object.assign({}, c0(), {dim: false}); try { return fn(); } finally { B.comfort = c0; } };
   U.dimK = () => U.comfort().dim ? ((B.TUNE.comfort && B.TUNE.comfort.dimmer) || 0.8) : 1;
   const DG = {0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [7, 1, 7, 4, 7], 3: [7, 1, 3, 1, 7], 4: [5, 5, 7, 1, 1], 5: [7, 4, 7, 1, 7],
     6: [7, 4, 7, 5, 7], 7: [7, 1, 1, 2, 2], 8: [7, 5, 7, 5, 7], 9: [7, 5, 7, 1, 7], '.': [0, 0, 0, 0, 2]};
@@ -55,12 +58,12 @@ window.BB = window.BB || {};
     g.forEach((r, j) => { for (let i = 0; i < 3; i++) if (r >> (2 - i) & 1) x.fillRect(px + k * 4 + i, py + j, 1, 1); }); });
   const FT = {B: [6, 5, 6, 5, 6], a: [0, 3, 5, 5, 3], c: [0, 3, 4, 4, 3], k: [4, 5, 6, 5, 5], t: [2, 7, 2, 2, 3], o: [0, 2, 5, 5, 2],
     e: [0, 2, 7, 4, 3], d: [1, 3, 5, 5, 3], '-': [0, 0, 7, 0, 0], ' ': [0, 0, 0, 0, 0], Z: [7, 1, 2, 4, 7], z: [0, 7, 1, 2, 7]};
-  // pixel word, glyphs 3x5 scaled by k; wide(i) -> x stretch of glyph i (the yawn). Centered on cx.
-  U.word = (x, s, cx, py, k, wide) => {
+  // pixel word, glyphs 3x5 scaled by k; wide(i) -> x stretch of glyph i (the yawn); yo(i) -> y offset of glyph i (a wave). Centered on cx.
+  U.word = (x, s, cx, py, k, wide, yo) => {
     const ws = s.split('').map((c, i) => (wide ? wide(i) : 1) * 3 * k), gap = k;
     let px = cx - (ws.reduce((a, b) => a + b, 0) + gap * (s.length - 1)) / 2;
     s.split('').forEach((c, i) => { const g = FT[c] || FT[c.toLowerCase()] || [7, 7, 7, 7, 7], pw = ws[i] / 3;
-      g.forEach((r, j) => { for (let q = 0; q < 3; q++) if (r >> (2 - q) & 1) x.fillRect(px + q * pw, py + j * k, pw, k); });
+      g.forEach((r, j) => { for (let q = 0; q < 3; q++) if (r >> (2 - q) & 1) x.fillRect(px + q * pw, py + (yo ? yo(i) : 0) + j * k, pw, k); });
       px += ws[i] + gap; });
   };
   U.fadeIn = (x, t0, now) => { const a = 1 - Math.min(1, (now - t0) / FADE); if (a <= 0) return;
@@ -79,7 +82,7 @@ window.BB = window.BB || {};
   const ver = document.getElementById('ver');
   if (ver) { ver.addEventListener('pointerdown', e => e.stopPropagation()); ver.addEventListener('click', U.log); }
 
-  let t0 = 0, out = 0;
+  let t0 = 0, out = 0, tapT = 0;
   const TI = {x: 65, y: 112}, SHEEP = {x: 65, y: U.GROUND + 4};
   const total = () => T.titleIn + T.titleYawn + T.titleWait;
   // yawn: the "aa" stretch to 1.9x over titleYawn, hold, then settle back to 1.15x
@@ -90,24 +93,29 @@ window.BB = window.BB || {};
     return i => (i === a || i === a + 1) ? 1 + st : 1;
   }
   U.title = {
-    enter(now) { t0 = now; out = 0; },
+    enter(now) { t0 = now; out = 0; tapT = 0; },
     draw(x, now) {
       const el = now - t0;
       if (U.logOpen()) { t0 += now - (U.seen || now); U.seen = now; } else U.seen = 0;   // the title waits while the changelog is open
       if (!out && el > total()) out = now;
       if (out && now - out > 500) { B.night.go('pick'); return; }
       if (B.art && B.art.draw) {
-        try { B.art.draw(x, {p: 0, dim: 1, stage: 'title', sheep: {x: SHEEP.x, y: SHEEP.y, frame: 0, curl: 1, wobble: 0},
+        const bob = Math.round(1.5 * Math.sin(el / 650)), sq = tapT ? Math.max(0, 1 - (now - tapT) / 400) : 0;   // the sleepy sheep bobs; a tap squashes it
+        try { B.art.draw(x, {p: 0, dim: 1, drift: 0, stage: 'title', sheep: {x: SHEEP.x, y: SHEEP.y + bob + Math.round(2 * sq), frame: 0, curl: 1, wobble: Math.sin(el / 1300) * 0.5},
           nums: [], ripples: [], stars: U.STARS.map(s => ({x: s[0], y: s[1], a: 1})), line: {text: '', a: 0}, fade: 0, dimmer: 1}); }
         catch (e) { U.bg(x, 1); }
-      } else { U.bg(x, 1); U.moon(x, 100, 40, 7, 4, '#0b0d1e'); U.blob(x, SHEEP.x, SHEEP.y, 1); }
-      U.flock(x, 'title'); U.dimmer(x, U.dimK());   // the flock sits in the scene, so the dimmer covers both
-      const s = (B.TEXT && B.TEXT.title) || 'Baa-ck to Bed';
-      x.globalAlpha = 0.55 * B.smooth(0, T.titleIn, el); x.fillStyle = '#4a4e7a';
-      U.word(x, s, TI.x, TI.y, 2, wide(el, s)); x.globalAlpha = 1;
+      } else { U.bg(x, 1); U.moon(x, 100, 40, 7, 4, '#0b0d1e'); U.blob(x, SHEEP.x, SHEEP.y + Math.round(1.5 * Math.sin(el / 650)), 1); }
+      U.flock(x, 'title');
+      const s = (B.TEXT && B.TEXT.title) || 'Baa-ck to Bed', C = U.UI || {}, wv = i => Math.round(1.5 * Math.sin(el / 420 - i * 0.6));   // letters ride a slow wave
+      const ti = B.smooth(0, T.titleIn, el), pop = 1 + 0.25 * (1 - B.smooth(0, 1, Math.min(1, el / T.titleIn))) * Math.sin(Math.min(1, el / T.titleIn) * Math.PI);
+      x.save(); x.translate(TI.x, TI.y + 5); x.scale(pop, pop); x.translate(-TI.x, -TI.y - 5);
+      x.globalAlpha = ti; x.fillStyle = C.dark || '#3a1d4a';   // a plum outline and drop, cream letters with a gold underside
+      [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 2], [0, 2], [2, 2]].forEach(d => U.word(x, s, TI.x + d[0], TI.y + d[1], 2, wide(el, s), wv));
+      x.fillStyle = C.on || '#ffd166'; U.word(x, s, TI.x, TI.y, 2, wide(el, s), wv);
+      x.fillStyle = C.ink || '#fff1c9'; x.save(); x.beginPath(); x.rect(0, 0, B.W, TI.y + 5); x.clip(); U.word(x, s, TI.x, TI.y, 2, wide(el, s), wv); x.restore(); x.restore(); x.globalAlpha = 1;
       U.fadeIn(x, t0, now);
       if (out) { x.globalAlpha = Math.min(1, (now - out) / 500); x.fillStyle = '#000'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; }
     },
-    tap(p, now) { if (!out) out = now; }
+    tap(p, now) { if (!out) { out = now; tapT = now; } }
   };
 })(window.BB);

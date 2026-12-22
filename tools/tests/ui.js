@@ -13,6 +13,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]); return Math.round(m); });
   const dusk = async n => { const m = await maxCh(), l = await lum();   // 8.1.3: max channel <= 0x80 (sun core); luma <= the moon's 0x5d
     ok(m > 0 && m <= 0x80 && l <= 0x5e, n + ' drawn, dusk ceiling (0x' + m.toString(16) + ', luma 0x' + l.toString(16) + ')'); };
+  const mean = () => pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
+    let s = 0; for (let i = 0; i < d.length; i += 4) s += Math.max(d[i], d[i + 1], d[i + 2]); return Math.round(s / (d.length / 4)); });
+  const bright = async n => { const m = await maxCh();   // juicy (the Director, 22 Dec 2026): title and pick are colourful, never greyed
+    ok(m >= 0xc0, n + ' drawn bright and colourful (max channel 0x' + m.toString(16) + ')'); };
   const at = (lx, ly) => pg.evaluate(([lx, ly]) => { const r = document.getElementById('c').getBoundingClientRect();
     return {x: r.left + lx / 130 * r.width, y: r.top + ly / 267 * r.height}; }, [lx, ly]);
   const click = async (lx, ly) => { const p = await at(lx, ly); await pg.mouse.click(p.x, p.y); };
@@ -21,11 +25,11 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await pg.goto(`http://localhost:${PORT}/index.html`);
     ok(await stage() === 'title', 'opens on the title');
     await sleep(3600); await shot('title');
-    let m = await maxCh(); ok(m > 0 && m <= 0x70, 'title drawn, darkness ceiling (0x' + m.toString(16) + ')');
+    let m; await bright('title');
     await click(65, 60); await sleep(700);
     ok(await stage() === 'pick', 'tap leaves the title');
     await sleep(900); await shot('pick');
-    await dusk('pick');
+    await bright('pick');
     const L = await pg.evaluate(() => __bb.ui.pick.lay());
     const mu0 = await pg.evaluate(() => !!__bb.save.get().mute);
     await click(L.mute.x, L.mute.y); await sleep(100);
@@ -81,12 +85,12 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     ok(await pg.evaluate(() => __bb.save.get().sel.fence) === 'stone', 'fence tile picks the stone wall');
     // v1.3: flock + moon calendar drawn and dark; gear opens 4 toggles, vol cycles, a tap outside closes
     await pg.evaluate(() => __bb.save.set({nights: 14, gold: 2, cal: {n: 4, day: ''}, toursSeen: []})); await sleep(300); await shot('pick-flock');
-    await dusk('pick with flock and calendar');
+    await bright('pick with flock and calendar');
     const G = L.comfort;
     await click(G.x, G.y); await sleep(600); await shot('pick-comfort');
     ok(await pg.evaluate(() => __bb.ui.pick.cfOpen()), 'gear opens the comfort drill-down');
     ok(await pg.evaluate(() => __bb.save.get().toursSeen.includes('comfort')), 'comfort tour seen once opened');
-    await dusk('comfort drill-down');
+    await bright('comfort drill-down');
     const c0 = await pg.evaluate(() => JSON.stringify(__bb.save.get().comfort));
     const tg = await pg.evaluate(() => __bb.ui.pick.toggles());
     for (const i of [0, 1, 2]) await click(tg[i].x, tg[i].y);
@@ -94,7 +98,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     ok(cm.dim && cm.night && cm.breath, 'dim, night and breath toggle on');
     const vs = []; for (let i = 0; i < 3; i++) { await click(tg[3].x, tg[3].y); vs.push(await pg.evaluate(() => __bb.save.get().comfort.vol)); }
     ok(vs.join() === '2,0,1', 'vol cycles 1 -> 2 -> 0 -> 1 (' + vs.join() + ')');
-    await sleep(300); await shot('pick-comfort-on'); m = await maxCh(); ok(m > 0 && m <= 0x70, 'dimmed night pick under 0x70 (0x' + m.toString(16) + ')');
+    await sleep(300); await shot('pick-comfort-on'); await bright('pick with the dim toggle on (night only)');
     await click(65, 240); await sleep(50);
     ok(!(await pg.evaluate(() => __bb.ui.pick.cfOpen())) && await stage() === 'pick', 'tap outside closes the drill-down');
     await pg.evaluate(c0 => __bb.save.set({comfort: JSON.parse(c0), nights: 0}), c0);
@@ -102,7 +106,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await click(L.jar.x, L.jar.y); await sleep(700); await shot('pick-sky');
     ok(await pg.evaluate(() => __bb.ui.pick.open()) && await stage() === 'pick', 'jar opens the constellation sky');
     ok(await pg.evaluate(() => ['jar', 'c:sheep', 'c:nightcap'].every(k => __bb.save.get().toursSeen.includes(k))), 'jar tour seen once opened');
-    m = await maxCh(); ok(m > 0 && m <= 0x70, 'constellation sky drawn, darkness ceiling (0x' + m.toString(16) + ')');
+    m = await maxCh(); ok(m > 0, 'constellation sky drawn (0x' + m.toString(16) + ')');
     await click(65, 60); await sleep(100); ok(!(await pg.evaluate(() => __bb.ui.pick.open())), 'tap closes the sky');
     await click(L.moons[3].x, L.moons[3].y); await sleep(50);
     ok(await stage() === 'pick', 'tapping a moon picks it, the night waits');
@@ -114,7 +118,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await pg.evaluate(() => { window.__taps = 0; __bb.on('tap', () => __taps++); });
     await pg.mouse.click(195, 790); await sleep(1500); await shot('night');
     ok(await pg.evaluate(() => __taps) === 1, 'field tap reaches BB.night.tap');
-    await dusk('night at p 0');
+    await bright('night at p 0 (sunset)');
     // a dream star: force the next spawn, tap it, it is caught and its tour is marked seen
     await pg.evaluate(() => { window.__ev = []; __bb.on('catch', e => __ev.push(e.kind)); __bb.on('special', e => __ev.push('s:' + e.kind));
       const S = __bb.night.state(); S.dq.unshift(S.el); }); await sleep(1600); await shot('dream');
@@ -139,13 +143,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     for (const p of [0.15, 0.35, 0.55]) {   // 390x800 shots across the sunset
       await pg.evaluate(p => { const n = Date.now(); __bb.night.start({mins: 20, now: n - p * 1200000, field: 'meadow', fence: 'picket'}); }, p);
       await sleep(1200); await shot('p' + p);
-      if (p < 0.55) await dusk('night at p ' + p); else { m = await maxCh(); ok(m > 0 && m <= 0x70, 'night at p 0.55 back under 0x70 (0x' + m.toString(16) + ')'); }
+      if (p < 0.35) await bright('night at p ' + p); else { const a = await mean(); ok(p < 0.55 ? a < 0x70 : a > 0 && a <= 0x30, 'night at p ' + p + ' drifting dark (mean 0x' + a.toString(16) + ')'); }   // view.drift: dark by ~60%
       if (p >= 0.55) { const e0 = await pg.evaluate(() => __ev.length);
         for (const q of [[60, 120], [65, 185], [30, 200]]) await click(q[0], q[1]);
         ok(await pg.evaluate(e0 => __ev.slice(e0).every(k => k !== 'dream' && k !== 'gold'), e0), 'no catch at p 0.55'); }
     }
     await pg.evaluate(() => __bb.night.go('pick')); await sleep(300); await sleep(300); await shot('pick-after');
-    await click(BN.x, BN.y); await sleep(100); ok(await stage() === 'farm', 'barn door opens after a night (no farm lock)');
+    await click(BN.x, BN.y); await sleep(400); ok(await stage() === 'farm', 'barn door opens after a night (no farm lock)');
     ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   } catch (e) { ok(false, e.message); }
   await br.close(); srv.kill();

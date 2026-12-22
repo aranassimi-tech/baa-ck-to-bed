@@ -9,7 +9,7 @@ A sleep-aid pixel-art game for phones by Godzill Crafts (studio rules and the te
 
 ## House rules
 - Played on a phone: check every UI change at 390×800 (Playwright; Chromium is preinstalled).
-- Sleep Mode (title, pick, night) is dark, low-contrast and calm: no white, no bright flashes. The daytime farm is bright and colourful (the Director, 22 Dec 2026).
+- The whole game is colourful and juicy, with lively animations (the Director, 22 Dec 2026, replacing the old "Sleep Mode stays dark" rule). The night starts as a colourful sunset and fades to dark as you drift off, so it still helps you sleep.
 - Icon-based UI with tap-to-drill-down. No helper or explanatory text in the UI; tours teach instead.
 - After every change, add an entry to `js/changes.js` (newest first): the build number (commit count on main after the push), the date, and short lines starting with Added, Fixed, Changed or Removed.
 - Team members never commit; Penny (Producer) commits and pushes.
