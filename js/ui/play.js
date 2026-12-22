@@ -19,6 +19,23 @@
   }
   function quit() { if (!B.night.quit()) return; document.body.classList.remove('run'); B.lock && (B.lock.unfull && B.lock.unfull(), B.lock.wakeOff && B.lock.wakeOff()); B.sound && B.sound.stop && B.sound.stop(); }
   let t0 = 0, tour = 0, sp = null;   // sp = {kind, t}: the tour pulse on a new special
+  // Breathe with Puff (docs/sleep-play.md 3): while a set reads input a press waits pressMs: lifted sooner it is the field tap (on release),
+  // held longer it is a breath hold (BB.night.hold). Cue words and set 1's count under Puff on ui2; sound and the Android tick on puff events.
+  const PT = B.TUNE.puff; let ph = null, pHint = 0;   // ph: the press {t, id, x, y, h}; pHint: when the first-night hint started
+  B.on('special', e => { if (e.kind === 'puff' && B.save.get().toursSeen.indexOf('puff') < 0) pHint = Date.now(); });
+  B.on('puff', e => { const st = B.night.state(), p = st ? st.el / Math.max(1, B.night.len()) : 0, rest = e.state === 'rest' || e.state === 'drift';
+    const lv = (rest ? 0.4 : 1) * (1 - B.smooth(B.TUNE.play.endP, PT.swellEnd, p)); B.sound && B.sound.puff && lv > 0.01 && B.sound.puff(e.state, e.ms, lv);
+    const q = PT.sets[e.set]; if (q && q.buzz && e.held && B.sound && B.sound.buzz) { if (e.state === 'in') B.sound.buzz(PT.buzzIn); else if (e.state === 'out') B.sound.buzz(PT.buzzOut); } });
+  const CUE = {in: 'puff.in', hold: 'puff.hold', out: 'puff.out'}, CUEF = {in: 'Breathe in...', hold: 'Hold...', out: 'And out...'};
+  function cue(k, n) { const L = B.TEXT && B.TEXT.ui && B.TEXT.ui.puff && B.TEXT.ui.puff[k + 'V']; return L && L.length ? L[n % L.length] : U.T(CUE[k], CUEF[k]); }
+  function puffWords(u, v, now) {
+    const q = v.puff; if (!q) return; const k = (v.dim == null ? 1 : v.dim) * (v.dimmer || 1) * (1 - (v.fade || 0)), d = Math.max(0, Math.min(1, v.drift || 0));
+    const col = (B.mix || ((a, b) => b))('#d8cfee', '#8a86b8', d), e = Math.min(1, q.ph * 6, (1 - q.ph) * 6);   // fade in and out over a phase
+    if (q.cue) U.say(u, cue(q.cue, B.save.get().nights), q.x, q.y + 10, {style: 'night', color: col, size: 5.5, a: PT.cueA * k * e, max: 110});
+    if (q.count != null) u.text(String(q.count), q.x, q.y + 19.5, {size: 7, color: col, a: PT.countA * k * Math.min(1, e * 2)});
+    const h = pHint ? now - pHint : 1e9; if (h < PT.hintMs) U.say(u, U.T('puff.hint', 'Hold as Puff breathes in'), B.W / 2, 104, {style: 'night', color: col, size: 5, max: 120,
+      a: 0.8 * k * Math.min(1, h / 600, (PT.hintMs - h) / 800)});
+  }
   B.on('special', e => { const sv = B.save.get(); if (sv.toursSeen.indexOf(e.kind) >= 0) return;
     sp = {kind: e.kind, t: Date.now()}; B.save.set({toursSeen: sv.toursSeen.concat(e.kind)}); });
   function extra(x, v) {             // plain fallback for the v1.1 view fields
@@ -67,12 +84,14 @@
     rows.forEach((r, i) => { const n = Math.max(0, Math.min(r.length, left)); left -= r.length + 1; if (!n) return;
       const x0 = B.W / 2 - u.textW(r, o) / 2; u.text(r.slice(0, n), x0, 120 + i * 8.5, {size: 6, weight: 700, color: col, align: 'left', a}); });
   }
+  function field(x, y, now) { tour = 0; B.night.tap(Math.max(0, Math.min(B.W, x)), Math.max(0, Math.min(B.H, y)), now); }
   let lv = null;   // the last view, for cap()
   U.play = {
-    up(p, now, id) { if (bh && (id == null || bh.id == null || bh.id === id)) bh = null; },
+    up(p, now, id) { if (bh && (id == null || bh.id == null || bh.id === id)) bh = null;
+      if (ph && (id == null || ph.id == null || ph.id === id)) { const q = ph; ph = null; if (q.h) B.night.hold(false, now); else field(q.x, q.y, now); } },
     move(p, now, id) { if (bh && (id == null || bh.id === id) && Math.hypot(p.x - BK.x, p.y - BK.y) > BK.hit + 6) bh = null; },
     back: () => BK, quit: () => quit(),
-    enter(now) { bh = null; hint = 0; t0 = now; tour = B.save.get().nights ? 0 : now; },
+    enter(now) { bh = null; hint = 0; ph = null; pHint = 0; t0 = now; tour = B.save.get().nights ? 0 : now; },
     // frame rate (the calm night needs no 60 fps; battery in bed): 30 fps, 20 once dim and drifting; after the first minute, once dim, 1.5x density
     cap(now) { const v = lv; if (!v || v.stage !== 'run' || now - t0 < 800) return 0; const st = B.night.state(), el = st ? st.el : 0, lo = (v.drift || 0) >= 0.5;
       if (B.dprCap) B.dprCap(lo && el > 60000 ? 1.5 : 2); return lo ? 50 : 33; },
@@ -83,10 +102,11 @@
       if (v.dimmer == null) v.dimmer = U.dimK();   // comfort dim (9.7): art multiplies the scene by view.dimmer; older art, a black overlay
       const hi = !!B.ui2, va = hi ? Object.assign({}, v, {nums: [], line: {text: '', a: 0}}) : v;   // numbers go to the hi-res layer: crisp, the same fade
       if (B.art && B.art.draw) { try { B.art.draw(x, va); } catch (e) { own(x, va); } } else own(x, va);
-      if (hi) { nums(B.ui2, v); words(B.ui2, v); }
+      if (hi) { nums(B.ui2, v); words(B.ui2, v); puffWords(B.ui2, v, now); }
+      if (ph && !ph.h && now - ph.t >= PT.pressMs) { ph.h = true; B.night.hold(true, now, ph.t); }   // the press became a breath hold
       if (!U.art13()) U.dimmer(x, v.dimmer);
       if (!(B.art && B.art.v11)) extra(x, v);
-      if (sp) { const o = sp.kind === 'dream' ? v.dream && v.dream[0] : v.sheep && v.sheep.kind === sp.kind ? {x: v.sheep.x, y: v.sheep.y - 6} : null;
+      if (sp) { const o = sp.kind === 'puff' ? v.puff && {x: v.puff.x - 1, y: v.puff.y - 8} : sp.kind === 'dream' ? v.dream && v.dream[0] : v.sheep && v.sheep.kind === sp.kind ? {x: v.sheep.x, y: v.sheep.y - 6} : null;
         const sh = v.sheep || {}, sub = sp.kind === 'stubborn';   // the stubborn pulse waits until it sits; caught or capped ends it
         if (sub && o && !sp.sat && sh.sit) { sp.sat = 1; sp.t = now; }
         const u = now - sp.t; if (!o || o.glide > 0 || sh.ring > 0 || (sp.kind === 'capless' && sh.capDrop > 0) || (sub && sp.sat && !sh.sit) || u > (sub && !sp.sat ? 20000 : 8000) || v.p >= B.TUNE.play.endP) sp = null;
@@ -101,6 +121,7 @@
       return v;
     },
     tap(p, now, id) { if (Math.hypot(p.x - BK.x, p.y - BK.y) <= BK.hit) { bh = {t: now, id}; hint = now; return; }   // the back button: hold, never a tap
-      tour = 0; B.night.tap(Math.max(0, Math.min(B.W, p.x)), Math.max(0, Math.min(B.H, p.y)), now); }
+      if (B.night.puffLive && B.night.puffLive()) { if (!ph) ph = {t: now, id, x: p.x, y: p.y, h: false}; return; }   // tap or breath: decided by the lift
+      field(p.x, p.y, now); }
   };
 })(window.BB);

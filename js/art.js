@@ -297,6 +297,65 @@ window.BB = window.BB || {};
   // ---------- drift: the key palettes; gold sheep and gold stars come from the palette's gold keys ----------
   const TS = T.sky || {};
   const GOLDP = typeof WeakMap !== 'undefined' ? new WeakMap() : null;   // the golden sheep's palette, made once per palette
+  // ---------- v2.3 night extras (spec 12.1): lanterns, lilac / mint wool, sleepy moon, aurora, shooting stars; all fade with dim(p) ----------
+  //   view.extras (ids) else the save's owned list; view.dye else the worn dye. EX is reused each frame (no allocation).
+  const EX = {on: {}, dye: null, p: 0, st: '', mt: [0, 0, 0], prev: 0}, EXIDS = ['lanterns', 'dyelilac', 'moonface', 'aurora', 'dyemint', 'meteors'];
+  const DYEC = {dyelilac: '#c6a6ec', dyemint: '#9fe0c4'}, DYEP = {};
+  function exSet(v) { const L = v.extras || (B.save && B.save.get().unlocked.extras) || [], o = EX.on; EXIDS.forEach(k => { o[k] = L.indexOf(k) >= 0; });
+    const d = v.dye !== undefined ? v.dye : B.farm && B.farm.dye ? B.farm.dye() : null; EX.dye = d && DYEC[d] ? d : null;
+    const p = v.p || 0; if (v.stage !== EX.st || p < EX.prev - 0.05) EX.mt.fill(0); EX.st = v.stage; EX.prev = EX.p = p; }
+  const lumOf = h => { const n = parseInt(h.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255); };
+  const toneOf = (c, ref) => { const n = parseInt(c.slice(1), 16), k = Math.min(1.15, lumOf(ref) / Math.max(1, lumOf(c))), q = v => Math.max(0, Math.min(255, Math.round(v * k)));
+    return '#' + [n >> 16, n >> 8 & 255, n & 255].map(v => q(v).toString(16).padStart(2, '0')).join(''); };   // the dye's hue at the wool's brightness
+  const dyePal = (q, d) => { const m = DYEP[d] || (DYEP[d] = new WeakMap()); let g = m.get(q); if (!g) { const c = DYEC[d];
+    g = Object.assign({}, q, {wool: mx(q.wool, toneOf(c, q.wool), 0.35), woolHi: mx(q.woolHi, toneOf(c, q.woolHi), 0.35), woolSh: mx(q.woolSh, toneOf(c, q.woolSh), 0.35)}); m.set(q, g); } return g; };
+  // lanterns: a sagging cord between the outer posts with three round paper lanterns; sprites (Theo's rimSpr), lit ones fade in over the unlit
+  const LAN = {x: 0, y: 0}, LX = [0.8, 6.5, 12.2];                      // LAN = the fence anchor while a sprite draws; LX lantern x from the fence's left
+  const cordY = u => -9.3 + 1.5 * 4 * u * (1 - u);                     // the cord's sag, u 0..1 from the left post to the right
+  function lantern1(lx, ly, lit) {           // one lantern hanging from the cord at (lx, ly): cap, round ribbed paper body, bottom cap, tassel
+    const warm = mx(P.moon, '#ffb46a', 0.55), body = lit ? warm : mx(P.fenceSh, '#a0705a', 0.3), cap = mx(P.out, '#a83c5e', 0.35);
+    X.beginPath(); X.moveTo(lx, ly); X.lineTo(lx, ly + 0.9); X.strokeStyle = P.out; X.lineWidth = 0.3; X.stroke();
+    ell(lx, ly + 3.1, 1.7, 1.95, 0, body, 0.32);
+    X.save(); X.beginPath(); X.ellipse(lx, ly + 3.1, 1.55, 1.8, 0, 0, TAU); X.clip();
+    if (lit) { X.globalAlpha *= 0.9; ell(lx - 0.15, ly + 3.3, 0.85, 1.25, 0, mx(P.moon, '#ffffff', 0.4), 0); X.globalAlpha /= 0.9; }
+    X.strokeStyle = lit ? mx(warm, P.out, 0.35) : mx(body, P.out, 0.35); X.lineWidth = 0.18;
+    X.beginPath(); X.ellipse(lx - 0.6, ly + 3.1, 0.75, 1.95, 0, 0, TAU); X.moveTo(lx + 1.35, ly + 3.1); X.ellipse(lx + 0.6, ly + 3.1, 0.75, 1.95, 0, 0, TAU); X.stroke(); X.restore();
+    rr(lx - 1.05, ly + 0.8, 2.1, 0.72, 0.3, cap, 0.25); rr(lx - 0.8, ly + 4.85, 1.6, 0.6, 0.25, cap, 0.25);
+    X.beginPath(); X.moveTo(lx, ly + 5.45); X.lineTo(lx, ly + 6.3); X.strokeStyle = cap; X.lineWidth = 0.35; X.stroke();
+    if (lit) { X.globalAlpha *= 0.7; ell(lx - 0.75, ly + 2.3, 0.3, 0.55, 0.3, '#ffffff', 0); X.globalAlpha /= 0.7; }
+  }
+  function lanCord() { const L = LAN.x - 6.5, y = LAN.y; X.beginPath(); X.moveTo(L - 0.4, y + cordY(0)); X.quadraticCurveTo(L + 6.5, y + cordY(0.5) * 2 - cordY(0), L + 13.4, y + cordY(1));
+    X.strokeStyle = P.out; X.lineWidth = 0.32; X.stroke(); circ(L - 0.4, y + cordY(0), 0.4, P.out, 0); circ(L + 13.4, y + cordY(1), 0.4, P.out, 0); }
+  const lanY = i => LAN.y + cordY((LX[i] + 0.4) / 13.8);
+  const LOFF = () => { lanCord(); for (let i = 0; i < 3; i++) lantern1(LAN.x - 6.5 + LX[i], lanY(i), false); };
+  const LON = [0, 1, 2].map(i => () => lantern1(LAN.x - 6.5 + LX[i], lanY(i), true));
+  function lanterns(x, y, sk) {              // they go out one by one from p 0.85 to 0.95 (the lit sprite fades over the unlit one)
+    LAN.x = x; LAN.y = y; const L = x - 6.5, warm = mx(P.moon, '#ffb46a', 0.55);
+    rimSpr(sk, 'lanOff', L - 1.4, y - 10.6, 16.4, 9.6, LOFF);
+    for (let i = 0; i < 3; i++) { const a = 1 - sm(0.85 + i * 0.033, 0.85 + (i + 1) * 0.033, EX.p); if (!(a > 0.01)) continue; const lx = L + LX[i], ly = lanY(i), a0 = X.globalAlpha;
+      glowAt(lx, ly + 3.1, 4.6, warm, 0.45 * a); X.globalAlpha = a0 * a; rimSpr(sk, 'lanOn' + i, lx - 2.3, ly - 0.6, 4.6, 7.4, LON[i]); X.globalAlpha = a0; } }
+  // the sleepy moon: a proper nightcap on the top horn, the tip flopping over the lit edge; the eyes open once at the start and close by p 0.3
+  const MCAP = {x: 0, y: 0, r: 9};
+  const MCAPF = () => { X.save(); X.translate(MCAP.x + MCAP.r * 0.4, MCAP.y - MCAP.r * 0.8); X.rotate(0.62); X.scale(-1, 1); nightcap(0, 0, -0.8, MCAP.r / 9 * 1.2, P.cap, P.capSh, P.pom); X.restore(); };
+  function moonFace(x, y, r) {
+    const e = 1 - sm(0.12, 0.3, EX.p);
+    if (e > 0.05) { const a0 = X.globalAlpha; X.globalAlpha = a0 * e; circ(x + r * 0.66, y - r * 0.1, r * 0.2, P.moon, 0); circ(x + r * 0.66, y - r * 0.08, r * 0.12, P.out, 0); circ(x + r * 0.62, y - r * 0.14, r * 0.04, '#ffffff', 0); X.globalAlpha = a0; }
+    MCAP.x = x; MCAP.y = y; MCAP.r = r; const T = X.getTransform();
+    if (!B.cache || T.b || T.c || !(T.a > 0)) return MCAPF();
+    const ox = x - r * 0.75, oy = y - r * 2.1;                    // the cap's sprite box, carried with the moon (drawn relative to it, so one sprite serves every spot)
+    const c = B.cache('mcap|' + pid(P) + '|' + r, r * 2.2, r * 1.8, g => { const X0 = X; X = g; g.translate(-ox, -oy); try { MCAPF(); } finally { X = X0; } }, T.a);
+    X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(c, Math.round(T.e + ox * T.a), Math.round(T.f + oy * T.d)); X.restore(); }
+  function aurora(y0) {                      // a faint violet-teal ribbon over the hills, p 0.40-0.80; drifts 1 unit every 2 s
+    const a = 0.3 * sm(0.4, 0.5, EX.p) * (1 - sm(0.7, 0.8, EX.p)); if (!(a > 0.01)) return false; const dx = (NOW / 2000) % 130;
+    const band = (col, w, k, off) => { X.beginPath(); for (let i = 0; i <= 26; i++) { const xx = i * 5, yy = y0 + off + 4 * Math.sin((xx + dx) / 19) + 2 * Math.sin((xx - dx) / 9); i ? X.lineTo(xx, yy) : X.moveTo(xx, yy); }
+      X.strokeStyle = col; X.lineWidth = w; X.lineCap = 'round'; alpha(a * k, () => X.stroke()); };
+    band('#8a6ad8', 16, 0.18, 0); band('#8a6ad8', 10, 0.25, 0); band('#5ac8b8', 7, 0.3, 4); band('#5ac8b8', 3.5, 0.4, 4); band('#b8a0f0', 1.4, 0.45, -1); return true; }
+  const MET = [0.6, 0.68, 0.76], MXY = [[30, 30, 70, 52], [100, 22, 58, 46], [20, 48, 64, 64]];
+  function meteors() {                       // one at a time; each crosses in 3 s with a 6-unit tail; nothing to tap
+    for (let i = 0; i < 3; i++) { if (EX.p < MET[i]) continue; if (!EX.mt[i]) { if (EX.p > MET[i] + 0.04) { EX.mt[i] = -1; continue; } EX.mt[i] = NOW; } if (EX.mt[i] < 0) continue; const k = (NOW - EX.mt[i]) / 3000; if (k >= 1 || k < 0) continue;
+      const q = MXY[i], hx = q[0] + (q[2] - q[0]) * k, hy = q[1] + (q[3] - q[1]) * k, ln = Math.hypot(q[2] - q[0], q[3] - q[1]), ux = (q[2] - q[0]) / ln, uy = (q[3] - q[1]) / ln;
+      const f = Math.min(1, k * 5, (1 - k) * 4); for (let j = 0; j < 3; j++) alpha(f * (0.6 - j * 0.18), () => line([[hx - ux * j * 2, hy - uy * j * 2], [hx - ux * (j + 1) * 2, hy - uy * (j + 1) * 2]], P.moon, 0.7 - j * 0.15));
+      alpha(f, () => circ(hx, hy, 0.6, P.moon, 0)); return; } }
   const goldPal = q => { let g = GOLDP && GOLDP.get(q); if (!g) { g = Object.assign({}, q, {wool: q.goldN, woolHi: q.goldNHi, woolSh: mx(q.goldN, q.out, 0.3)}); if (GOLDP) GOLDP.set(q, g); } return g; };
 
   // ---------- scene: a soft gradient sky, sun or moon, round hills, the field ----------
@@ -322,7 +381,8 @@ window.BB = window.BB || {};
     if (o.sun) { const sy = o.sun.y + (SINK ? Math.min(MO.sunMax, (NOW - T0) / MO.sunSink) : 0), r = ((TS.sun && TS.sun.r) || 8) + 13; sun(o.sun.x, sy); boxes.push(o.sun.x - r, sy - r, o.sun.x + r, sy + r); }   // behind the hills; on title and pick it sinks slowly
     if (withMoon) { const m = o.moon || MOON0;
       if (m.a > 0) { const hp = CALM > 0.2 ? 0.5 + 0.5 * Math.sin(NOW / MO.sunGlow * Math.PI) : 0;
-        alpha(Math.min(1, m.a), () => { glowAt(m.x, m.y, G.moon.r + 7 + hp, P.halo, 0.6); moonShape(m.x, m.y, G.moon.r, 0.32, P.moon, null, P.moonSh, LW, true); }); const r = G.moon.r + 10; boxes.push(m.x - r, m.y - r, m.x + r, m.y + r); } }
+        alpha(Math.min(1, m.a), () => { glowAt(m.x, m.y, G.moon.r + 7 + hp, P.halo, 0.6); moonShape(m.x, m.y, G.moon.r, 0.32, P.moon, null, P.moonSh, LW, true); if (o.ex && EX.on.moonface) moonFace(m.x, m.y, G.moon.r); }); const r = G.moon.r + 10; boxes.push(m.x - r, m.y - r, m.x + r, m.y + r); } }
+    if (o.ex && EX.on.aurora && aurora(fy - 14)) boxes.push(0, fy - 30, B.W, fy + 4);   // v2.3: behind the hills
     if (!bw) lay(fk, ff, fy);
     else if (boxes.length) { const fc = B.cache(fk, B.W, B.H - fy, q => { X = q; q.translate(0, -fy); try { ff(); } finally { X = X0; } }), oy = Math.round(T.f + fy * T.d);
       X.save(); X.setTransform(1, 0, 0, 1, Math.round(T.e), 0);
@@ -495,7 +555,7 @@ window.BB = window.BB || {};
   };
 
   // ---------- full view ----------
-  let LSTAGE = '', LDRAW = 0, TT0 = 0; const SO = {sit: 0, capDrop: 1}, SH = {x: 0, y: 0, fr: 0, cu: 0, wob: 0, gp: null, wk: 0, sx: 1, sy: 1};
+  let LSTAGE = '', LDRAW = 0, TT0 = 0; const PFO = {a: 1, ring: 0, held: false, p: 0, field: ''}, SO = {sit: 0, capDrop: 1}, SH = {x: 0, y: 0, fr: 0, cu: 0, wob: 0, gp: null, wk: 0, sx: 1, sy: 1};
   const FV = {id: '', fill: 0, gold: 0, p: 0, J: null}, HOPH = [9, 6, 3], MPU = [0.65, 0.85, 1, 0.85];
   function fenceNow() { A.fence(X, FV.id, G.fenceX, G.ground, P); }
   function jarNow() { const J = FV.J; jar(J.x, J.y, J.w, J.h, FV.fill, FV.gold, FV.p); }
@@ -543,17 +603,20 @@ window.BB = window.BB || {};
     clock(v.now); const ti = v.stage === 'title'; CALM = ti ? 1 : calmAt(p); SINK = ti;
     if (ti && (LSTAGE !== 'title' || Math.abs(NOW - LDRAW) > 1500 || NOW < TT0)) TT0 = NOW; LSTAGE = v.stage; LDRAW = NOW;   // Kai: the title entrance clock
     const sunO = v.sun || (v.stage === 'title' && p < 0.15 && TS.sun ? sunAt() : null);   // the title sits in the sunset
-    scene(field, true, {sky: sk, sun: sunO, moon: v.moon, p});
+    const ex = !ti && v.stage !== 'black'; if (ex) exSet(v);
+    scene(field, true, {sky: sk, sun: sunO, moon: v.moon, p, ex});
     const st = v.stars || [], sa = v.stage === 'title' ? 0.35 + 0.65 * sm(0.1, 0.45, p) : 1;   // the first stars only peek through a sunset
     st.forEach((s, i) => { if (!s.c) star(s.x, s.y, s.k == null ? i : s.k, s.a * sa); });   // k keeps each star's sparkle
     skyExtras(st.filter(s => s.c));            // constellations and plain extra stars (after index 11)
+    if (ex && EX.on.meteors) meteors();
     const J = T.play && T.play.jar;
     if (v.stage !== 'title') {                 // the title sheep sleeps alone
       FV.id = fence; rimSpr(sk, 'fe|' + fence, G.fenceX - 12, G.ground - 20, 24, 23, fenceNow);   // Theo: cached with the rim baked in
+      if (ex && EX.on.lanterns) lanterns(G.fenceX, G.ground, sk);
       if (J && v.jar) { FV.fill = v.jar.fill; FV.gold = v.jar.gold; FV.p = p; FV.J = J; rimSpr(sk, 'jr|' + v.jar.fill + '|' + v.jar.gold + '|' + Math.round(p * 40), J.x - 5, J.y - J.h - 7, J.w + 10, J.h + 10, jarNow); }
     }
     const s = v.sheep;
-    if (s) { const q = P, gp = s.kind === 'gold' ? goldPal(q) : q;
+    if (s) { const q = P, gp = s.kind === 'gold' ? goldPal(q) : ex && EX.dye ? dyePal(q, EX.dye) : q;
       SO.sit = s.sit; SO.capDrop = s.capDrop; let sx = s.x, sy = s.y, fr = s.frame, cu = s.curl, wk = s.walk;
       if (ti) { const u = NOW - TT0;             // the title sheep hops in from the left: three hops, a landing squat, then it curls up
         if (u < MO.hopIn) { const k = u / MO.hopIn, hop = Math.min(2, Math.floor(k * 3)), hk = k * 3 - hop, hh = HOPH[hop];
@@ -576,6 +639,9 @@ window.BB = window.BB || {};
       sheepSpr(sk); P = q;
       if (s.ring > 0 && s.ring < 1) { const k = 1 - s.ring;   // ring 1 -> 0: an amber dust ring opens out and fades
         ripple({x: s.x, y: s.y - 6, r: 4 + 10 * k, a: 0.8 * s.ring * Math.min(1, k * 6)}, P.goldNHi); } }
+    if (v.puff && A.puff) { const q = v.puff; PFO.a = q.a; PFO.ring = q.ring; PFO.held = q.held; PFO.p = p; PFO.field = field;   // Breathe with Puff, under the dim
+      A.puff(ctx, q.x, q.y, q.s, q.ph, q.state, NOW, PFO); begin(ctx);
+      for (let i = 0; i < q.motes.length; i++) { const m = q.motes[i], a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * m.a; circ(m.x, m.y, 0.9, P.wool, 0.4); ctx.globalAlpha = a0; } }
     (v.dream || []).forEach(dream);
     const dm = v.dimmer > 0 && v.dimmer < 1 ? v.dimmer : 1, dim = (v.dim == null ? 1 : v.dim) * dm;   // comfort dimmer x0.8 on top of dim(p)
     if (dim < 1) { ctx.globalAlpha = 1 - dim; ctx.fillStyle = '#000'; ctx.fillRect(0, 0, B.W, B.H); ctx.globalAlpha = 1; }
@@ -597,6 +663,7 @@ window.BB = window.BB || {};
   // mini tile for a field or fence choice (pick screen, farm sheet): kind 'field' | 'fence', id, x, y top-left (PICK.tiles w x h),
   //   sel true = selected frame (butter), 'locked' = silhouette. The field's palette at the pick screen's drift (sunset, or starry when always-night).
   let pickD = 0; const LOCKC = typeof WeakMap !== 'undefined' ? new WeakMap() : null;   // a locked tile's dimmed palette and sky, made once
+  const TILEC = [[-4, -3, 3.2], [-0.6, -4.6, 3.4], [3, -3.6, 3], [0, -1.8, 3.3]];   // the tile sheep's wool
   A.pickTile = function (ctx, kind, id, x, y, sel) {
     begin(ctx); const t = A.PICK.tiles, tp = P, fid_ = kind === 'field' ? id : 'meadow', d = pickD;
     let q = A.palAt(d, fid_), sk = A.skyAt(d, fid_);
@@ -615,7 +682,8 @@ window.BB = window.BB || {};
       rr(x - 1, gb, t.w + 2, 8, 0, q.ground, 0);
       if (id === 'hilltop') { rr(x + 13.5, gb - 13, 1, 4, 0.4, mx(q.hill, q.out, 0.4), 0); cloud([[x + 14, gb - 14, 2.4], [x + 12.4, gb - 12.6, 1.6], [x + 15.6, gb - 12.6, 1.6]], mx(q.hill, q.grass, 0.3), 0); }
       if (id === 'pond') { ell(x + t.w / 2 + 3, gb + 3.5, 9, 2.4, 0, q.water, 0.4); alpha(0.6, () => rr(x + t.w / 2, gb + 2.6, 4, 0.6, 0.3, q.moon, 0)); [3, 7, 30].forEach(dd => line([[x + dd, gb + 1], [x + dd + 0.3, gb - 2.4]], q.grass, 0.5)); }
-      if (sel !== 'locked') { X.save(); X.translate(x + 17, gb + 2.4); X.scale(0.42, 0.42); cloud([[-4, -3, 3.2], [-0.6, -4.6, 3.4], [3, -3.6, 3], [0, -1.8, 3.3]], q.wool, 0.8); ell(5, -2.4, 2.4, 2.1, 0, q.face, 0.8); X.restore(); }
+      if (sel !== 'locked') { const dy = B.farm && B.farm.dye ? B.farm.dye() : null, w = dy && DYEC[dy] ? dyePal(q, dy) : q;   // the worn dye (v2.3), its palette cached per dye
+        X.save(); X.translate(x + 17, gb + 2.4); X.scale(0.42, 0.42); cloud(TILEC, w.wool, 0.8); ell(5, -2.4, 2.4, 2.1, 0, q.face, 0.8); X.restore(); }
     } else {
       rr(x - 1, gb, t.w + 2, 8, 0, q.ground, 0);
       A.fence(ctx, id, x + t.w / 2, gb + 1, q);   // the fence itself, full size, on a strip of grass
@@ -682,7 +750,7 @@ window.BB = window.BB || {};
     const d = pickD = o.dusk ? 0 : A.DRIFT.starry, f0 = sel.field || 'meadow';
     P = A.palAt(d, f0); const sk = A.skyAt(d, f0), m = TS.moon || {x0: 112, y0: 128};
     PMOON.x = m.x0; PMOON.y = m.y0; PMOON.a = d < 0.2 ? 0.7 : 1;
-    scene(sel.field, true, {sky: sk, sun: d < 0.2 && TS.sun ? sunAt() : null, moon: PMOON, p: d});
+    exSet({stage: 'pick', p: 0.6}); scene(sel.field, true, {sky: sk, sun: d < 0.2 && TS.sun ? sunAt() : null, moon: PMOON, p: d, ex: d >= 0.2});   // v2.3 extras: sleepy moon, aurora
     if (d >= 0.2) G.stars.forEach((s, i) => star(s[0], s[1], i, 0.9));
     const t = A.PICK.tiles, f = B.unlocks ? B.unlocks.list('fields') : ['meadow'], w = f.length * t.w + (f.length - 1) * t.gap;
     f.forEach((id, i) => A.pickTile(ctx, 'field', id, Math.round((B.W - w) / 2 + i * (t.w + t.gap)), t.y, sel.field === id));

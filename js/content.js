@@ -126,7 +126,7 @@
         bed: '{field} · {fence}',
         field: {meadow: 'Meadow', hilltop: 'Hilltop', pond: 'Pond'},
         fence: {picket: 'Picket', stone: 'Stone Wall', hedge: 'Hedge', log: 'Log Fence', moongate: 'Moon Gate'},
-        how: 'How long tonight?', min: '{m} min', start: 'Sleep', startSub: '{m} min', farm: 'Farm', farmShut: 'Opens at 5 am', jar: 'Dream Jar', week: 'This week'
+        how: 'How long tonight?', min: '{m} min', custom: 'Custom', customTitle: 'Your own night', customOk: 'Snuggle in', hour: '1 hour', start: 'Sleep', startSub: '{m} min', farm: 'Farm', farmShut: 'Opens at 5 am', jar: 'Dream Jar', week: 'This week'
       },
       comfort: {
         title: 'Comfort',

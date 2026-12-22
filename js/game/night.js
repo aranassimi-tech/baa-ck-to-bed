@@ -12,6 +12,9 @@
 //   v1.3 (9.4, 9.7): S.cf = comfort at start. night: skyAt(max(p, duskEnd)), no sun, stars in, moon up, setDusk(1), view.night true.
 //   breath: cycle = max(curve, in + out) from breath.p0; view.breath. dim: view.dimmer. A finished night calls BB.calMark(now).
 //   N.CONST {id: [[dx, dy]]} constellation shapes, N.SLOTS [[x, y]] their sky spots in the order found (pick.js reuses both).
+// Breathe with Puff (docs/sleep-play.md 3): sets of 4-7-8 cycles from puff.start, rests between, then hands-free drift; hold(down, now)
+//   from play.js; a cycle counts when the hold covered needIn of in and needHold of hold; every per counted, a star glides to the jar
+//   (max maxStars a night). Nothing is read at or after play.endP or in the last tailMs. view.puff (core.js); breathing hops lock to the cycle in sets.
 (function (B) {
   const T = B.TUNE, N = B.night = {}, KINDS = ['repeat', 'skip', 'back', 'trail', 'stretch'];
   const FX = T.fenceX, GY = T.groundY, X0 = T.sheepX0, X1 = T.sheepX1, HW = T.hopW;
@@ -26,7 +29,7 @@
   function rng(s) { return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function mkStars(r) { const a = []; for (let i = 0; i < T.stars; i++) a.push({x: 6 + Math.floor(r() * (B.W - 12)), y: 8 + Math.floor(r() * 120)}); return a; }
-  const PL = T.play, SK = T.sky, DR = PL.dream, GD = PL.gold, JR = PL.jar, CL = PL.capless, SB = PL.stubborn, SHAKE = 400;
+  const PT = T.puff, PL = T.play, SK = T.sky, DR = PL.dream, GD = PL.gold, JR = PL.jar, CL = PL.capless, SB = PL.stubborn, SHAKE = 400;
   N.CONST = {sheep: [[0, 4], [4, 1], [9, 1], [13, 3], [3, 8], [11, 8]], nightcap: [[0, 10], [6, 9], [12, 10], [8, 4], [14, 0]],
     crook: [[0, 12], [0, 6], [1, 2], [4, 0], [7, 2]], moonCap: [[0, 5], [3, 1], [7, 0], [5, 6], [1, 9]],
     fence: [[0, 8], [0, 2], [6, 8], [6, 2], [12, 8], [12, 2]], pillow: [[0, 2], [12, 0], [13, 8], [1, 9]],
@@ -45,7 +48,8 @@
     return a;
   }
   function dreamN(mins) { const k = Object.keys(DR.n).map(Number); let b = k[0];
-    k.forEach(m => { if (Math.abs(m - mins) < Math.abs(b - mins)) b = m; }); return DR.n[b]; }
+    k.forEach(m => { if (Math.abs(m - mins) < Math.abs(b - mins)) b = m; });
+    return mins < k[0] ? Math.max(2, Math.round(DR.n[k[0]] * mins / k[0])) : DR.n[b]; }   // under the shortest moon: fewer dreams, at least 2
 
   N.start = o => {
     t0 = o.now != null ? o.now : Date.now(); len = o.ms || o.mins * 60000;
@@ -54,7 +58,7 @@
       nums: [], rip: null, wobT: -1e9, sig: false, sigShown: null, stars: mkStars(rng(7)), field: o.field, fence: o.fence};
     B.farm && B.farm.lockFromNight && B.farm.lockFromNight(t0);   // v2: the farm shuts once a night starts (10.6)
     if (!o.resume) B.jarRoll && B.jarRoll();   // safety: a full jar left by an unfinished night rolls now (a resumed night keeps it for its end)
-    const sv = B.save.get(), ts = Math.min(1, len / 600000), mins = o.mins || len / 60000;   // ts squeezes play times on test nights
+    const sv = B.save.get(), ts = o.ms ? Math.min(1, len / 600000) : 1, mins = o.mins || len / 60000;   // ts squeezes play times on test nights (?t=) only: a real 5-min night keeps human-paced breaths, Puff's sets end at its cut
     S.order = S.stars.map((s, i) => i).sort((a, b) => S.stars[a].y - S.stars[b].y || a - b);
     S.rank = []; S.order.forEach((i, r) => { S.rank[i] = r; });
     S.cf = Object.assign({}, B.comfort ? B.comfort() : {});   // v1.3 comfort, fixed for the night
@@ -64,7 +68,7 @@
     S.dq = []; for (let i = 0; i < n; i++) S.dq.push(Math.max(a, Math.min(endT, a + sp * (i + 0.5 + (rnd() * 2 - 1) * DR.jit))));
     S.dEnd = endT;
     S.goldT = GD.on && rnd() < GD.chance ? (GD.p0 + (GD.p1 - GD.p0) * rnd()) * len : -1;
-    S.run = {t0, ms: len, mins: o.mins || 0, seed, field: o.field, fence: o.fence}; S.runT = -1e9;
+    S.run = {t0, ms: len, mins: o.mins || 0, seed, field: o.field, fence: o.fence}; S.runT = -1e9; S.pf = mkPf();
     go('run');
   };
   // resume after a reload (save.run, written at start and every RUN_MS): the same night from the same seed, caught up quietly
@@ -80,6 +84,7 @@
   const BR = T.breath, brIn = p => BR.in0 + (BR.in1 - BR.in0) * B.smooth(BR.p0, BR.p1, p), brOut = p => BR.out0 + (BR.out1 - BR.out0) * B.smooth(BR.p0, BR.p1, p);
   const breathOn = p => S.cf.breath && p >= BR.p0;
   const cyc = p => { const c = Math.min(T.cycMax, (T.cyc0 + T.cycK * Math.pow(p, T.cycE)) * (1 + T.tapK * S.taps)) * 1000;
+    if (S.pf && S.pf.on && S.cf.breath) { const g = segAt(p * len); if (g && g.set >= 0 && p * len < S.pf.cut) return g.cm; }   // Puff: one sheep per 4-7-8 cycle
     if (!breathOn(p)) return c; const b = (brIn(p) + brOut(p)) * S.ts;   // 9.4: one sheep per breath, never faster than the curve;
     return S.ts < 1 ? b : Math.max(c, b); };   // test nights (?t=) scale the breath by ts like the other play times and lock to it alone
   N.breathMs = p => ({in: brIn(p) * S.ts, out: brOut(p) * S.ts});
@@ -173,7 +178,7 @@
         if (S.c < landC && c >= landC) landed(t, p, quiet);
         S.c = c; if (u >= 1) S.stop = true;
       }
-      S.el = t; play(t);
+      S.el = t; play(t); pfStep(t, dt);
       if (st === 'run' && t >= endS) go('end');
     }
   }
@@ -219,9 +224,64 @@
   N.jarV = jarV;
   // quit(): the player leaves mid-night (the back button). Back to pick with nothing counted: no nights + 1, no calendar moon, no sack stamp;
   // save.run is cleared so a reload doesn't resume it; a star still gliding is dropped (it never reached the jar)
-  N.quit = () => { if (!S || (st !== 'run' && st !== 'end')) return false; S.dr = null; B.save.set({run: null}); go('pick'); B.emit('quit', {}); return true; };
+  N.quit = () => { if (!S || (st !== 'run' && st !== 'end')) return false; S.dr = null; S.pf.star = null; B.save.set({run: null}); go('pick'); B.emit('quit', {}); return true; };
   function finish() {                     // night's end: a star still gliding lands, a full jar becomes a constellation
-    if (S.dr && S.dr.cT != null) land(S.dr); S.dr = null; B.jarRoll && B.jarRoll(); }
+    if (S.dr && S.dr.cT != null) land(S.dr); S.dr = null; if (S.pf.star) pfLand(); B.jarRoll && B.jarRoll(); }
+  // ---------- Breathe with Puff ----------
+  function mkPf() { const ts = S.ts, plan = []; let g = PT.start * len;
+    PT.sets.forEach((q, i) => { const k = q.tempo * ts, di = PT.inMs * k, dh = PT.keepMs * k, dout = PT.outMs * k, cm = di + dh + dout;
+      plan.push({set: i, t0: g, t1: g + q.n * cm, cm, di, dh, dout, k, q}); g += q.n * cm;
+      if (i < PT.sets.length - 1) { plan.push({set: -1, t0: g, t1: g + PT.restMs * ts}); g += PT.restMs * ts; } });
+    return {on: S.cf.puff !== false, plan, end: g, cut: Math.min(PL.endP * len, len - PT.tailMs * ts), down: false, cid: -1, ci: 0, ch: 0, cnt: 0, stars: 0,
+      star: null, key: '', mo: [{t: -1e9}, {t: -1e9}, {t: -1e9}], mi: 0}; }
+  function segAt(el) { const pl = S.pf.plan; for (let i = 0; i < pl.length; i++) if (el >= pl[i].t0 && el < pl[i].t1) return pl[i]; return null; }
+  const PA = {st: 'idle', ph: 0, g: null, c: 0, cid: -1, bi: 0, u: 0, dur: 1, live: false};
+  function pfAt(el) {                    // Puff's state at el, into PA (no allocation)
+    const F = S.pf, E = sc(), ca = len - T.curlAt * E, ts = S.ts; PA.g = null; PA.c = 0; PA.cid = -1; PA.bi = 0; PA.live = false; PA.u = 0; PA.dur = 1;
+    if (el >= ca) { PA.st = 'curl'; PA.ph = clamp((el - ca) / (PT.curlMs * E)); return PA; }
+    const g = F.on && el >= F.plan[0].t0 ? segAt(el) : null;
+    if (g && g.set >= 0) { const c = Math.floor((el - g.t0) / g.cm), cs = g.t0 + c * g.cm;
+      if (cs < F.cut) { const u = el - cs; PA.g = g; PA.c = c; PA.cid = g.set * 100 + c; PA.live = el < F.cut;
+        if (u < g.di) { PA.st = 'in'; PA.u = u; PA.dur = g.di; } else if (u < g.di + g.dh) { PA.st = 'hold'; PA.u = u - g.di; PA.dur = g.dh; }
+        else { PA.st = 'out'; PA.u = u - g.di - g.dh; PA.dur = g.dout; }
+        PA.ph = PA.u / PA.dur; return PA; } }
+    if (g && g.set < 0 && el < F.cut) { const pr = (PT.restIn + PT.restOut) * ts; PA.st = 'rest'; PA.bi = Math.floor((el - g.t0) / pr); PA.dur = pr; PA.ph = ((el - g.t0) % pr) / pr; return PA; }
+    if (F.on && el >= Math.min(F.end, F.cut)) { const pr = (PT.driftIn + PT.driftOut) * ts; PA.st = 'drift'; PA.bi = Math.floor(el / pr); PA.dur = pr; PA.ph = (el % pr) / pr; return PA; }
+    const pr = (PT.idleIn + PT.idleOut) * ts; PA.st = 'idle'; PA.ph = (el % pr) / pr; return PA; }
+  function pfStep(t, dt) {               // coverage, counting, events; runs with the world step
+    const F = S.pf, a = pfAt(t);
+    if (a.cid !== F.cid) { F.cid = a.cid; F.ci = 0; F.ch = 0; }
+    if (F.down && a.live) { if (a.st === 'in') F.ci += dt; else if (a.st === 'hold') F.ch += dt; }
+    if (F.star && t - F.star.t >= DR.glideMs * S.ts) pfLand();
+    const key = a.st + (a.cid >= 0 ? a.cid : a.bi); if (key === F.key) return; F.key = key;
+    if (a.st === 'curl' || a.st === 'idle') return;
+    const g = a.g;
+    if (a.st === 'out' && a.live && F.ci >= PT.needIn * g.di && F.ch >= PT.needHold * g.dh) {   // a counted cycle: a mote, maybe a star
+      F.cnt++; B.save.set({breaths: (B.save.get().breaths || 0) + 1}); const m = F.mo[F.mi++ % F.mo.length]; m.t = t;
+      !S.q && B.emit('breath', {n: F.cnt});
+      if (F.cnt % PT.per === 0 && F.stars < PT.maxStars && !F.star) { F.stars++; F.star = {t}; !S.q && B.emit('catch', {kind: 'puff', n: 1}); } }
+    if (S.q) return;
+    if (g && g.set === 0 && a.c === 0 && a.st === 'in') B.emit('special', {kind: 'puff'});
+    B.emit('puff', {state: a.st, set: g ? g.set : -1, ms: a.st === 'rest' || a.st === 'drift' ? a.dur : a.dur, held: F.down && a.live});
+  }
+  function pfLand() { S.pf.star = null; B.jarAdd(1, false); B.save.set({puffNew: (B.save.get().puffNew || 0) + 1}); }
+  const SX = () => PT.x + 3, SY = () => PT.y - 14;
+  N.hold = (down, now, since) => { if (!S || (st !== 'run' && st !== 'end')) return; if (now == null) now = Date.now();   // since: when the press began
+    const el = Math.min(len, now - t0); step(el, el - S.el > 1000); const F = S.pf; F.down = !!down;
+    if (down && since != null) { const a = pfAt(S.el), k = Math.max(0, Math.min(a.u, S.el - (since - t0)));   // the press time before it became a hold
+      if (a.live && a.cid === F.cid) { if (a.st === 'in') F.ci += k; else if (a.st === 'hold') F.ch += k; } } };
+  N.puffLive = () => !!(S && st === 'run' && S.pf && S.pf.on && pfAt(S.el).live);
+  const PV = {x: PT.x, y: PT.y, s: 1, state: 'idle', ph: 0, a: 1, ring: 0, held: false, cue: null, count: null, set: -1, motes: []}, MV = [{x: 0, y: 0, a: 0}, {x: 0, y: 0, a: 0}, {x: 0, y: 0, a: 0}];
+  function pfView(el, p) {
+    const F = S.pf, a = pfAt(el), g = a.g, q = g && g.q;
+    PV.state = a.st; PV.ph = a.ph; PV.set = g ? g.set : -1; PV.held = F.down && a.live;
+    PV.ring = q ? q.ring : a.st === 'drift' ? PT.driftRing * (1 - B.smooth(Math.min(F.end, F.cut) / len, PT.ringEnd, p)) : 0;
+    PV.cue = q && q.cues.indexOf(a.st) >= 0 ? a.st : null;
+    PV.count = q && q.count ? Math.min(Math.round(a.dur / (1000 * g.k)), Math.floor(a.u / (1000 * g.k)) + 1) : null;
+    PV.motes.length = 0;
+    for (let i = 0; i < F.mo.length; i++) { const k = (el - F.mo[i].t) / (PT.moteMs * S.ts); if (k < 0 || k >= 1) continue;
+      const m = MV[i]; m.x = PT.x + 5 + 2 * Math.sin(k * 5); m.y = PT.y - 17 - PT.moteRise * k; m.a = 0.8 * (1 - k) * Math.min(1, k * 6); PV.motes.push(m); }
+    return PV; }
   N.tick = now => {
     if (!S || (st !== 'run' && st !== 'end')) return idle();
     if (now == null) now = Date.now(); const el = Math.min(len, now - t0); step(el, el - S.el > 1000);
@@ -263,6 +323,8 @@
     const A0 = T.split[0] + T.split[1] / 2;  // breath: in-breath up to the hop's top, out-breath from there (the landing tok is in it)
     const breath = breathOn(p) && !S.last ? (S.c < A0 ? {ph: 'in', k: S.c / A0} : {ph: 'out', k: (S.c - A0) / (1 - A0)}) : null;
     const dream = []; if (S.dr) { const q = dpos(S.dr, el); if (q.a > 0) dream.push({x: Math.round(q.x), y: Math.round(q.y), a: q.a, gold: S.dr.gold, glide: q.glide}); }
+    if (S.pf.star) { const J = N.JAR(), gk = clamp((el - S.pf.star.t) / (DR.glideMs * S.ts)), e = B.smooth(0, 1, gk), x0 = SX(), y0 = SY();   // Puff's star: up, then into the jar
+      dream.push({x: Math.round(x0 + (J.x - x0) * e), y: Math.round(y0 + (J.y - y0) * e - 14 * Math.sin(Math.PI * e)), a: 0.9 * Math.min(1, gk * 4) * (1 - 0.4 * gk), gold: false, glide: gk}); }
     const ST = S.kind === 'stubborn' && S.sitT != null && S.goT == null ? (el - S.sitT < SB.plopMs * S.ts ? 1 : 2) : 0;
     const cd = S.kind !== 'capless' ? 1 : S.capT == null ? 0 : Math.max(0.01, clamp((el - S.capT) / (CL.dropMs * S.ts)));
     if (sheep) Object.assign(sheep, {kind: S.kind, sit: ST, capDrop: cd, ring: Math.max(0, 1 - (el - S.ringT) / (GD.ringMs * S.ts))});
@@ -274,7 +336,7 @@
         S.lineTxt = id && nm && nm[id] ? nm[id] : pun; }   // a full jar tonight: the new constellation's name instead of the pun
       line = {text: S.lineTxt.slice(0, 1 + Math.floor(lt / T.lineMs)), a: T.lineA}; }
     return {p, dim: B.dim(p), stage: st, sheep, nums, ripples, stars, line, fade, sky: S.sky, sun, moon, dream, jar: jarV(),
-      dimmer: S.cf.dim ? T.comfort.dimmer : 1, night: NT, breath};
+      dimmer: S.cf.dim ? T.comfort.dimmer : 1, night: NT, breath, puff: pfView(el, p)};
   };
   function hit(x, y, el, p) {
     const d = S.dr, R = p >= PL.lateP ? PL.hitRLate : PL.hitR;

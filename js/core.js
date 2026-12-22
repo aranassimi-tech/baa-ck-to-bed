@@ -60,6 +60,14 @@
 // TUNE.comfort {dimmer: 0.8, vol: [0.6, 1, 1.35]}   TUNE.breath {p0, p1, in0, out0, in1, out1} ms; night.js locks the hop cycle
 //   to in + out from p0 (never faster than the curve), the hop (rise) on the in-breath, the landing tok at the start of the out-breath.
 // view adds: dimmer (1, or TUNE.comfort.dimmer when comfort.dim), breath {ph: 'in' | 'out', k 0..1} | null.
+// ---- Breathe with Puff (docs/sleep-play.md 3) ----
+// Save adds breaths (lifetime counted cycles, never shown at night), comfort.puff (true by default; old saves get it from SAVE_DEF
+//   through the comfort merge) and puffNew (Puff's jar stars from the last night, shown as a pick toast, then 0).
+// BB.night.hold(down, now): play.js calls it with true once a press passes TUNE.puff.pressMs, false on lift. BB.night.puffLive() -> true
+//   while a guided set reads input (then a press under pressMs is the field tap on release).
+// view.puff = {x, y, s, state 'idle' | 'in' | 'hold' | 'out' | 'rest' | 'drift' | 'curl', ph 0..1, a, ring 0..1, held, cue 'in' | 'hold'
+//   | 'out' | null, count n | null, set 0-2 | -1, motes [{x, y, a}]} (one object, reused). BB.art.puff(ctx, x, y, s, ph, state, t,
+//   {a, ring, held, dim, p}). Events: puff {state, set, ms}, breath {n}, special {kind: 'puff'} as set 1 starts, catch {kind: 'puff', n: 1}.
 // Canvas #c (main.js) renders at device pixels: CSS size x BB.dpr() (devicePixelRatio capped at 2), contain fit; each frame main.js sets ctx.setTransform(BB.K,
 //   0, 0, BB.KY, 0, 0) so screens and art draw in 130x267 logical units with smoothing on. BB.K = device px per unit (hairline =
 //   1 / BB.K). Offscreen canvases: size them W * K and setTransform(K) too. BB.lock.paint() blacks the whole device canvas.
@@ -85,7 +93,7 @@ window.BB = window.BB || {};
     while (cpx > max && CACHE.size > 1) { const o = CACHE.keys().next().value, oc = CACHE.get(o); cpx -= oc.width * oc.height; CACHE.delete(o); } return c; };
   B.dpr = () => Math.min(B._dc || 2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);   // backing-store density, capped at 2 (1.5 on the dim night: B.dprCap)
   B.TUNE = {
-    mins: [10, 20, 30, 45],
+    mins: [10, 20, 30, 45, 60],                // the pick moons; a custom length (5-120 min, sel.custom) is any other value
     cyc0: 3.0, cycK: 4.0, cycE: 1.6, cycMax: 9.0, // base cycle P(p) = cyc0 + cycK * p^cycE seconds, capped
     split: [0.35, 0.30, 0.35],                 // walk in / hop / walk out
     fenceX: 65, groundY: 190, sheepX0: -12, sheepX1: 142, hopW: 14, // field layout: fence centre, ground line, sheep path, half hop width
@@ -123,10 +131,21 @@ window.BB = window.BB || {};
     },
     comfort: {dimmer: 0.8, vol: [0.6, 1, 1.35]},
     breath: {p0: 0.3, p1: 0.8, in0: 5000, out0: 5000, in1: 6000, out1: 6000}, // 9.4: eased from p0 to p1 by smooth()
+    puff: {                                    // Breathe with Puff, 4-7-8 (docs/sleep-play.md 3); ms are scaled by the test-night squeeze like other play times
+      x: 65, y: 232, w: 34, h: 18,             // foreground spot below the fence; s = 1 is this size
+      start: 0.08, inMs: 4000, keepMs: 7000, outMs: 8000,   // one cycle = in + keep (the hold phase) + out
+      sets: [{n: 4, tempo: 1.0, count: true, cues: ['in', 'hold', 'out'], ring: 1.0, buzz: true},
+        {n: 4, tempo: 1.0, count: false, cues: ['hold'], ring: 0.7, buzz: false},
+        {n: 4, tempo: 1.1, count: false, cues: [], ring: 0.4, buzz: false}],
+      restMs: 40000, restIn: 3000, restOut: 4000, driftIn: 4000, driftOut: 6000, driftRing: 0.4, ringEnd: 0.95, swellEnd: 0.80,
+      idleIn: 3000, idleOut: 4000, swell: 0.12, ringR0: 14, ringR1: 22, ringA: 0.35, glowA: 0.25, glowIn: 1000,
+      pressMs: 300, needIn: 0.5, needHold: 0.5, per: 4, maxStars: 3, moteMs: 3000, moteRise: 12,
+      buzzIn: 8, buzzOut: 4, cueA: 0.5, countA: 0.45, tailMs: 30000, curlMs: 2000, sndK: 0.3, hintMs: 8000   // tail: no input in the last 30 s
+    },
     flock: {max: 12}, cal: {max: 7},
     play: {                                    // 8.2; nothing interactive at or after endP; at most one thing on screen
       endP: 0.55, lateP: 0.35, hitR: 12, hitRLate: 16, // tap order: dream star, current sheep, field (field tap always counts)
-      dream: {n: {10: 4, 20: 6, 30: 8, 45: 10}, p0: 0.10, p1: 0.55, jit: 0.2, fallMs: 12000, fallMsLate: 16000,
+      dream: {n: {10: 4, 20: 6, 30: 8, 45: 10, 60: 12}, p0: 0.10, p1: 0.55, jit: 0.2, fallMs: 12000, fallMsLate: 16000,
         zig: 6, size: 3, glideMs: 2000, fadeMs: 4000},
       jar: {cap: 24, x: 110, y: 190, w: 8, h: 10}, // x, y = bottom-left on the ground, right of the fence, clear of the curl spot (x ~90-104)
       consts: ['sheep', 'nightcap', 'crook', 'moonCap', 'fence', 'pillow', 'lamb', 'bell', 'hay', 'star', 'slipper', 'candle'], constStars: [4, 6], extraMax: 12,
@@ -160,13 +179,14 @@ window.BB = window.BB || {};
 
   B.CATALOG = {
     fields: [{id: 'meadow', pal: 'meadow', cost: 0}, {id: 'hilltop', pal: 'hilltop', cost: 2e7}, {id: 'pond', pal: 'pond', cost: 3e12}],
-    fences: [{id: 'picket', cost: 0}, {id: 'stone', cost: 5e3}, {id: 'hedge', cost: 1e10}, {id: 'log', cost: 3e14}, {id: 'moongate', cost: 5e15}]
+    fences: [{id: 'picket', cost: 0}, {id: 'stone', cost: 5e3}, {id: 'hedge', cost: 1e10}, {id: 'log', cost: 3e14}, {id: 'moongate', cost: 5e15}],
+    extras: ['lanterns', 'dyelilac', 'moonface', 'aurora', 'dyemint', 'meteors'].map(id => ({id, cost: 0}))   // v2.3 night extras (costs from farm21.unlocks)
   };                                           // costs in wool (spec 11.6, = TUNE.farm21.unlocks); prizes
-  B.SAVE_DEF = () => ({v: 4, nights: 0, lastMins: 20, punIdx: 0, slipIdx: 0, mute: false, sel: {field: 'meadow', fence: 'picket'},
-    unlocked: {fields: ['meadow'], fences: ['picket']}, jar: 0, jarGold: 0, consts: [], extraStars: 0, gold: 0, caps: 0, toursSeen: [],
-    comfort: {dim: false, night: false, breath: false, vol: 1}, cal: {n: 0, day: ''},
+  B.SAVE_DEF = () => ({v: 4, nights: 0, lastMins: 20, punIdx: 0, slipIdx: 0, mute: false, sel: {field: 'meadow', fence: 'picket', dye: null, custom: null},
+    unlocked: {fields: ['meadow'], fences: ['picket'], extras: []}, jar: 0, jarGold: 0, consts: [], extraStars: 0, gold: 0, caps: 0, toursSeen: [],
+    comfort: {dim: false, night: false, breath: false, vol: 1, puff: true}, cal: {n: 0, day: ''}, breaths: 0, puffNew: 0,
     farm: {wool: 0, total: 0, start: '', own: {lamb: 0, dog: 0, shearer: 0, wheel: 0, mill: 0, barn: 0, loom: 0, starloom: 0}, upg: {lamb: 0, dog: 0, shearer: 0, wheel: 0, mill: 0, barn: 0, loom: 0, starloom: 0}, tapU: 0, ros: 0, keep: [], fest: {}, xp: 0,
-      quests: [], ach: [], basket: {step: 0, day: '', welcome: 0}, golds: 0, flies: 0, taps: 0, stats: {}, last: 0, seenNight: 0, pend: 0, tours: []}, run: null});   // run: the night in progress {t0, ms, mins, seed, field, fence, taps, p} (resume after reload)
+      quests: [], ach: [], basket: {step: 0, day: '', welcome: 0}, golds: 0, flies: 0, taps: 0, stats: {}, last: 0, seenNight: 0, pend: 0, tours: [], rr: [0, 0, 0], qn: 0}, run: null});   // run: the night in progress {t0, ms, mins, seed, field, fence, taps, p} (resume after reload)
   const KEY = 'bb_save'; let cur = null;
   const ls = () => { try { return window.localStorage; } catch (e) { return null; } };
   B.save = {
@@ -174,13 +194,14 @@ window.BB = window.BB || {};
       if (cur) return cur;
       let o = {}; try { o = JSON.parse((ls() && ls().getItem(KEY)) || '{}') || {}; } catch (e) { o = {}; }
       const d = B.SAVE_DEF(); cur = Object.assign(d, o);
-      cur.sel = Object.assign(d.sel, o.sel); cur.unlocked = Object.assign(B.SAVE_DEF().unlocked, o.unlocked);
+      cur.sel = Object.assign(B.SAVE_DEF().sel, o.sel); cur.unlocked = Object.assign(B.SAVE_DEF().unlocked, o.unlocked);
       if (!(cur.v >= 2)) cur.v = 2;            // v1 -> v2: new fields come from SAVE_DEF (0 / empty)
       if (!o.farm) { cur.farm.last = Date.now(); cur.farm.seenNight = cur.nights; cur.farm.start = B.dayOf(Date.now()); }   // new / v2 -> v4: empty farm, no windfall
       else if (!(o.v >= 4) || o.farm.start == null) cur.farm = B.farmV3(cur);   // v3 (Build 13) -> v4 (spec 11.13)
       else { const D = B.SAVE_DEF().farm; cur.farm = Object.assign(D, o.farm); ['own', 'upg', 'basket'].forEach(k => { cur.farm[k] = Object.assign(B.SAVE_DEF().farm[k], o.farm[k]); });
-        ['quests', 'ach', 'tours', 'keep'].forEach(k => { if (!Array.isArray(cur.farm[k])) cur.farm[k] = []; }); }
-      cur.v = 4;
+        ['quests', 'ach', 'tours', 'keep'].forEach(k => { if (!Array.isArray(cur.farm[k])) cur.farm[k] = []; });
+        if (!Array.isArray(cur.farm.rr)) cur.farm.rr = [0, 0, 0]; if (o.farm.qn == null) cur.farm.qn = cur.farm.xp > 0 ? 3 : 0; }   // v2.3: rerolls, scripted first quests
+      cur.v = 4; if (!Array.isArray(cur.unlocked.extras)) cur.unlocked.extras = [];   // v2.3 night extras (additive, v stays 4)
       ['consts', 'toursSeen'].forEach(k => { if (!Array.isArray(cur[k])) cur[k] = []; });
       cur.comfort = Object.assign(d.comfort, o.comfort); cur.cal = Object.assign(B.SAVE_DEF().cal, o.cal);   // v1.3 fields
       return cur;
@@ -283,12 +304,16 @@ window.BB = window.BB || {};
     levels: [0, 0, 2, 4, 6, 9, 12, 16, 20, 25, 30, 36, 42, 50, 60, 70, 80, 90, 100, 115, 130],
     feat: {golden: 2, upgrades: 3, basket: 1, festival: 5},
     ach: {total: [1e3, 1e5, 1e7, 1e9, 1e11, 1e13, 1e15], own: [1, 10, 50, 100, 200], golds: [1, 10, 50, 100], seasons: [1, 3, 5, 10], taps: [100, 1000, 1e4, 1e5]},
-    // prizes, bought in order at any time; the 4th value is the season whose look it belongs to (art only, no gate)
-    unlocks: [['fences', 'stone', 5e3, 0], ['fields', 'hilltop', 5e7, 0], ['fences', 'hedge', 3e10, 1], ['fields', 'pond', 1.5e12, 1],
-      ['fences', 'log', 6e13, 2], ['fences', 'moongate', 2.6e14, 3]]   // about a month for the 5 min x2 sleeper, no prestige (22 Dec 2026)
+    // 12.4 guaranteed first big event: inS s after farm level 2 (golden feature), again every againS s until one is caught; stays `stay` s
+    first: {inS: 15, againS: 30, stay: 12},
+    // prizes, bought in order at any time; the 4th value is the season whose look it belongs to (art only, no gate).
+    // v2.3 (spec 12): stone wall 1.5k; six small night extras fill days 11-29 (kind 'extras').
+    unlocks: [['fences', 'stone', 1500, 0], ['fields', 'hilltop', 5e7, 0], ['fences', 'hedge', 3e11, 1], ['fields', 'pond', 6e12, 1],
+      ['fences', 'log', 3.5e13, 2], ['extras', 'lanterns', 2.4e13, 2], ['extras', 'dyelilac', 2.9e13, 2], ['extras', 'moonface', 3.4e13, 3],
+      ['extras', 'aurora', 3.9e13, 3], ['extras', 'dyemint', 4.4e13, 3], ['extras', 'meteors', 4.9e13, 3], ['fences', 'moongate', 6e13, 3]]
   }/* /S21 */, {
     combo: {win: 0.8, max: 50, div: 25, drain: 5, tiers: [10, 25, 50]}, goldShow: {jit: 60, stay: 8}, achFlies: [1, 25, 100, 500],
-    quests: {shown: 3, kinds: ['own', 'milestone', 'taps', 'combo', 'crits', 'gold', 'flies', 'upgrades', 'earn', 'rate', 'sack', 'basket']},
+    quests: {shown: 3, rerollS: 600, kinds: ['own', 'milestone', 'taps', 'combo', 'crits', 'gold', 'flies', 'upgrades', 'earn', 'rate', 'sack', 'basket']},
     pops: {max: 8, ms: 800, rise: 30}, rollMs: 1500, welcomeMin: 60, maxLevel: 20
   });
   B.TUNE.farm21.unlocks.forEach(u => { const c = (B.CATALOG[u[0]] || []).find(o => o.id === u[1]); if (c) c.cost = u[2]; });   // prize prices live in farm21 only
@@ -330,7 +355,7 @@ window.BB = window.BB || {};
     const o = s.farm || {}, own = o.own || {};   // upgrades 0, and a welcome basket of 60 min of the old wool/s (Build 13 rates and flock bonus)
     const old = {lamb: 0.1, dog: 0.5, wheel: 2, mill: 8, loom: 30}, has = u => (s.unlocked[u[0]] || []).indexOf(u[1]) >= 0;
     const r = Object.keys(old).reduce((a, k) => a + old[k] * (own[k] || 0), 0) * (1 + 0.1 * Math.min(12, s.nights || 0));
-    return Object.assign(B.SAVE_DEF().farm, {start: B.dayOf(Date.now()), xp: F2.xp.unlock * F2.unlocks.filter(has).length,
+    return Object.assign(B.SAVE_DEF().farm, {qn: 3, start: B.dayOf(Date.now()), xp: F2.xp.unlock * F2.unlocks.filter(has).length,
       basket: {step: 0, day: '', welcome: r * 60 * F2.welcomeMin}, last: o.last || Date.now(), seenNight: o.seenNight || 0, tours: Array.isArray(o.tours) ? o.tours : []}); };
   B.unlocks = {
     list: k => (B.save.get().unlocked[k] || []).slice(),

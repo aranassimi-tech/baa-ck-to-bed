@@ -55,7 +55,8 @@
   function badge(key, cx, cy, n, now) { if (!(n > 0)) { delete BT[key]; return; } if (!BT[key]) BT[key] = now; const q = now - BT[key], s = q < 120 ? 1.2 * q / 120 : q < 200 ? 1.2 - 0.2 * (q - 120) / 80 : 1;
     if (s <= 0) return; scl(cx, cy, s, () => { disc(cx, cy, 3.4, P0.red, {sh: 0.6, line: DAY.cream, lw: 0.6}); t(n > 9 ? '9+' : n, cx, cy, n > 9 ? 3.4 : 4.4, '#fffaf0'); }); }
   const starNum = (n, X, Y, sz) => t(n, X, Y, sz, DAY.ink, 'center', {weight: 900, out: DAY.cream});   // dark brown on the butter star, cream outline, day and night
-  const T = (grp, id) => { const x = B.TEXT && B.TEXT.farm && B.TEXT.farm[grp]; return (x && x[id]) || ''; };
+  const PDRAFT = {lanterns: 'Fence Lanterns', dyelilac: 'Lilac Wool', moonface: 'Sleepy Moon', aurora: 'Aurora Sky', dyemint: 'Mint Wool', meteors: 'Shooting Stars'};   // v2.3 drafts until Wren's names land
+  const T = (grp, id) => { const x = B.TEXT && B.TEXT.farm && B.TEXT.farm[grp]; return (x && x[id]) || (grp === 'prizes' && PDRAFT[id] ? TX('prize.' + id, PDRAFT[id]) : ''); };
   const f = (n, d, ...a) => { const g = B.farm && B.farm[n]; if (typeof g !== 'function') return d; try { const r = g.apply(B.farm, a); return r == null ? d : r; } catch (e) { return d; } };
   const fmt = n => { if (!isFinite(n)) return '-'; return String(f('fmt', String(Math.floor(n || 0)), n)); };
   const f2 = (g, d, ...a) => { if (typeof g !== 'function') return d; try { return g(...a); } catch (e) { return d; } };
@@ -65,8 +66,8 @@
   const HID = {lamb: 'lamb', dog: 'dog', shearer: 'shearer', wheel: 'wheel', mill: 'mill', barn: 'woolBarn', loom: 'cloudLoom', starloom: 'starLoom', tap: 'tapUp'};
   const SID = id => 'season' + String(id || 'spring').charAt(0).toUpperCase() + String(id || 'spring').slice(1);
   const KID = {spring: 'flowerCrown', summer: 'sunHat', autumn: 'acornCap', winter: 'bobbleHat'};
-  const QID = id => { const k = String(id || '').split(':')[0]; return {own: 'questBuy', milestone: 'questBuy', upgrades: 'questBuy', taps: 'questTap', combo: 'questTap', crits: 'questTap',
-    gold: 'questCatch', flies: 'firefly', earn: 'questEarn', rate: 'questEarn', sack: 'woolSack', basket: 'basket'}[k] || 'questTap'; };
+  const QID = id => { const k = String(id || '').split(':')[0], h = HID[String(id || '').split(':')[1]]; if (h && (k === 'own' || k === 'milestone')) return h; return {own: 'questBuy', milestone: 'questBuy', upgrades: 'questBuy', taps: 'questTap', combo: 'questTap', crits: 'questTap',
+    gold: 'questCatch', flies: (B.farm.dayPhase(Date.now()).part === 'night' ? 'firefly' : 'butterfly'), earn: 'questEarn', rate: 'questEarn', sack: 'woolSack', basket: 'basket'}[k] || 'questTap'; };
   const FID = {golden: 'goldSheep', upgrades: 'shears', basket: 'basket', festival: 'rosette'};
   // ---- layout (logical px) ----
   const HUD = {back: {x: 2, y: 3, w: 19, h: 19, cx: 11.3, cy: 12.7, r: 8.7}, wool: {x: 23.3, y: 4, w: 82.7, h: 18.7}, level: {x: 109, y: 3.5, w: 19.5, h: 19.5, cx: 118.7, cy: 13.3, r: 8.8},
@@ -202,7 +203,7 @@
     const qs = f('quests', []);
     H.quest.forEach((r, i) => { const q = qs[i]; if (!q) return; const dn = !!q.done, by = dn ? -Math.abs(Math.sin(now / 260 + i)) * 1.2 : 0;
       juice('q' + i, r.cx, r.cy, now, () => { disc(r.cx, r.cy + by, r.r, dn ? P.butter : P.cream, {sh: 1}); ring(r.cx, r.cy + by, r.r - 1.2, dn ? 1 : (q.n || 0) / Math.max(1, q.goal || 1), dn ? P.butterSh : P.leaf, 1.2);
-        ic(QID(q.id), r.cx, r.cy + by, 9.5, dn ? 'on' : 'off'); }, 2 * r.r); sceneT(qTag(q.id), r.cx, r.cy + 10.6, 4.7, 18.6); AT['quest:' + i] = {x: r.cx, y: r.cy}; });
+        ic(QID(q.h ? q.id + ":" + q.h : q.id), r.cx, r.cy + by, 9.5, dn ? 'on' : 'off'); }, 2 * r.r); sceneT(qTag(q.id), r.cx, r.cy + 10.6, 4.7, 18.6); AT['quest:' + i] = {x: r.cx, y: r.cy}; });
     const se = H.season, sn = f('season', {id: 'spring'}, now), fe = f('festival', null, now);
     juice('season', se.cx, se.cy, now, () => { disc(se.cx, se.cy, se.r, P.cream, {sh: 1}); ic(SID(sn.id), se.cx, se.cy, 10); }, 2 * se.r); badge('season', se.cx + 6, se.cy - 6, fe && fe.done && !fe.claimed ? 1 : 0, now);
     sceneT(TX('farm.season.tag.' + sn.id, SDEF[sn.id] || sn.id), se.cx, se.cy + 10.6, 4.7, 22);
@@ -215,13 +216,25 @@
     if (bo.rush > 0 || bo.frenzy > 0) { const k = bo.rush > 0 ? bo.rush / ((G.rushS || 30) * 1000) : bo.frenzy / ((G.frenzyS || 10) * 1000);
       disc(11, 54, 7, P.cream, {sh: 1}); ring(11, 54, 6, k, P.butterSh, 1.2); ic(bo.rush > 0 ? 'rate' : 'questTap', 11, 54, 8); }
   }
+  const etaS = s => { s = Math.ceil(s); if (s < 3600) return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); const m = Math.round(s / 60); return Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; };
+  function clockIc(x, y, sz, P) { if (hasIc('clock')) return ic('clock', x, y, sz); const u = u2(), r = sz * 0.42; u.circle(x, y, r, P.cream, [P.ink, 0.5]);
+    u.round(x - 0.25, y - r * 0.7, 0.5, r * 0.75, 0.25, P.ink, null); u.round(x - 0.25, y - 0.25, r * 0.55, 0.5, 0.25, P.ink, null); }
+  function etaTag(e, X, Y, P) {              // right-aligned at X: [icon] text; returns its width
+    const play = e.s <= 7200, s = play ? etaS(e.s) : String(Math.min(99, e.nights)), w = u2().textW(s, {size: 4.3, weight: 900});
+    t(s, X, Y, 4.3, P.inkSoft, 'right', {weight: 900}); const ix = X - w - 3; if (play) clockIc(ix, Y, 5, P); else ic('moon', ix, Y, 5.4); return w + 7; }
+  function rerollIc(x, y, sz, col) { if (hasIc('reroll')) return ic('reroll', x, y, sz); const c = u2().ctx, r = sz * 0.34;
+    c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = sz * 0.11; c.lineCap = 'round';
+    [0, Math.PI].forEach(o => { c.beginPath(); c.arc(x, y, r, o + 0.35, o + 2.6); c.stroke(); const ax = x + r * Math.cos(o + 2.6), ay = y + r * Math.sin(o + 2.6), d = sz * 0.16;
+      c.beginPath(); c.moveTo(ax + d * Math.cos(o + 2.6 - 0.9), ay + d * Math.sin(o + 2.6 - 0.9)); c.lineTo(ax - d * Math.cos(o + 2.6 + 0.9) * 0.2, ay + d * 1.1 * Math.sin(o + 1.0)); c.lineTo(ax - d * Math.cos(o + 2.6), ay - d * Math.sin(o + 2.6)); c.closePath(); c.fill(); });
+    c.restore(); }
   // ---- goal bar: the next Sleep Mode prize (gift, its name, bar, price); wiggles once affordable ----
   function goalBar(now, z) {
     const r = z.goal, g = f('goal', null), P = P0; if (!g) return;
     const can = (g.share || 0) >= 1, wg = can ? Math.sin(now / 90) * 0.12 * (Math.sin(now / 700) > 0.3 ? 1 : 0) : 0, cy = r.y + r.h / 2, nm = T('prizes', g.id) || g.id;
     stk(r.x, r.y, r.w, r.h, 8, P.cream, {hi: true}); const c = u2().ctx;
     juice('goal', r.x + 9.3, cy, now, () => { disc(r.x + 9.3, cy, 6.6, P.rose, {sh: 0}); c.save(); c.translate(r.x + 9.3, cy); c.rotate(wg); ic('gift', 0, 0, 9.5); c.restore(); }, 14);
-    fit(can ? TX('farm.goalReady', '{name} is ready!', {name: nm}) : TX('farm.goal', 'Next prize: {name}', {name: nm}), r.x + 18.7, r.y + 5.6, 5, 70, can ? P.x2 : P.ink, 'left');
+    const eta = can ? null : f('goalEta', null, now), ew = eta ? etaTag(eta, r.x + 88.5, r.y + 5.6, P) : 0;   // 12.4 a clock (play time) or a moon (nights of sleep)
+    fit(can ? TX('farm.goalReady', '{name} is ready!', {name: nm}) : TX('farm.goal', 'Next prize: {name}', {name: nm}), r.x + 18.7, r.y + 5.6, 5, 70 - ew, can ? P.x2 : P.ink, 'left');
     bar(r.x + 18.7, r.y + 10.4, 66, 4.7, g.share, P.leaf); if (can) alpha(0.35 + 0.3 * Math.sin(now / 300), () => u2().round(r.x + 20, r.y + 11, 63, 1.4, 0.7, '#fffaf0'));
     ic('yarn', r.x + 93, cy, 6.7); fit(fmt(g.cost), r.x + 97.8, cy, 6, r.w - 99, P.ink, 'left', {weight: 900}); AT.goal = {x: r.x + 9.3, y: cy};
   }
@@ -288,6 +301,7 @@
   let featQ = [], featT = 0;
   function tours(now, z, fl, bd) {
     if (modal) return; const tr = FK.tours();
+    { const g = f('golden', null, now); if (g && g.first) { const q = evPos(g, z); pulse(q.x, q.y + (g.kind === 'star' ? 0 : 3), 10, now); } }   // 12.3 the first big event
     if (tr.indexOf('t:flock') < 0) { const s = fl[Math.min(5, fl.length - 1)]; if (s) { pulse(s.x, s.y - 5, 11, now); bubble(tourT('tap'), s.x, s.y + 3, true, now); } return; }
     if (tr.indexOf('t:buy') < 0) { const tb = U.farmTabs.helpers, b = tb && tb.tourAt && open && tab === 'helpers' ? tb.tourAt() : null; if (b) { pulse(b.x, b.y, 10, now); bubble(tourT('buy'), b.x, b.y + 7.5, true, now); return; } }
     else if (tr.indexOf('t:quest') < 0 && f('quests', []).length) { const q = HUD.quest[0], q0 = f('quests', [])[0]; pulse(q.cx, q.cy, 9.5, now); if (q0) sceneT(qTag(q0.id), q.cx, q.cy + 10.6, 4.7, 18.6);  bubble(tourT('quest'), q.cx, q.cy + 14.5, true, now); if (!goalT) goalT = now; if (now - goalT > 8000) { seen('t:quest'); goalT = 0; } return; }
@@ -347,12 +361,17 @@
         L.slice(0, 4).forEach((n, i) => { disc(c.x + 34 + i * 18, c.y + 93, 7.5, P.card, {sh: 0.6, lw: 0.6}); ic(n, c.x + 34 + i * 18, c.y + 93, 10); }); }
       end(); }, tap: () => 'close'}; }
   function questCard(i) { const c = {x: 14, y: 50, w: 102, h: 96}; return {kind: 'quest', draw(x, now) { const P = P0, q = f('quests', [])[i] || {}, k = qk(q.id)[0], end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      title(T('quests', k) || qTag(q.id), 65, c.y + 9, c.w - 10); line2(qGoal(q), 65, c.y + 17.5, c.w - 10);
-      disc(65, c.y + 38, 12, P.card, {sh: 0.8}); ring(65, c.y + 38, 10.5, (q.n || 0) / Math.max(1, q.goal || 1), P.leaf, 1.6); ic(QID(q.id), 65, c.y + 38, 14);
-      fit(fmt(Math.min(q.n || 0, q.goal || 0)) + '/' + fmt(q.goal || 0), 65, c.y + 59, 7, c.w - 10, P.ink, 'center', {weight: 900});
+      title(T('quests', k) || qTag(q.id), 65, c.y + 9, c.w - 32); line2(qGoal(q), 65, c.y + 17.5, c.w - 10);
+      if (!q.done) { const ok = f('canReroll', false, i, now), w = f('rerollWait', 0, i, now), rx = c.x + c.w - 10, ry = c.y + 9;   // 12.2.2 reroll: free once, then every 10 min
+        juice('reroll', rx, ry, now, () => alpha(ok ? 1 : 0.45, () => { disc(rx, ry, 6, P.cream, {sh: 0.6}); rerollIc(rx, ry, 8.5, P.ink); }), 13);
+        if (!ok && w > 0) t(String(Math.ceil(w / 60000)), rx + 5, ry + 5.2, 4.3, P.ink, 'center', {weight: 900, out: P.cream}); }   // minutes left
+      disc(65, c.y + 38, 12, P.card, {sh: 0.8}); ring(65, c.y + 38, 10.5, (q.n || 0) / Math.max(1, q.goal || 1), P.leaf, 1.6); ic(QID(q.h ? q.id + ":" + q.h : q.id), 65, c.y + 38, 14);
+      fit(k === 'combo' && q.h ? (q.done ? q.h : Math.min(q.h, f('combo', {n: 0}, now).n)) + '/' + q.h : fmt(Math.min(q.n || 0, q.goal || 0)) + '/' + fmt(q.goal || 0), 65, c.y + 59, 7, c.w - 10, P.ink, 'center', {weight: 900});
       const rs = TX('farm.quest.reward', '+{n} wool', {n: fmt(q.reward || 0)}), rw = Math.min(c.w - 16, u2().textW(rs, {size: 5.3, weight: 900}) + 16);
       pill(65 - rw / 2, c.y + 72, rw, 13, q.done ? 'buy' : 'claim'); ic('yarn', 65 - rw / 2 + 7, c.y + 78.5, 7); fit(rs, 65 + 4, c.y + 78.5, 5.3, rw - 16, q.done ? P.btnInk : P.ink, 'center', {weight: 900}); end(); },
-    tap(p, now) { const q = f('quests', [])[i]; if (q && q.done && p.y >= c.y + 68 && p.y < c.y + 90) { const n = f('claimQuest', 0, i, now); if (n) { flyFrom(65, c.y + 78, 6); burst('quest', {x: 65, y: c.y + 60}); } } return 'close'; }}; }
+    tap(p, now) { const q = f('quests', [])[i];
+      if (q && !q.done && Math.hypot(p.x - (c.x + c.w - 10), p.y - (c.y + 9)) < 8) { if (f('canReroll', false, i, now)) { doPress('reroll', now); f('rerollQuest', false, i, now); burst('quest', {x: c.x + c.w - 10, y: c.y + 9}); } return; }
+      if (q && q.done && p.y >= c.y + 68 && p.y < c.y + 90) { const n = f('claimQuest', 0, i, now); if (n) { flyFrom(65, c.y + 78, 6); burst('quest', {x: 65, y: c.y + 60}); } } return 'close'; }}; }
   const SEASONS = (F21.year && F21.year.seasons) || ['spring', 'summer', 'autumn', 'winter'];
   function seasonCard() { const c = {x: 10, y: 34, w: 110, h: 168}, FY = 98; return {kind: 'season', draw(x, now) { const P = P0, s = f('season', {id: 'spring', day: 1, daysLeft: 6}, now), sv = fs() || {}, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
       title(T('seasons', s.id) || SDEF[s.id] || s.id, 65, c.y + 9, c.w - 10); line2(TX('farm.season.left', '{n} days left', {n: s.daysLeft != null ? s.daysLeft : Math.max(0, 7 - (s.day || 1))}), 65, c.y + 17.5, c.w - 10);

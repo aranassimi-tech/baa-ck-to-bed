@@ -220,6 +220,38 @@ window.BB = window.BB || {};
     arcS(6.5, 2.5, 4.6, Math.PI, Math.PI * 2 + 0.5, L, 5); arcS(6.5, 2.5, 4.6, Math.PI, Math.PI * 2 + 0.5, K.butter, 2.4);   // the back curl: over the top, ending in a head at the left
     poly([[-0.6, 1.4], [4.2, 1.4], [1.8, 6]], K.butter, 1.6); });
   reg('yarn', () => yarn(-1.5, -1.5, 11));
+  // v2.3 night extras (Prizes tab, on the navy night tile) and the goal-time and reroll marks
+  function lantern(x, y, s, glowA) {          // a round paper lantern on a short cord: warm glow, ribs, a cap and a tassel
+    c.save(); c.translate(x, y); c.scale(s, s);
+    if (glowA) { const a = c.globalAlpha; c.globalAlpha = a * glowA; circ(0, 1, 9.5, K.butter, 0); c.globalAlpha = a * glowA * 0.6; circ(0, 1, 12.5, K.butter, 0); c.globalAlpha = a; }
+    ln([[0, -10], [0, -6]], L, 1.5);
+    ell(0, 1, 6.6, 7.4, 0, K.orange); c.save(); c.beginPath(); c.ellipse(0, 1, 5.6, 6.4, 0, 0, 7); c.clip();
+    ell(0, 2, 3.6, 5.6, 0, K.butter, 0); c.strokeStyle = K.orangeSh; c.lineWidth = 1.1; [-3, 3].forEach(d => { c.beginPath(); c.ellipse(d * 0.9, 1, 2.6, 7.4, 0, 0, 7); c.stroke(); }); c.restore();
+    rr(-3.4, -7.4, 6.8, 2.6, 1.2, K.berry, 1.5); rr(-2.8, 7.2, 5.6, 2.2, 1, K.berry, 1.5); ln([[0, 9.6], [0, 12.2]], K.berry, 1.6);
+    shine(-3, -2.6, 1.3, 2.4, 0.2); c.restore();
+  }
+  reg('extraLanterns', () => { ln([[-15, -9], [-7, -6.4], [0, -5.8], [7, -6.4], [15, -9]], K.woodSh, 1.6);
+    lantern(-9.5, 1, 0.62, 0.32); lantern(9.5, 1, 0.62, 0.32); lantern(0, 3, 0.8, 0.4); });
+  function woolBall(col, sh, tag) { yarn(-1.5, -1.5, 11, col, sh); sparkle(10, -10, 3.6, K.cream); if (tag) { rr(5, 6, 9, 6.5, 2.5, K.cream, 1.5); circ(7.5, 9.2, 1, L, 0); } }
+  reg('extraDyelilac', () => woolBall(K.lilac, K.lilacSh));
+  reg('extraDyemint', () => woolBall(K.mint, '#5fb88a'));
+  reg('extraMoonface', () => { const a = c.globalAlpha; c.globalAlpha = a * 0.35; circ(0, 2.5, 14.5, K.butter, 0); c.globalAlpha = a;
+    circ(0, 2.5, 11, K.moon); c.fillStyle = K.moonSh; [[6, 7, 1.6], [-7.2, -1, 1.2], [4.5, -4, 1]].forEach(([x, y, r]) => { c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); });
+    shut(-4, 2.5, 2); shut(4, 2.5, 2); blush(-6.6, 6.2, 1.6); blush(6.6, 6.2, 1.6); arcS(0, 6, 1.8, 0.3, Math.PI - 0.3, L, 1.4); shine(-5.2, -4.6, 1.8, 1.1);
+    nightcap(-2, -7.6, 0.66, K.lilac); });
+  reg('extraAurora', () => { const band = (y0, col, lw) => { c.beginPath(); c.moveTo(-15, y0 + 2); c.bezierCurveTo(-7, y0 - 7, 2, y0 + 7, 15, y0 - 3); c.strokeStyle = col; c.lineWidth = lw; c.stroke(); };
+    const a = c.globalAlpha; c.globalAlpha = a * 0.5; band(-6, K.lilac, 9); band(2, K.mint, 9); c.globalAlpha = a;
+    band(-6, K.lilac, 4.4); band(2, K.mint, 4.4); c.globalAlpha = a * 0.8; band(-6, '#ffffff', 1.1); band(2, '#ffffff', 1.1); c.globalAlpha = a;
+    [[-11, 10, 1.9], [3, 12, 1.5], [12, 8, 1.7]].forEach(([x, y, r]) => sparkle(x, y, r, K.moon)); ell(0, 15.5, 16, 2.6, 0, K.leafSh, 0); });
+  reg('extraMeteors', () => { const st = (x, y, r, len) => { const a = c.globalAlpha;   // the tail: four soft steps, fading out (no gradient object)
+      for (let i = 0; i < 4; i++) { const u0 = i / 4, u1 = (i + 1) / 4; c.globalAlpha = a * (0.2 + 0.25 * i); c.beginPath(); c.moveTo(x - len * (1 - u0), y + len * 0.55 * (1 - u0)); c.lineTo(x - len * (1 - u1), y + len * 0.55 * (1 - u1)); c.strokeStyle = K.moon; c.lineWidth = r * (0.5 + 0.2 * i); c.stroke(); } c.globalAlpha = a; star(x, y, r, K.butter, 1.4, 0.5); };
+    st(8, -7, 6.5, 18); st(-6, 6, 3.6, 10); sparkle(-11, -9, 2.4, K.moon); sparkle(12, 9, 2, K.moon); });
+  reg('clock', () => { circ(0, 0, 13, K.cream); circ(0, 0, 13, null); for (let i = 0; i < 12; i += 3) { const t = i / 12 * Math.PI * 2; circ(9.2 * Math.sin(t), -9.2 * Math.cos(t), 1.1, K.inkSoft, 0); }
+    ln([[0, 0], [0, -7.5]], L, 2.6); ln([[0, 0], [5.2, 2.6]], L, 2.6); circ(0, 0, 1.8, K.berry, 0); shine(-6, -7, 2, 1.1); });
+  reg('reroll', () => { const r = 9.5, A0 = -Math.PI * 0.95, A1 = -Math.PI * 0.12, B0 = Math.PI * 0.05, B1 = Math.PI * 0.88;
+    const head = (a, dir) => { const x = r * Math.cos(a), y = r * Math.sin(a), tx = -Math.sin(a) * dir, ty = Math.cos(a) * dir, nx = Math.cos(a), ny = Math.sin(a);
+      poly([[x + tx * 5.5, y + ty * 5.5], [x + nx * 4.6, y + ny * 4.6], [x - nx * 4.6, y - ny * 4.6]], K.cream, 1.6); };
+    arcS(0, 0, r, A0, A1, L, 7); arcS(0, 0, r, B0, B1, L, 7); arcS(0, 0, r, A0, A1, K.cream, 3.4); arcS(0, 0, r, B0, B1, K.cream, 3.4); head(A1, 1); head(B1, 1); });
   alias('wool', 'yarn');
   reg('rate', () => { yarn(-4, 1, 8); c.beginPath(); c.moveTo(9, -12); c.lineTo(14, -5); c.lineTo(11, -5); c.lineTo(11, 4); c.lineTo(7, 4); c.lineTo(7, -5); c.lineTo(4, -5); c.closePath(); fs(K.leaf, 1.8); });
   reg('levelStar', s => { const f = s.f; if (f != null) { arcS(0, 0, 14.5, 0, 7, K.creamSh, 3.4); if (f > 0) arcS(0, 0, 14.5, -Math.PI / 2, -Math.PI / 2 + Math.min(1, f) * Math.PI * 2, K.leaf, 3.4); }

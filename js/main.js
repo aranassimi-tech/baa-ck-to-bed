@@ -54,7 +54,7 @@
     if (!/run|end/.test(e.to)) B.dprCap(2);
     document.body.classList.toggle('farm', e.to === 'farm'); });   // the version text would sit on the prizes tab
   B.on('black', () => snd.stop && snd.stop());
-  B.on('catch', e => e && (e.kind === 'dream' || e.kind === 'gold') && snd.catch && snd.catch(e.kind === 'gold'));   // caps and nudges stay silent (8.2.3-4)
+  B.on('catch', e => e && (e.kind === 'dream' || e.kind === 'gold' || e.kind === 'puff') && snd.catch && snd.catch(e.kind === 'gold'));   // caps and nudges stay silent (8.2.3-4)
   document.addEventListener('visibilitychange', () => {   // a hidden tab jumps to the right moment (or straight to black)
     if (document.visibilityState !== 'visible') { snd.pause && snd.pause(); return; }
     if (B.lock.isBlack()) return;

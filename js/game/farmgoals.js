@@ -14,14 +14,18 @@
       case 'taps': return f.taps; case 'combo': return st('c' + q.h); case 'crits': return st('crits'); case 'gold': return f.golds;
       case 'flies': return st('smalls'); case 'upgrades': return st('upgs'); case 'earn': return f.total; case 'sack': return st('sacks');
       case 'basket': return st('baskets'); } return 0; }
-  const prog = q => ABS[q.id] ? ctr(q) : ctr(q) - q.n;
+  const prog = q => q.hit ? q.goal : ABS[q.id] ? ctr(q) : ctr(q) - q.n;
+  const SCRIPT = [{id: 'taps', goal: 30}, {id: 'own', h: 'lamb', goal: 5}, {id: 'own', h: 'dog', goal: 1}];   // 12.2.4 the first three quests a farm deals
+  function okKinds(now, strict) { const f = fs(), L = FM.level(), op = F.helpers.filter(h => L >= h.lvl), ups = FM.feature('upgrades') ? FM.upgrades() : [];
+    return {own: op.length > 0, milestone: op.some(h => (f.own[h.id] || 0) > 0 && msOf(h.id) < F.milestones.length), taps: true, combo: true, crits: true,
+      gold: FM.feature('golden'), flies: true, upgrades: strict ? ups.some(u => u.cost <= f.wool + 300 * FM.rate()) : ups.length > 0, earn: true, rate: _.calm() > 0,
+      sack: (f.pend || 0) > 0, basket: !!(FM.basket(now) || {}).due}; }
   const pick = a => a[Math.floor(Math.random() * a.length)];
-  function make(now) {
+  function make(now, not) {             // not: a kind to skip (a reroll never deals the same kind again)
     const f = fs(), L = FM.level(), have = f.quests.map(q => q.id), op = F.helpers.filter(h => L >= h.lvl), calm = _.calm();
-    const ok = {own: op.length > 0, milestone: op.some(h => (f.own[h.id] || 0) > 0 && msOf(h.id) < F.milestones.length), taps: true, combo: true, crits: true,
-      gold: FM.feature('golden'), flies: true, upgrades: FM.feature('upgrades') && FM.upgrades().length > 0, earn: true, rate: calm > 0,
-      sack: (f.pend || 0) > 0, basket: !!(FM.basket(now) || {}).due};
-    const k = pick(F.quests.kinds.filter(x => ok[x] && have.indexOf(x) < 0)) || 'taps', q = {id: k, n: 0, goal: 1};
+    if ((f.qn || 0) < SCRIPT.length && !not) { const q = Object.assign({n: 0}, SCRIPT[f.qn || 0]); f.qn = (f.qn || 0) + 1; if (!ABS[q.id]) q.n = ctr(q); return q; }
+    f.qn = (f.qn || 0) + 1; const ok = okKinds(now, true);
+    const k = pick(F.quests.kinds.filter(x => ok[x] && have.indexOf(x) < 0 && x !== not)) || (not === 'taps' ? 'earn' : 'taps'), q = {id: k, n: 0, goal: 1};
     if (k === 'own') { const h = pick(op); q.h = h.id; q.goal = (f.own[h.id] || 0) + 5 + Math.floor(L / 2); }
     else if (k === 'milestone') { const h = pick(op.filter(h => (f.own[h.id] || 0) > 0 && msOf(h.id) < F.milestones.length)); q.h = h.id; q.goal = msOf(h.id) + 1; }
     else if (k === 'taps') q.goal = 50 + 25 * L;
@@ -32,7 +36,9 @@
     else if (k === 'rate') q.goal = Math.ceil(FM.rate() * 1.5 + 1);
     if (!ABS[k]) q.n = ctr(q); return q;
   }
-  function fill(now) { const f = fs(); let ch = false; while (f.quests.length < F.quests.shown) { f.quests.push(make(now)); ch = true; } if (ch) B.save.set({farm: f}); }
+  function fill(now) { const f = fs(); let ch = false;
+    const ok = okKinds(now, false); f.quests.forEach((q, i) => { if (ok[q.id] === false && !(prog(q) >= q.goal)) { f.quests[i] = make(now, q.id); ch = true; } });   // 12.2.3 impossible now: swapped for free
+    while (f.quests.length < F.quests.shown) { f.quests.push(make(now)); ch = true; } if (ch) B.save.set({farm: f}); }
   function festK(id) { return {spring: 'lambs', summer: 'fair', autumn: 'harvest', winter: 'snow'}[id]; }
   function festCtr(k) { const f = fs(); return k === 'lambs' ? f.own.lamb || 0 : k === 'fair' ? st('c50') : k === 'harvest' ? f.total : f.flies; }
   let chkT = -1e9;
@@ -43,10 +49,16 @@
     _lvl(n) { const f = fs(), l0 = lvlOf(f.xp); f.xp += n; const l1 = lvlOf(f.xp); B.save.set({farm: f});
       for (let l = l0 + 1; l <= l1; l++) B.emit('level', {lvl: l, feat: Object.keys(F.feat).filter(k => F.feat[k] === l).concat(F.helpers.filter(h => h.lvl === l).map(h => h.id))}); },
     quests(now) { if (now == null) now = Date.now(); fill(now); const calm = _.calm(), L = FM.level();
+      const cb = FM.combo(now).n; let ch = false;
+      fs().quests.forEach(q => { if (q.id === 'combo' && !q.hit && (prog(q) >= q.goal || cb >= q.h)) { q.hit = true; ch = true; } }); if (ch) B.save.set({farm: fs()});   // 12.2.1 mid-combo counts
       return fs().quests.map(q => { const n = Math.max(0, prog(q)); return {id: q.id, h: q.h, n: Math.min(n, q.goal), goal: q.goal, done: n >= q.goal, reward: F.quest.min * 60 * calm + F.quest.flat * L}; }); },
     claimQuest(i, now) { if (now == null) now = Date.now(); const qs = FM.quests(now), q = qs[i], f = fs(); if (!q || !q.done) return 0;
       f.quests.splice(i, 1); _.add(q.reward, 'quest', now, true); FM._lvl(F.xp.quest); B.emit('quest', {i, id: q.id, n: q.reward});
       f.quests.splice(i, 0, make(now)); B.save.set({farm: f}); return q.reward; },
+    canReroll(i, now) { if (now == null) now = Date.now(); const q = fs().quests[i]; return !!q && !(prog(q) >= q.goal) && FM.rerollWait(i, now) <= 0; },
+    rerollWait(i, now) { if (now == null) now = Date.now(); return Math.max(0, ((fs().rr || [])[i] || 0) - now); },   // ms until slot i can reroll again
+    rerollQuest(i, now) { if (now == null) now = Date.now(); if (!FM.canReroll(i, now)) return false; const f = fs(); if (!Array.isArray(f.rr)) f.rr = [0, 0, 0];
+      f.quests[i] = make(now, f.quests[i].id); f.rr[i] = now + F.quests.rerollS * 1000; B.save.set({farm: f}); B.emit('reroll', {i, id: f.quests[i].id}); return true; },
     festival(now) { if (now == null) now = Date.now(); if (!FM.feature('festival')) return null; const se = FM.season(now), f = fs(), k = festK(se.id);
       if (!f.fest[se.i]) { const c = festCtr(k);
         f.fest[se.i] = {k, b: k === 'lambs' ? 0 : c, g: k === 'lambs' ? Math.max(25, c + 15) : k === 'fair' ? 5 : k === 'harvest' ? Math.max(1e6, Math.round(_.calm() * 7200)) : 20, claimed: false};

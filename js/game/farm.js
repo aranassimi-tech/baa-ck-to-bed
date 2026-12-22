@@ -36,12 +36,14 @@
     return a.sort((x, y) => x.cost - y.cost).map(o => Object.assign(o, {can: o.cost <= f.wool}));
   }
   const nextG = now => now + (F.gold.every + (Math.random() * 2 - 1) * F.goldShow.jit) * 1000;
-  function spawnGolden(now) { M.g = {kind: part(now) === 'night' ? 'star' : 'golden', t0: now, until: now + F.goldShow.stay * 1000};
-    M.gNext = nextG(now); B.emit('golden', {kind: 'show', ev: B.farm.golden(now)}); }
+  function spawnGolden(now) { const f1 = fs().golds === 0 && F.first;   // 12.3 until one is caught: stays longer, comes back soon
+    M.g = {kind: part(now) === 'night' ? 'star' : 'golden', t0: now, until: now + (f1 ? F.first.stay : F.goldShow.stay) * 1000, first: !!f1};
+    M.gNext = f1 ? now + F.first.againS * 1000 : nextG(now); B.emit('golden', {kind: 'show', ev: B.farm.golden(now)}); }
   function events(now) {                 // big and small events, only while the farm ticks; phase and season turns
     const p = part(now); if (M.part && p !== M.part) B.emit('phase', {part: p, prev: M.part}); M.part = p;
     const se = B.farm.season(now); if (M.si != null && se.i !== M.si) B.emit('season', {id: se.id, i: se.i}); M.si = se.i;
     if (M.g && now >= M.g.until) { const g = {kind: M.g.kind, t0: M.g.t0, until: M.g.until, k: 1}; M.g = null; B.emit('golden', {kind: 'gone', ev: g}); }
+    if (B.farm.feature('golden') && !M.f1 && fs().golds === 0 && F.first) { M.f1 = 1; if (!M.g && (!M.gNext || M.gNext > now + F.first.inS * 1000)) M.gNext = now + F.first.inS * 1000; }   // 12.3 first big event 15 s in
     if (B.farm.feature('golden')) { if (!M.gNext) M.gNext = nextG(now); else if (!M.g && now >= M.gNext) spawnGolden(now); }
     M.sm = M.sm.filter(o => now < o.until);
     if (!M.smNext) M.smNext = now + F.small.every * 1000;
@@ -98,21 +100,27 @@
     buyUpgrade(id) { const o = upgList().find(u => u.id === id), f = fs(); if (!o || !o.can) return false;
       f.wool -= o.cost; if (o.helper === 'tap') f.tapU++; else f.upg[o.helper] = (f.upg[o.helper] || 0) + 1; stat('upgs');
       B.save.set({farm: f}); B.emit('buy', {id, lvl: o.i + 1, k: 1, cost: o.cost}); check(Date.now()); return true; },
-    prizes() { const f = fs(); let prev = true;
-      return F.unlocks.map(u => { const owned = B.unlocks.has(u[0], u[1]), can = prev && !owned && f.wool >= u[2]; prev = owned;
+    prizes() { const f = fs(), logO = B.unlocks.has('fences', 'log'); let prev = true;   // in order; an extra also opens once the log fence is owned (v4 saves with the moon gate)
+      return F.unlocks.map(u => { const owned = B.unlocks.has(u[0], u[1]), can = (prev || u[0] === 'extras' && logO) && !owned && f.wool >= u[2]; prev = owned;
         return {kind: u[0], id: u[1], cost: u[2], season: u[3], owned, can}; }); },
     goal() { const p = B.farm.prizes().find(o => !o.owned); return p ? {kind: p.kind, id: p.id, cost: p.cost, share: Math.min(1, fs().wool / p.cost)} : null; },
     buyPrize(kind, id) { const p = B.farm.prizes().find(o => o.kind === kind && o.id === id), f = fs(), u = sv().unlocked; if (!p || !p.can) return false;
       f.wool -= p.cost; B.save.set({farm: f, unlocked: Object.assign({}, u, {[kind]: (u[kind] || []).concat(id)})});
+      if (/^dye/.test(id)) B.save.set({sel: Object.assign({}, sv().sel, {dye: id})});   // the newest dye is worn
       xp(F.xp.unlock); B.emit('prize', {kind, id, cost: p.cost}); return true; },
     golden(now) { if (now == null) now = Date.now(); const g = M.g; if (!g || now >= g.until) return null;
-      return {kind: g.kind, t0: g.t0, until: g.until, k: (now - g.t0) / (g.until - g.t0)}; },
+      return {kind: g.kind, t0: g.t0, until: g.until, k: (now - g.t0) / (g.until - g.t0), first: !!g.first}; },
+    goalEta(now) {                       // 12.4 {s: seconds of play, nights: rested nights' sacks} to the next prize; null before any helper
+      const g = B.farm.goal(), c = calm(), w = fs().wool; if (!g || !(c > 0)) return null; const d = Math.max(0, g.cost - w), O = F.offline;
+      return {s: d / rate(now == null ? Date.now() : now), nights: d ? Math.ceil(d / (c * O.share * O.capS * O.rested)) : 0}; },
+    extras: () => B.unlocks.list('extras'),   // v2.3 owned night extras, bought order
+    dye: () => { const d = sv().sel.dye; return d && B.unlocks.has('extras', d) ? d : null; },   // the worn dye id or null
     catchGolden(now) { if (now == null) now = Date.now(); const g = B.farm.golden(now); if (!g) return null; M.g = null;
       const r = Math.random(), G = F.gold, f = fs(); let o;
       if (r < G.pBag) o = {kind: 'bag', n: Math.min(G.bagBank * f.wool, G.bagMin * 60 * calm()) + 60 * calm(), until: now};
       else if (r < G.pBag + G.pRush) { M.rush = now + G.rushS * 1000; o = {kind: 'rush', n: 0, until: M.rush}; }
       else { M.frenzy = now + G.frenzyS * 1000; o = {kind: 'frenzy', n: 0, until: M.frenzy}; }
-      f.golds++; xp(F.xp.gold); if (o.n) add(o.n, 'golden', now, true); else put(now, true);
+      if (!f.golds) M.gNext = nextG(now); f.golds++; xp(F.xp.gold); if (o.n) add(o.n, 'golden', now, true); else put(now, true);
       B.emit('golden', {kind: 'catch', ev: g, reward: o}); check(now); return o; },
     smalls(now) { if (now == null) now = Date.now(); return M.sm.filter(o => now < o.until).map(o => Object.assign({}, o)); },
     catchSmall(i, now) { if (now == null) now = Date.now(); const L = M.sm.filter(o => now < o.until), o = L[i]; if (!o) return 0;

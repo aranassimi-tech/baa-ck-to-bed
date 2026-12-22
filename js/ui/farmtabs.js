@@ -95,10 +95,20 @@
   // ---------- Prizes and seasons ----------
   const SEASONS = (F21.year && F21.year.seasons) || ['spring', 'summer', 'autumn', 'winter'], PT = {w: 57.3, h: 54, gx: 4.7, gy: 3.3}, SH = 26.7;
   const prizes = () => f('prizes', []);
+  // v2.3 night extras: Mira's icon 'extra<Id>' when it exists, else a simple placeholder on the night tile
+  const EXIC = {lanterns: 'extraLanterns', dyelilac: 'extraDyelilac', moonface: 'extraMoonface', aurora: 'extraAurora', dyemint: 'extraDyemint', meteors: 'extraMeteors'};
+  function exPic(id, X, Y, W, H, ghost) { const u = B.ui2, x = u.ctx, cx = X + W / 2, cy = Y + H / 2, a0 = x.globalAlpha; if (ghost) x.globalAlpha = a0 * 0.45;
+    if (K.hasIc(EXIC[id])) K.ic(EXIC[id], cx, cy, H - 4);
+    else if (id === 'lanterns') { u.round(X + 6, cy - 5, W - 12, 0.8, 0.4, '#6b4430', null); [-12, 0, 12].forEach(d => { u.circle(cx + d, cy + 1, 4.2, 'rgba(255,190,110,0.25)', null); u.round(cx + d - 1.8, cy - 2.4, 3.6, 5.6, 1.6, '#ffc27a', ['#6b4430', 0.5]); }); }
+    else if (id === 'dyelilac' || id === 'dyemint') u.circle(cx, cy, 7, id === 'dyelilac' ? '#c6a6ec' : '#9fe0c4', ['#6b4430', 0.6]);
+    else if (id === 'moonface') { u.circle(cx, cy, 7, '#fff1c4', ['#6b4430', 0.6]); u.round(cx - 3.5, cy - 0.6, 2, 0.7, 0.3, '#6b4430', null); u.round(cx + 1.5, cy - 0.6, 2, 0.7, 0.3, '#6b4430', null); u.round(cx - 4, cy - 9, 8, 3.5, 1.7, '#7a5cc8', ['#6b4430', 0.5]); }
+    else if (id === 'aurora') { [['#8a6ad8', 0], ['#5ac8b8', 3]].forEach(q => u.round(X + 6, cy - 3 + q[1], W - 12, 2.6, 1.3, q[0], null)); }
+    else if (id === 'meteors') { u.round(cx - 9, cy - 1, 14, 1.2, 0.6, 'rgba(255,241,196,0.5)', null); u.circle(cx + 6, cy - 0.4, 1.6, '#fff1c4', null); }
+    x.globalAlpha = a0; }
   function pic(o, X, Y, W, H, ghost, P) {   // the art draws straight into the hi-res layer, clipped and scaled (as pick.js picture())
     const A = B.art, tl = (A && A.PICK && A.PICK.tiles) || {w: 34, h: 26}, x = B.ui2.ctx, k = W / (tl.w - 2);
     x.save(); B.ui2.round(X, Y, W, H, 4); x.clip(); x.fillStyle = '#2a2e5a'; x.fillRect(X, Y, W, H);
-    try { if (A && typeof A.pickTile === 'function') { x.translate(X - k, Y + H - tl.h * k); x.scale(k, k); A.pickTile(x, o.kind.slice(0, -1), o.id, 0, 0, ghost ? 'locked' : false); } } catch (e) {}
+    try { if (o.kind === 'extras') exPic(o.id, X, Y, W, H, ghost); else if (A && typeof A.pickTile === 'function') { x.translate(X - k, Y + H - tl.h * k); x.scale(k, k); A.pickTile(x, o.kind.slice(0, -1), o.id, 0, 0, ghost ? 'locked' : false); } } catch (e) {}
     x.restore(); x.globalAlpha = 1; B.ui2.round(X, Y, W, H, 4, null, [P.line, 0.6]); }
   function preview(o) { return {kind: 'preview', full: true, draw(x, now) { const P = K.P(), u = now - this.t, M = 1500, k = Math.min(1, u / 400, (M - u) / 400), sv = B.save.get();
       if (u > M) { K.modal(null); K.burst('prize', {stamp: 'gift'}); for (let i = 0; i < 8; i++) K.pop(20 + Math.random() * 90, 60 + Math.random() * 60, '+', {k: 2, col: P.butter}); return; }
@@ -107,7 +117,7 @@
       x.globalAlpha = 1 - k; x.fillStyle = P.veil; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1;
       const nm = K.T('prizes', o.id); if (nm) { const w = B.ui2.textW(nm, {size: 7}) + 14; K.alpha(k, () => { K.stk(65 - w / 2, 32, w, 14, 7, '#2a2547', {sh: 1, line: '#514a7a'}); K.t(nm, 65, 39, 7, '#d8cfee'); }); } },
     tap: () => {}}; }
-  const PKIND = o => K.TX('farm.prize.kind.' + o.kind.slice(0, -1), o.kind === 'fields' ? 'Field' : 'Fence');
+  const PKIND = o => K.TX('farm.prize.kind.' + o.kind.slice(0, -1), o.kind === 'fields' ? 'Field' : o.kind === 'extras' ? 'Night extra' : 'Fence');
   TB.prizes = {
     head(now, r, P) { return head('prizes', r, P, r.w - 12); },
     draw(now, a, P) { const s = f('season', {id: 'spring', day: 1, daysLeft: 6}, now), X = a.x, W = a.w, sv = fs(); let y = a.y;

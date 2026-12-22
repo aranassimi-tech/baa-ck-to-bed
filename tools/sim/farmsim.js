@@ -139,14 +139,19 @@ const S21 = {
   feat: {golden: 2, upgrades: 3, basket: 1, festival: 5},
   ach: {total: [1e3, 1e5, 1e7, 1e9, 1e11, 1e13, 1e15], own: [1, 10, 50, 100, 200], golds: [1, 10, 50, 100], seasons: [1, 3, 5, 10], taps: [100, 1000, 1e4, 1e5]},
   // prizes, bought in order at any time; the 4th value is the season whose look it belongs to (art only, no gate)
-  unlocks: [['fences', 'stone', 5e3, 0], ['fields', 'hilltop', 5e7, 0], ['fences', 'hedge', 3e10, 1], ['fields', 'pond', 1.5e12, 1],
-    ['fences', 'log', 6e13, 2], ['fences', 'moongate', 2.6e14, 3]]   // about a month for the 5 min x2 sleeper, no prestige (22 Dec 2026)
+  // 12.4 guaranteed first big event: inS s after farm level 2 (golden feature), again every againS s until one is caught; stays `stay` s
+  first: {inS: 15, againS: 30, stay: 12},
+  // prizes, bought in order at any time; the 4th value is the season whose look it belongs to (art only, no gate).
+  // v2.3 (spec 12): stone wall 1.5k; six small night extras fill days 11-29 (kind 'extras').
+  unlocks: [['fences', 'stone', 1500, 0], ['fields', 'hilltop', 5e7, 0], ['fences', 'hedge', 3e11, 1], ['fields', 'pond', 6e12, 1],
+    ['fences', 'log', 3.5e13, 2], ['extras', 'lanterns', 2.4e13, 2], ['extras', 'dyelilac', 2.9e13, 2], ['extras', 'moonface', 3.4e13, 3],
+    ['extras', 'aurora', 3.9e13, 3], ['extras', 'dyemint', 4.4e13, 3], ['extras', 'meteors', 4.9e13, 3], ['fences', 'moongate', 6e13, 3]]
 };
 function run21(S, P) {
   const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(P.seed || 7);
   const H = S.helpers, n = H.length;
   const st = {wool: 0, total: 0, ros: 0, own: H.map(() => 0), upg: H.map(() => 0), tapU: 0, golds: 0, seasons: 0, small: 0,
-    unl: 0, got: {}, nights: P.f0 || 0, basket: 0, quests: 0, xp: 0, rushT: 0, frenzyT: 0, taps: 0, rateByDay: []};
+    unl: 0, got: {}, gotT: {}, nights: P.f0 || 0, basket: 0, quests: 0, xp: 0, rushT: 0, frenzyT: 0, taps: 0, rateByDay: []};
   const flock = () => Math.min(12, st.nights);
   const ms = i => S.milestones.filter(m => st.own[i] >= m).length;
   const ach = () => {
@@ -199,11 +204,12 @@ function run21(S, P) {
         add(rate()); if (st.rushT > 0) st.rushT--; if (st.frenzyT > 0) st.frenzyT--;
         if (s % S.small.every === 0 && rnd() < P.catchP) { add(S.small.s * calm()); st.small++; }   // butterfly or firefly
         if (s < P.act * P.tapShare) { add(tapVal() * P.tps); st.taps += P.tps; }
-        if (level() >= S.feat.golden && --goldNext <= 0) { goldNext = S.gold.every; if (rnd() < P.catchP) { st.golds++; st.xp += S.xp.gold;
+        if (level() >= S.feat.golden && st.golds === 0 && S.first && goldNext > S.first.inS) goldNext = S.first.inS;   // 12.4 guaranteed first event
+        if (level() >= S.feat.golden && --goldNext <= 0) { goldNext = st.golds === 0 && S.first ? S.first.againS : S.gold.every; if (rnd() < P.catchP) { if (st.golds === 0 && day === 1) st.firstGoldS = s; st.golds++; st.xp += S.xp.gold;
           const r = rnd(); if (r < S.gold.pBag) add(Math.min(S.gold.bagBank * st.wool, S.gold.bagMin * 60 * calm()) + 60 * calm()); else if (r < S.gold.pBag + S.gold.pRush) st.rushT = S.gold.rushS; else st.frenzyT = S.gold.frenzyS; } }
         if (s % S.quest.every === S.quest.every - 1) { st.quests++; add(S.quest.min * 60 * calm() + S.quest.flat * level()); st.xp += S.xp.quest; }
         const nx = S.unlocks[st.unl];
-        if (nx && st.wool >= nx[2]) { st.wool -= nx[2]; st.got[nx[1]] = day + (h > 12 ? 'b' : 'a'); st.unl++; st.xp += S.xp.unlock; }
+        if (nx && st.wool >= nx[2]) { st.wool -= nx[2]; st.got[nx[1]] = day + (h > 12 ? 'b' : 'a'); st.gotT[nx[1]] = day + (h > 12 ? 0.5 : 0) + (day === 1 && h === P.sessions[0] ? s / 1e6 : 0); if (day === 1 && st.firstS == null) st.firstS = s; st.unl++; st.xp += S.xp.unlock; }
         if (s % 2 === 0) buyBest(nx ? nx[2] : null);
       }
       last = now + P.act;
@@ -231,5 +237,12 @@ function run21(S, P) {
   if (end('30min x3 grinder') < 14) bad('v2.1 grinder blitz: day ' + end('30min x3 grinder'));
   if (end('veteran 12 sheep') < 20) bad('v2.1 veteran blitz: day ' + end('veteran 12 sheep'));
   if (dayOf(R['5min x2 sleeps'].got.stone) > 1 || dayOf(R['2min x2 sleeps'].got.hilltop) > 2) bad('v2.1 first prizes should land on days 1-2');
+  // v2.3 (spec 12): nightly players never wait more than 4 days for the next prize from day 9 on; first prize and first event in session 1
+  for (const l of ['5min x2 sleeps', '2min x2 sleeps', '15min x2 sleeps', 'veteran 12 sheep']) { const ds = S.unlocks.map(u => dayOf(R[l].got[u[1]]));
+    let prev = 9; ds.filter(d => d > 9).forEach(d => { if (d - prev > 4) bad('v2.3 ' + l + ': ' + (d - prev) + '-day prize gap before day ' + d); prev = d; });
+    if (R[l].firstS == null || R[l].firstS > 180) bad('v2.3 ' + l + ': stone wall not in the first 3 minutes (' + R[l].firstS + ' s)'); }
+  { const g = R['5min x2 sleeps'].firstGoldS; if (g == null || g > 120) bad('v2.3 first big event not caught in the first 2 minutes (' + g + ' s)'); }
+  if (sl < 29 || sl > 31) bad('v2.3 sleeper end on day ' + sl + ' (want 29-31)');
+  console.log('v2.3: sleeper prize days ' + S.unlocks.map(u => dayOf(R['5min x2 sleeps'].got[u[1]])).join(' ') + '; stone at ' + R['5min x2 sleeps'].firstS + ' s; first big event at ' + R['5min x2 sleeps'].firstGoldS + ' s');
   for (const l in R) { const d = R[l].rateByDay, e = end(l); if (e < 99 && d[59] > 10 * d[Math.min(58, e)]) bad('v2.1 runaway after the end: ' + l); } }
 console.log('errs ' + errs); process.exit(errs ? 1 : 0);

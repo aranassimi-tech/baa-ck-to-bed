@@ -6,7 +6,8 @@
 //   prev / next {x, y, r}: chevrons through the unlocked fields; fence {x, y, r}: the fence chip, it opens the fence row frow {y, r, gap};
 //   moons [{m, x, y, r}] with number pills (pill {dy, w, h}); hit {w, up, dn}; go {x, y, w, h}: the berry start pill (picked moon, minutes,
 //   sleeping sheep); barn / jar {x, y, s}: 32x32 cards (the jar has a red badge: stars caught since you last looked, save.jarSeen).
-//   cfc {x, y, w, h, t}: the comfort card, 3 tiles (lamp = dim, always-night, breathing sheep); toggles() gives their centres.
+//   dye {x, y, w, h} the card sheep's hit box (cycles sel.dye once a dye is owned), {cx, cy} its swatch;
+//   cfc {x, y, w, h, t}: the comfort card, 4 tiles (lamp = dim, always-night, breathing sheep, Puff); toggles() gives their centres.
 // Tap a moon to pick it, then the start pill starts the night (fullscreen + Wake Lock + sound need this gesture). Only unlocked fields show.
 // Jar: tap -> the drill-down sky of the constellations found (pixel layer), tap closes. Icons: BB.ui2.icons (Mira, js/icons.js), names in
 //   docs/cozy-ui.md 6; moonPhase gets state = minutes (10 20 30 45), speaker 0-3, jar 0-4, lamp / alwaysNight / breathSheep 'on' | 'off'.
@@ -16,9 +17,11 @@
   U.PICK = {comfort: {x: 11.5, y: 12, r: 9}, mute: {x: 118.5, y: 12, r: 9}, cal: {x: 29, y: 11.5, gap: 12, r: 3.8},
     card: {x: 28, y: 26, w: 74, h: 50, r: 6, pic: {x: 32, y: 30, w: 66, h: 37}}, prev: {x: 21, y: 51, r: 7.3}, next: {x: 109, y: 51, r: 7.3},
     fence: {x: 97, y: 71, r: 7.3}, frow: {y: 89, r: 7.3, gap: 17},
-    moons: T.mins.map((m, i) => ({m, x: 17.5 + i * 31.7, y: 102.5, r: 10.3})), pill: {dy: 17, w: 25.3, h: 10}, hit: {w: 13, up: 12, dn: 23}, how: {y: 85.5},
-    go: {x: 65, y: 152.7, w: 84, h: 25}, barn: {x: 21.5, y: 219, s: 32}, jar: {x: 108.5, y: 219, s: 32},
-    cfc: {x: 65, y: 51, w: 116, h: 56, t: 28.7, gap: 37, ty: 46}, calc: {x: 65, y: 40, w: 84, h: 26}, plate: {y: 71.5}, toast: {y: 32}};
+    moons: T.mins.map((m, i) => ({m, x: 30 + (i % 3) * 35, y: 98 + Math.floor(i / 3) * 31, r: 8.5})), pill: {dy: 14.5, w: 28, h: 9}, hit: {w: 15, up: 11, dn: 19.5}, how: {y: 84},
+    cust: {m: 'c', x: 30 + (T.mins.length % 3) * 35, y: 98 + Math.floor(T.mins.length / 3) * 31, r: 8.5},   // the 6th tile: a custom length
+    cc: {x: 65, y: 124, w: 104, h: 60, minus: {x: 31, y: 122, r: 9}, plus: {x: 99, y: 122, r: 9}, ok: {x: 65, y: 145, w: 50, h: 12}, lo: 5, hi: 120, step: 5},
+    go: {x: 65, y: 177, w: 84, h: 25}, barn: {x: 21.5, y: 219, s: 32}, jar: {x: 108.5, y: 219, s: 32},
+    cfc: {x: 65, y: 51, w: 124, h: 56, t: 25.5, gap: 29.5, ty: 46}, calc: {x: 65, y: 40, w: 84, h: 26}, plate: {y: 71.5}, dye: {x: 64, y: 54, w: 22, h: 18, cx: 74, cy: 47}, toast: {y: 32}};
   const W = (k, fb, v) => U.T(k, fb, v), say = (str, x, y, o) => U.say(B.ui2, str, x, y, o);   // words: B.TEXT.ui (Wren) through U.T, drawn by U.say
   // style guide (docs/cozy-ui.md 1); the night variant swaps panels, lines and ink when always-night is on
   const C = U.COZY = {cream: '#fff4e0', creamSh: '#f3dfbf', butter: '#ffd873', butterSh: '#e8b24a', peach: '#ffb38a', rose: '#f48fb1', berry: '#d4577a',
@@ -94,17 +97,19 @@
   const tick = (c, sz) => { c.beginPath(); c.moveTo(-sz * 0.3, 0); c.lineTo(-sz * 0.08, sz * 0.25); c.lineTo(sz * 0.32, -sz * 0.25); c.strokeStyle = C.white; c.lineWidth = sz * 0.2; c.lineCap = 'round'; c.stroke(); };
   const zz = (c, sz) => { U2().text('z', -sz * 0.12, sz * 0.12, {size: sz * 0.6, color: C.white, out: C.berrySh}); U2().text('z', sz * 0.25, -sz * 0.22, {size: sz * 0.42, color: C.white, out: C.berrySh}); };
   // ---- the comfort card (3 tiles) ----
-  const CF = ['dim', 'night', 'breath'], CFI = {dim: 'lamp', night: 'alwaysNight', breath: 'breathSheep'};
-  const TG = () => CF.map((k, i) => ({k, x: P.cfc.x + (i - 1) * P.cfc.gap, y: P.cfc.ty}));
+  const CF = ['dim', 'night', 'breath', 'puff'], CFI = {dim: 'lamp', night: 'alwaysNight', breath: 'breathSheep', puff: 'puff'};
+  const TG = () => CF.map((k, i) => ({k, x: P.cfc.x + (i - (CF.length - 1) / 2) * P.cfc.gap, y: P.cfc.ty}));
+  if (B.ui2 && !B.ui2.icons.puff) B.ui2.icons.puff = (c, sz, st) => { if (!(B.art && B.art.puff)) return;   // Puff asleep (puffart.js), for the comfort tile
+    if (st === 'off') c.globalAlpha *= 0.6; B.art.puff(c, 0, sz * 0.3, sz / 38, 0, 'idle', 0, {p: 0.3, ring: 0}); };
   function cfCard(now) {
     if (!cf) return; const c = U2().ctx, k = Math.min(1, (now - cf) / 220), s = 0.85 + 0.15 * (1 - Math.pow(1 - k, 3)) + 0.04 * Math.sin(k * Math.PI), q = P.cfc, cm = U.comfort(), pl = pal();
     c.save(); c.globalAlpha = Math.min(1, k * 1.5); c.translate(P.comfort.x, P.comfort.y); c.scale(s, s); c.translate(-P.comfort.x, -P.comfort.y);
     stk(q.x, q.y, q.w, q.h, 7.3, pl.panel);
-    TG().forEach(o => { const on = !!cm[o.k]; juice('t:' + o.k, o.x, o.y, now, () => {
+    TG().forEach(o => { const on = o.k === 'puff' ? cm.puff !== false : !!cm[o.k]; juice('t:' + o.k, o.x, o.y, now, () => {
       stk(o.x, o.y, q.t - 2, q.t - 2, 5, on ? C.butter : pl.sh, {pr: pressed('t:' + o.k, now), shine: false});
       ic(CFI[o.k], o.x, o.y, 17, on ? 'on' : 'off');
       if (on) { disc(o.x + q.t / 2 - 4, o.y - q.t / 2 + 4, 3.2, C.leaf || '#4fae6c', {shine: false}); ic('tick', o.x + q.t / 2 - 4, o.y - q.t / 2 + 4, 5, null, tick); } }, q.t - 2);
-      const nm = {dim: W('comfort.dim.name', 'Dimmer'), night: W('comfort.night.name', 'Always night'), breath: W('comfort.breath.name', 'Breathe')}[o.k];
+      const nm = {dim: W('comfort.dim.name', 'Dimmer'), night: W('comfort.night.name', 'Always night'), breath: W('comfort.breath.name', 'Breathe'), puff: W('puff.name', 'Puff')}[o.k];
       say(nm, o.x, o.y + q.t / 2 + 3.5, {style: 'card', color: pl.ink, size: 5, max: q.gap - 2});
       say(on ? W('comfort.dim.on', 'On') : W('comfort.dim.off', 'Off'), o.x, o.y + q.t / 2 + 8.5, {style: 'soft', size: 4.3, max: q.gap - 4}); });
     say(W('comfort.title', 'Comfort'), q.x, q.y - q.h / 2 + 5.5, {style: 'card', color: pl.ink, size: 6.3, max: q.w - 10});
@@ -116,7 +121,7 @@
     if (!cf) return false;
     const h = P.cfc.t / 2, o = TG().find(o => Math.abs(p.x - o.x) <= h && Math.abs(p.y - o.y) <= h), c = U.comfort();
     if (!o) { const q = P.cfc; if (Math.abs(p.x - q.x) > q.w / 2 || Math.abs(p.y - q.y) > q.h / 2) cf = 0; return true; }
-    press('t:' + o.k, now); U.setComfort({[o.k]: !c[o.k]}); return true;
+    press('t:' + o.k, now); U.setComfort({[o.k]: !(o.k === 'puff' ? c.puff !== false : c[o.k])}); return true;
   }
   // ---- speaker: off -> low -> mid -> high (save.mute + comfort.vol 0-1-2) ----
   const muted = () => B.sound && B.sound.mute ? B.sound.mute() : !!B.save.get().mute;
@@ -148,9 +153,19 @@
     c.restore(); c.globalAlpha = 1;
     U2().round(q.x, q.y, q.w, q.h, 3.5, null, [pal().line, 0.6]);
   }
+  // wool dyes (v2.3, game-design 12): once one is owned, tap the card's sheep to cycle white -> each owned dye (sel.dye); a swatch shows the worn one
+  const DYES = () => B.unlocks.list('extras').filter(id => /^dye/.test(id)), DYEC = {dyelilac: '#c6a6ec', dyemint: '#9fe0c4'};
+  const dyeNow = () => (B.farm && B.farm.dye ? B.farm.dye() : null);
+  function dyeChip(now) {
+    if (!DYES().length) return; const o = P.dye, d = dyeNow();
+    juice('dye', o.cx, o.cy, now, () => disc(o.cx, o.cy, 3.3, (d && DYEC[d]) || C.white, {shine: false, lw: 0.7}), 8);
+    const u = (now - (PR.dye || -1e9)) / 600; if (u < 1) { const c = U2().ctx; c.save(); c.globalAlpha = 1 - u; U2().circle(o.x, o.y, 6 + 5 * u, null, [(d && DYEC[d]) || C.white, 0.8]); c.restore(); }
+  }
+  function dyeNext() { const l = [null].concat(DYES()), i = Math.max(0, l.indexOf(dyeNow())), sv = B.save.get();
+    B.save.set({sel: Object.assign({}, sv.sel, {dye: l[(i + 1) % l.length]})}); }
   function card(sv, now) {
     const q = P.card, pl = pal(), f = flds(), i = Math.max(0, f.indexOf(selD(sv)));
-    stk(q.x + q.w / 2, q.y + q.h / 2, q.w, q.h, q.r, pl.panel); picture(sv);
+    stk(q.x + q.w / 2, q.y + q.h / 2, q.w, q.h, q.r, pl.panel); picture(sv); dyeChip(now);
     const fn = W('pick.field.' + selD(sv), cap(selD(sv))), fe = W('pick.fence.' + selF(sv), cap(selF(sv)));   // the name plate under the picture
     const fx = fncs().length > 1, bl = q.x + 4, br = fx ? P.fence.x - P.fence.r - 1.5 : q.x + q.w - 4;   // left of the fence badge when it shows
     say(W('pick.bed', '{field} · {fence}', {field: fn, fence: fe}), (bl + br) / 2, P.plate.y, {style: 'card', color: pl.ink, size: 5.3, max: br - bl});
@@ -167,22 +182,56 @@
     c.restore();
   }
   // ---- moons, the start pill, the top bar, the corner cards ----
+  // ---- custom length: the 6th tile opens a card with a - / + stepper (5-min steps, 5-120) and an OK pill; saved as sel.custom + lastMins ----
+  const isCu = sv => T.mins.indexOf(sv.lastMins) < 0 && sv.lastMins > 0;
+  const curM = sv => sv.lastMins > 0 ? sv.lastMins : 20;
+  const ph = m => m < 15 ? 10 : m < 25 ? 20 : m < 38 ? 30 : 45;   // the moon face nearest a length (60 and long customs: the full moon)
+  function star(c, x, y, r) { c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, q = i % 2 ? r * 0.45 : r; c.lineTo(x + q * Math.cos(a), y + q * Math.sin(a)); }
+    c.closePath(); c.fillStyle = C.butter; c.fill(); c.strokeStyle = C.line; c.lineWidth = 0.5; c.lineJoin = 'round'; c.stroke(); }
+  function custIc(c, x, y, sz, on) {   // a dashed moon ring with a little + : "your own length"
+    const r = sz / 2 * 0.8; c.save(); c.setLineDash([1.2, 1]); U2().circle(x, y, r, on ? 'rgba(255,241,196,.9)' : 'rgba(255,241,196,.55)', [C.line, 0.7]); c.setLineDash([]);
+    c.strokeStyle = C.line; c.lineWidth = 1.1; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - r * 0.45, y); c.lineTo(x + r * 0.45, y); c.moveTo(x, y - r * 0.45); c.lineTo(x, y + r * 0.45); c.stroke(); c.restore(); }
+  let cc = 0, cv = 25;   // cc: the custom card open since (ms); cv: the length on its stepper
+  function ccCard(now) {
+    if (!cc) return; const c = U2().ctx, q = P.cc, k = Math.min(1, (now - cc) / 200), pl = pal();
+    c.save(); c.globalAlpha = k; c.translate(q.x, q.y); c.scale(0.92 + 0.08 * k, 0.92 + 0.08 * k); c.translate(-q.x, -q.y);
+    stk(q.x, q.y, q.w, q.h, 8, pl.panel);
+    say(W('pick.customTitle', 'Your own night'), q.x, q.y - q.h / 2 + 7, {style: 'card', color: pl.ink, size: 6, max: q.w - 10});
+    [['minus', -1], ['plus', 1]].forEach(([n, d]) => { const o = q[n], off = d < 0 ? cv <= q.lo : cv >= q.hi;
+      juice('cc' + n, o.x, o.y, now, () => { disc(o.x, o.y, o.r, off ? C.creamSh : C.butter, {pr: pressed('cc' + n, now)});
+        const yy = o.y + (pressed('cc' + n, now) ? 1 : 0); c.strokeStyle = off ? C.inkSoft : C.ink; c.lineWidth = 1.6; c.lineCap = 'round'; c.beginPath();
+        c.moveTo(o.x - 3.5, yy); c.lineTo(o.x + 3.5, yy); if (d > 0) { c.moveTo(o.x, yy - 3.5); c.lineTo(o.x, yy + 3.5); } c.stroke(); }, 2 * o.r); });
+    juice('ccv', q.x, q.y - 3, now, () => say(String(cv), q.x, q.y - 3, {style: 'card', color: pl.ink, size: 14, weight: 900, max: 40}), 30, 14);
+    say(W('pick.min', '{m} min', {m: ''}).replace(/^\s+|\s+$/g, '') || 'min', q.x, q.y + 7, {style: 'soft', size: 4.7, max: 30});
+    const o = q.ok; juice('ccok', o.x, o.y, now, () => { stk(o.x, o.y, o.w, o.h, o.h / 2, C.berry, {line: C.berrySh, pr: pressed('ccok', now)});
+      say(W('pick.customOk', 'OK'), o.x, o.y + (pressed('ccok', now) ? 1 : 0), {style: 'button', sh: C.berrySh, size: 5.3, max: o.w - 6}); }, o.w, o.h);
+    c.restore();
+  }
+  function ccTap(p, now) {   // true when the tap belonged to the open custom card
+    if (!cc) return false; const q = P.cc, inC = (o) => Math.hypot(p.x - o.x, p.y - o.y) <= Math.max(o.r + 1.5, 9);
+    if (inC(q.minus)) { press('ccminus', now); if (cv > q.lo) { cv -= q.step; press('ccv', now); } return true; }
+    if (inC(q.plus)) { press('ccplus', now); if (cv < q.hi) { cv += q.step; press('ccv', now); } return true; }
+    if (Math.abs(p.x - q.ok.x) <= q.ok.w / 2 + 2 && Math.abs(p.y - q.ok.y) <= Math.max(q.ok.h, 17) / 2) { press('ccok', now); const sv = B.save.get();
+      B.save.set({lastMins: cv, sel: Object.assign({}, sv.sel, {custom: cv})}); popT = now; setTimeout(() => { cc = 0; }, NAV); return true; }
+    if (Math.abs(p.x - q.x) > q.w / 2 || Math.abs(p.y - q.y) > q.h / 2) cc = 0; return true;
+  }
   function moons(sv, now) {
     const c = U2().ctx, pl = pal();
-    P.moons.forEach(o => { const pk = o.m === sv.lastMins, k2 = pk ? Math.max(0, 1 - (now - popT) / 450) : 0;
+    P.moons.concat([P.cust]).forEach(o => { const cu = o.m === 'c', pk = cu ? isCu(sv) : o.m === sv.lastMins, k2 = pk ? Math.max(0, 1 - (now - popT) / 450) : 0;
       const lift = pk ? 2 + Math.abs(Math.sin((now - t0) / 900 * Math.PI)) * 0.9 : 0, y = o.y - lift, s = 1 + 0.22 * k2 * Math.sin(k2 * Math.PI);
       if (pk) { const b = 0.5 + 0.5 * Math.sin((now - t0) / 700), g = c.createRadialGradient(o.x, y, o.r * 0.6, o.x, y, o.r + 6 + 1.5 * b);   // a warm halo that breathes
         g.addColorStop(0, 'rgba(255,216,115,.75)'); g.addColorStop(1, 'rgba(255,216,115,0)'); c.fillStyle = g; c.beginPath(); c.arc(o.x, y, o.r + 6 + 1.5 * b, 0, 7); c.fill(); }
       juice('m:' + o.m, o.x, y, now, () => { c.save(); c.translate(o.x, y); c.scale(s, s); c.translate(-o.x, -y);
         disc(o.x, y, o.r, pk ? C.butter : pl.panel, {lw: pk ? LW * 1.2 : LW, pr: pressed('m:' + o.m, now)});
-        ic('moonPhase', o.x, y + (pressed('m:' + o.m, now) ? 1 : 0), o.r * 1.6, o.m, moonFace); c.restore(); }, 2 * o.r);
+        const iy = y + (pressed('m:' + o.m, now) ? 1 : 0); if (cu) custIc(c, o.x, iy, o.r * 1.6, pk); else ic('moonPhase', o.x, iy, o.r * 1.6, ph(o.m), moonFace);
+        if (o.m === 60) star(c, o.x + o.r * 0.62, iy - o.r * 0.62, 2.4); c.restore(); }, 2 * o.r);
       if (k2 > 0) { c.globalAlpha = k2; U2().circle(o.x, y, o.r + 2 + 6 * (1 - k2), null, [C.butter, 0.9]); c.globalAlpha = 1; }
       const pq = P.pill, py = o.y + pq.dy;
       juice('c:' + o.m, o.x, py, now, () => { stk(o.x, py, pq.w, pq.h, pq.h / 2, pk ? C.butter : pl.panel, {shine: false});
-        say(W('pick.min', '{m} min', {m: o.m}), o.x, py, {style: 'card', size: 5.3, color: pl.ink === C.nInk && !pk ? C.nInk : C.ink, max: pq.w - 3}); }, pq.w, pq.h);
+        say(cu ? (sv.sel.custom ? W('pick.min', '{m} min', {m: sv.sel.custom}) : W('pick.custom', 'Custom')) : W('pick.min', '{m} min', {m: o.m}), o.x, py, {style: 'card', size: 5.3, color: pl.ink === C.nInk && !pk ? C.nInk : C.ink, max: pq.w - 3}); }, pq.w, pq.h);
     });
     say(W('pick.how', 'How long tonight?'), 65, P.how.y, {style: 'scene', size: 6, max: 110});
-    if (!sv.nights) bubble(W('tour.pick.moon', 'Pick a moon, then Sleep'), (P.moons.find(o => o.m === sv.lastMins) || P.moons[1]).x, P.moons[0].y + P.pill.dy + P.pill.h / 2 + 0.5, now);
+    if (!sv.nights && !cc) bubble(W('tour.pick.moon', 'Pick a moon, then Sleep'), (isCu(sv) ? P.cust : P.moons.find(o => o.m === sv.lastMins) || P.moons[1]).x, P.cust.y + P.pill.dy + P.pill.h / 2 + 0.5, now);
   }
   function bubble(str, tx, ty, now) {   // a tour bubble: cream, brown outline, a tail up to (tx, ty); line 2 after a \n; it bobs softly
     const c = U2().ctx, lines = String(str).split('\n').slice(0, 2), o = {size: 5.3, weight: 800}, w = Math.min(122, Math.max(...lines.map(l => U2().textW(l, o))) + 10), h = 6 + 6.5 * lines.length;
@@ -192,10 +241,10 @@
     lines.forEach((l, i) => say(l, bx, by - h / 2 + 3 + 3.25 + 6.5 * i, {style: i ? 'soft' : 'card', size: i ? 4.7 : 5.3, max: w - 6}));
   }
   function go(sv, now) {
-    const g = P.go, c = U2().ctx, br = 0.5 - 0.5 * Math.cos((now - t0) / 3000 * 2 * Math.PI), m = (P.moons.find(o => o.m === sv.lastMins) || P.moons[1]).m, pr = pressed('go', now);
+    const g = P.go, c = U2().ctx, br = 0.5 - 0.5 * Math.cos((now - t0) / 3000 * 2 * Math.PI), m = curM(sv), pr = pressed('go', now);
     juice('go', g.x, g.y, now, () => { c.save(); c.translate(g.x, g.y); c.scale(1 + 0.02 * br, 1 + 0.02 * br); c.translate(-g.x, -g.y);
       stk(g.x, g.y, g.w, g.h, g.h / 2, C.berry, {line: C.berrySh, lw: 1, pr});
-      const dy = pr ? 1 : 0; disc(g.x - 29, g.y + dy, 7, C.night, {shine: false, line: C.berrySh}); ic('moonPhase', g.x - 29, g.y + dy, 11, m, moonFace);
+      const dy = pr ? 1 : 0; disc(g.x - 29, g.y + dy, 7, C.night, {shine: false, line: C.berrySh}); ic('moonPhase', g.x - 29, g.y + dy, 11, ph(m), moonFace); if (m >= 60) star(c, g.x - 24.5, g.y - 4.5 + dy, 2);
       say(W('pick.start', 'Sleep'), g.x - 3, g.y - 3.2 + dy, {style: 'button', sh: C.berrySh, size: 9.3, max: 34});
       c.save(); c.globalAlpha *= 0.85; say(W('pick.startSub', '{m} min', {m}), g.x - 3, g.y + 6.3 + dy, {style: 'button', sh: C.berrySh, size: 5, max: 30}); c.restore();
       const bob = Math.sin((now - t0) / 1200) * 0.6; ic('sleepSheep', g.x + 22, g.y + 2 + dy + bob, 13); ic('zz', g.x + 32, g.y - 5 + dy - bob, 7, null, zz);
@@ -266,17 +315,18 @@
   }
   U.pick = {
     cap: now => B.idleCap ? B.idleCap(now) : 0,   // Theo: 30 fps when untouched (BB.idleCap)
-    enter(now) { t0 = now; sky = 0; cf = 0; fr = 0; bdg = 0; cl = 0;
+    enter(now) { t0 = now; sky = 0; cf = 0; fr = 0; bdg = 0; cl = 0; cc = 0;
       const sv = B.save.get(), nm = (B.TEXT && B.TEXT.consts) || {};   // a constellation finished at night: say so here, once (never at night)
-      news(sv).filter(k => k.indexOf('c:') === 0 && !said[k]).forEach(k => { said[k] = 1; toast(W('toast.const', 'New constellation: {name}', {name: nm[k.slice(2)] || k.slice(2)})); }); },
-    toast: s => toast(s), toasts: () => toasts.map(t => t.str),
+      news(sv).filter(k => k.indexOf('c:') === 0 && !said[k]).forEach(k => { said[k] = 1; toast(W('toast.const', 'New constellation: {name}', {name: nm[k.slice(2)] || k.slice(2)})); });
+      if (sv.puffNew > 0) { B.save.set({puffNew: 0}); toast(W('puff.star', 'Puff sent a dream star')); } },   // Puff's stars: told here, after the night
+    toast: s => toast(s), custom: () => ({open: !!cc, v: cv}), toasts: () => toasts.map(t => t.str),
     open: () => !!sky,
     cfOpen: () => !!cf, toggles: () => TG(), lay: () => P, fenceChips: () => chips(), level: () => lvl(),
     draw(x, now) {
       const sv = B.save.get();
       if (sky) { drawSky(x, sv, now); if (B.ui2) skyWords(sv, now); return; }
       scene(x, sv);
-      if (B.ui2) { top(sv, now); card(sv, now); moons(sv, now); go(sv, now); corners(sv, now); fenceRow(sv, now); calCard(now); cfCard(now); toastDraw(now);
+      if (B.ui2) { top(sv, now); card(sv, now); moons(sv, now); go(sv, now); corners(sv, now); fenceRow(sv, now); calCard(now); cfCard(now); ccCard(now); toastDraw(now);
         B.ui2.shade('#000', 1 - Math.min(1, (now - t0) / (U.FADE || 700))); }
       U.fadeIn(x, t0, now);
     },
@@ -284,6 +334,7 @@
       const sv = B.save.get(), j = P.jar, bn = P.barn, inS = (o, s) => Math.abs(p.x - o.x) <= s / 2 && Math.abs(p.y - o.y) <= s / 2, inC = (o, r) => Math.hypot(p.x - o.x, p.y - o.y) <= r;
       if (sky) { sky = 0; return; }
       if (cl) { cl = 0; return; }
+      if (ccTap(p, now)) return;
       if (cfTap(p, now)) return;
       if (fr) { const o = chips().find(o => inC(o, 8.5)); if (o) { press('n:' + o.id, now); B.save.set({sel: Object.assign({}, sv.sel, {fence: o.id})}); setTimeout(() => { fr = 0; }, NAV * 2); return; }
         fr = 0; if (!inC(P.fence, 8.5)) return; }
@@ -295,10 +346,11 @@
       if (f.length > 1) for (const [k, d] of [['prev', -1], ['next', 1]]) if (inC(P[k], 8.5)) { press(k, now); const i = Math.max(0, f.indexOf(selD(sv)));
         B.save.set({sel: Object.assign({}, sv.sel, {field: f[(i + d + f.length) % f.length]})}); return; }
       if (fncs().length > 1 && inC(P.fence, 8.5)) { press('fence', now); fr = now; return; }
-      const h = P.hit, o = P.moons.find(o => Math.abs(o.x - p.x) <= h.w && p.y >= o.y - h.up && p.y <= o.y + h.dn);
-      if (o) { press('m:' + o.m, now); press('c:' + o.m, now); B.save.set({lastMins: o.m}); popT = now; return; }
+      if (DYES().length && Math.abs(p.x - P.dye.x) <= P.dye.w / 2 && Math.abs(p.y - P.dye.y) <= P.dye.h / 2) { press('dye', now); dyeNext(); return; }   // the card sheep
+      const h = P.hit, o = P.moons.concat([P.cust]).find(o => Math.abs(o.x - p.x) <= h.w && p.y >= o.y - h.up && p.y <= o.y + h.dn);
+      if (o) { press('m:' + o.m, now); press('c:' + o.m, now); popT = now; if (o.m === 'c') { cc = now; cv = sv.sel.custom || 25; return; } B.save.set({lastMins: o.m}); return; }
       const g = P.go; if (Math.abs(p.x - g.x) > g.w / 2 + 2 || Math.abs(p.y - g.y) > g.h / 2 + 2) return;
-      press('go', now); const mins = (P.moons.find(o => o.m === sv.lastMins) || P.moons[1]).m;
+      press('go', now); const mins = curM(sv);
       B.lock.full(); B.lock.wakeOn(); B.sound && B.sound.start && B.sound.start();
       B.save.set({lastMins: mins});
       document.body.classList.add('run');
