@@ -1,5 +1,5 @@
 // Baa-ck to Bed: lock.js, the black-screen lock fallback (spec 1.7). Theo.
-// BB.lock.init(canvas), wakeOn(), wakeOff(), full(), black(now), isBlack(). Emits 'wake'.
+// BB.lock.init(canvas), wakeOn(), wakeOff(), full(), black(now), isBlack(), paint() (black over the whole device canvas). Emits 'wake'.
 // On black: canvas #000, no rAF or timers (only while a finger holds), Wake Lock released so the phone auto-locks.
 // Taps ignored for TUNE.lockIgnore ms; after that a press-and-hold of TUNE.lockHold ms anywhere wakes (a dim moon grows under the thumb).
 (function (B) {
@@ -22,7 +22,9 @@
   L.full = () => { const e = document.documentElement, f = e.requestFullscreen || e.webkitRequestFullscreen;
     if (f && !document.fullscreenElement) { try { const r = f.call(e); r && r.catch && r.catch(() => {}); } catch (x) {} } };
 
-  function paint() { if (!cv) return; const x = cv.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height); }
+  function paint() { if (!cv) return; const x = cv.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over';
+    x.fillStyle = '#000'; x.fillRect(0, 0, cv.width, cv.height); x.setTransform(B.K || 1, 0, 0, B.KY || B.K || 1, 0, 0); }   // whole device canvas, then logical units
+  L.paint = paint;
   L.black = now => {
     if (blk) return; blk = true; since = now || Date.now(); hold = null;
     L.wakeOff(); B.sound && B.sound.stop && B.sound.stop();
@@ -35,7 +37,7 @@
     B.emit('wake', {});
   }
   function spot(e) { const r = cv.getBoundingClientRect();
-    return {x: (e.clientX - r.left) / r.width * cv.width, y: (e.clientY - r.top) / r.height * cv.height}; }
+    return {x: (e.clientX - r.left) / r.width * B.W, y: (e.clientY - r.top) / r.height * B.H}; }   // logical units
   function frame() {
     raf = 0; if (!blk || !hold) return;
     const k = Math.min(1, (Date.now() - hold.t) / T.lockHold);

@@ -2,19 +2,24 @@
 // The screen comes from BB.night.stage(); B.ui.<screen>.draw/tap (js/ui/*). No rAF on black (BB.lock owns that screen).
 // ?t=10 makes any moon a 10 s test night and skips the title.
 (function (B) {
-  const U = B.ui, cv = document.getElementById('c'), x = cv.getContext('2d');
-  cv.width = B.W; cv.height = B.H; B.lock.init(cv);
+  const U = B.ui, U2 = B.ui2, cv = document.getElementById('c'), x = cv.getContext('2d', {alpha: false});   // opaque: cheaper to paint and to composite
+  B.K = 1; B.lock.init(cv);   // #c renders at device pixels: B.K = device px per logical unit (130x267), set by fit(); draw in logical units
   const qt = +(new URLSearchParams(location.search).get('t')) || 0; U.qt(qt);
   const scr = s => s === 'title' ? U.title : s === 'pick' ? U.pick : s === 'farm' && U.farm ? U.farm : /run|end/.test(s) ? U.play : null;
   let raf = 0;
   function fit() { const s = Math.min(innerWidth / B.W, innerHeight / B.H);
-    cv.style.width = B.W * s + 'px'; cv.style.height = B.H * s + 'px'; if (B.lock.isBlack()) { x.fillStyle = '#000'; x.fillRect(0, 0, B.W, B.H); } }
+    const d = B.dpr(); cv.style.width = B.W * s + 'px'; cv.style.height = B.H * s + 'px';
+    cv.width = Math.max(1, Math.round(B.W * s * d)); cv.height = Math.max(1, Math.round(B.H * s * d)); B.K = cv.width / B.W; B.KY = cv.height / B.H; base();
+    if (B.lock.isBlack()) B.lock.paint();
+    if (U2) U2.fit(); }   // the hi-res UI layer (js/ui2.js) sits on the same box at device pixels
+  const base = () => { x.setTransform(B.K, 0, 0, B.KY, 0, 0); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; x.imageSmoothingEnabled = true; };
   addEventListener('resize', fit); fit();
   function loop() {
     raf = 0; const now = Date.now(), s = B.night.stage(), sc = scr(s);
+    U2 && U2.begin();   // cleared every frame; screens that draw nothing there leave it empty
     if (s === 'black') { B.lock.black(now); return; }
     if (!sc) return;
-    const v = sc.draw(x, now);
+    base(); const v = sc.draw(x, now); U2 && U2.end();
     if (v && v.stage === 'black') { B.lock.black(now); return; }
     run();
   }

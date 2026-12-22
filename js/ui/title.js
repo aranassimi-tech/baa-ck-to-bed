@@ -37,9 +37,9 @@ window.BB = window.BB || {};
   let fc = null;
   U.flock = (x, where, k) => {   // k < 1: the flock alone multiplied by k (drawn offscreen, darkened source-atop)
     const l = typeof B.flock === 'function' ? B.flock() : []; if (!l.length) return;
-    if (k < 1) { fc = fc || document.createElement('canvas'); fc.width = B.W; fc.height = B.H; const g = fc.getContext('2d');
-      U.flock(g, where); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 1 - k; g.fillStyle = '#000'; g.fillRect(0, 0, B.W, B.H);
-      x.globalAlpha = 1; x.drawImage(fc, 0, 0); return; }
+    if (k < 1) { fc = fc || document.createElement('canvas'); const K = B.K || 1; fc.width = Math.round(B.W * K); fc.height = Math.round(B.H * K); const g = fc.getContext('2d');
+      g.setTransform(K, 0, 0, K, 0, 0); U.flock(g, where); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 1 - k; g.fillStyle = '#000'; g.fillRect(0, 0, B.W, B.H);
+      x.globalAlpha = 1; x.drawImage(fc, 0, 0, B.W, B.H); return; }   // offscreen at device pixels too
     if (B.art && typeof B.art.flock === 'function') { try { B.art.flock(x, l, where); return; } catch (e) {} }
     l.forEach((s, i) => { const o = U.FLOCK[i % 12]; U.blob(x, o[0], o[1], 0.7);
       x.globalAlpha = 0.7; x.fillStyle = CAPC[s.cap] || CAPC.plain; x.fillRect(o[0] + 2, o[1] - 6, 3, 2);
@@ -92,6 +92,19 @@ window.BB = window.BB || {};
       : u < Y + 800 ? 0.9 : 0.9 - 0.75 * B.smooth(0, 1, (u - Y - 800) / 900);
     return i => (i === a || i === a + 1) ? 1 + st : 1;
   }
+  // the cozy logo on the hi-res layer: rounded cream letters, a soft brown outline, a warm drop; the "aa" yawns; a tap ripple after 2 s
+  function logo(u, s, el, ti, pop, wv, now) {
+    const c = u.ctx, K = U.COZY || {}, sz = 13, st = {size: sz, weight: 900}, w = wide(el, s), ws = s.split('').map((ch, i) => u.textW(ch, st) * w(i)), sp = 0.3;
+    let px = TI.x - (ws.reduce((a, b) => a + b, 0) + sp * (s.length - 1)) / 2;
+    c.save(); c.globalAlpha = ti; c.translate(TI.x, TI.y); c.scale(pop, pop); c.translate(-TI.x, -TI.y);
+    const at = s.split('').map((ch, i) => { const o = {ch, x: px + ws[i] / 2, y: TI.y + wv(i), k: w(i)}; px += ws[i] + sp; return o; });
+    const each = (dy, o2) => at.forEach(o => { c.save(); c.translate(o.x, o.y + dy); c.scale(o.k, 1); u.text(o.ch, 0, 0, Object.assign({size: sz, weight: 900}, o2)); c.restore(); });
+    each(1.3, {color: 'rgba(74,36,60,.35)', out: 'rgba(74,36,60,.35)'});   // the drop, then every outline, then the cream faces, so letters never cover each other
+    each(0, {color: K.line || '#6b4430', out: K.line || '#6b4430'}); each(0, {color: K.cream || '#fff4e0'});
+    c.restore();
+    if (el > 2000 && !out) { const k = ((el - 2000) % 2400) / 2400, a = Math.sin(k * Math.PI);   // tour: a soft round tap ripple breathes under the sheep
+      c.globalAlpha = 0.6 * a; u.round(SHEEP.x - 8 - 5 * k, SHEEP.y + 2 - 2 - 1.5 * k, 16 + 10 * k, 4 + 3 * k, 4, null, [K.cream || '#fff4e0', 0.8]); c.globalAlpha = 1; }
+  }
   U.title = {
     enter(now) { t0 = now; out = 0; tapT = 0; },
     draw(x, now) {
@@ -106,15 +119,14 @@ window.BB = window.BB || {};
         catch (e) { U.bg(x, 1); }
       } else { U.bg(x, 1); U.moon(x, 100, 40, 7, 4, '#0b0d1e'); U.blob(x, SHEEP.x, SHEEP.y + Math.round(1.5 * Math.sin(el / 650)), 1); }
       U.flock(x, 'title');
-      const s = (B.TEXT && B.TEXT.title) || 'Baa-ck to Bed', C = U.UI || {}, wv = i => Math.round(1.5 * Math.sin(el / 420 - i * 0.6));   // letters ride a slow wave
-      const ti = B.smooth(0, T.titleIn, el), pop = 1 + 0.25 * (1 - B.smooth(0, 1, Math.min(1, el / T.titleIn))) * Math.sin(Math.min(1, el / T.titleIn) * Math.PI);
-      x.save(); x.translate(TI.x, TI.y + 5); x.scale(pop, pop); x.translate(-TI.x, -TI.y - 5);
-      x.globalAlpha = ti; x.fillStyle = C.dark || '#3a1d4a';   // a plum outline and drop, cream letters with a gold underside
-      [[-1, 0], [1, 0], [0, -1], [0, 1], [1, 2], [0, 2], [2, 2]].forEach(d => U.word(x, s, TI.x + d[0], TI.y + d[1], 2, wide(el, s), wv));
-      x.fillStyle = C.on || '#ffd166'; U.word(x, s, TI.x, TI.y, 2, wide(el, s), wv);
-      x.fillStyle = C.ink || '#fff1c9'; x.save(); x.beginPath(); x.rect(0, 0, B.W, TI.y + 5); x.clip(); U.word(x, s, TI.x, TI.y, 2, wide(el, s), wv); x.restore(); x.restore(); x.globalAlpha = 1;
+      const s = (B.TEXT && B.TEXT.title) || 'Baa-ck to Bed', wv = i => 1.2 * Math.sin(el / 420 - i * 0.6);   // letters ride a slow wave
+      const ti = B.smooth(0, T.titleIn, el), u = Math.min(1, el / T.titleIn), pop = 1 + 0.25 * (1 - B.smooth(0, 1, u)) * Math.sin(u * Math.PI);
+      if (B.ui2) logo(B.ui2, s, el, ti, pop, wv, now);
+      else { x.save(); x.translate(TI.x, TI.y + 5); x.scale(pop, pop); x.translate(-TI.x, -TI.y - 5); x.globalAlpha = ti; x.fillStyle = '#fff4e0'; U.word(x, s, TI.x, TI.y, 2, wide(el, s), i => Math.round(wv(i))); x.restore(); x.globalAlpha = 1; }
       U.fadeIn(x, t0, now);
-      if (out) { x.globalAlpha = Math.min(1, (now - out) / 500); x.fillStyle = '#000'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; }
+      const fo = out ? Math.min(1, (now - out) / 500) : 0;
+      if (out) { x.globalAlpha = fo; x.fillStyle = '#000'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; }
+      if (B.ui2) B.ui2.shade('#000', Math.max(fo, 1 - Math.min(1, el / FADE)));
     },
     tap(p, now) { if (!out) { out = now; tapT = now; } }
   };

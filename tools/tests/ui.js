@@ -1,21 +1,22 @@
-// Screens test at 390x800: node tools/tests/ui.js (Playwright + Chromium; own server on 8767). Title -> pick -> mute -> night tap.
+// Screens test at 390x800: node tools/tests/ui.js (Playwright + Chromium; own server on 8767). Title -> pick -> mute -> night tap. DPR=1 for a plain screen (default 3).
 const {chromium} = require('playwright'), {spawn} = require('child_process'), path = require('path'), os = require('os');
 const root = path.join(__dirname, '..', '..'), PORT = 8767, sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', PORT], {cwd: root, stdio: 'ignore'}); await sleep(800);
-  const br = await chromium.launch(); const pg = await br.newPage({viewport: {width: 390, height: 800}, hasTouch: true});
+  const br = await chromium.launch(); const pg = await br.newPage({viewport: {width: 390, height: 800}, deviceScaleFactor: +process.env.DPR || 3, hasTouch: true});
   const errs = []; pg.on('pageerror', e => errs.push(e.message));
   const shot = n => pg.screenshot({path: path.join(os.tmpdir(), 'ui-' + n + '.png')});
-  const maxCh = () => pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
+  const maxCh = () => pg.evaluate(() => { const d = (c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data)(document.getElementById('c'));
     let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, d[i], d[i + 1], d[i + 2]); return m; });
-  const lum = () => pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
+  const lum = () => pg.evaluate(() => { const d = (c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data)(document.getElementById('c'));
     let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]); return Math.round(m); });
   const dusk = async n => { const m = await maxCh(), l = await lum();   // 8.1.3: max channel <= 0x80 (sun core); luma <= the moon's 0x5d
     ok(m > 0 && m <= 0x80 && l <= 0x5e, n + ' drawn, dusk ceiling (0x' + m.toString(16) + ', luma 0x' + l.toString(16) + ')'); };
-  const mean = () => pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
+  const mean = () => pg.evaluate(() => { const d = (c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data)(document.getElementById('c'));
     let s = 0; for (let i = 0; i < d.length; i += 4) s += Math.max(d[i], d[i + 1], d[i + 2]); return Math.round(s / (d.length / 4)); });
-  const bright = async n => { const m = await maxCh();   // juicy (the Director, 22 Dec 2026): title and pick are colourful, never greyed
+  const bright = async n => { const m = Math.max(await maxCh(), await pg.evaluate(() => { const u = document.getElementById('u'); if (!u) return 0;   // both layers
+      const d = u.getContext('2d').getImageData(0, 0, u.width, u.height).data; let m = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) m = Math.max(m, d[i], d[i + 1], d[i + 2]); return m; }));   // juicy (the Director, 22 Dec 2026): title and pick are colourful, never greyed
     ok(m >= 0xc0, n + ' drawn bright and colourful (max channel 0x' + m.toString(16) + ')'); };
   const at = (lx, ly) => pg.evaluate(([lx, ly]) => { const r = document.getElementById('c').getBoundingClientRect();
     return {x: r.left + lx / 130 * r.width, y: r.top + ly / 267 * r.height}; }, [lx, ly]);
@@ -31,10 +32,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await sleep(900); await shot('pick');
     await bright('pick');
     const L = await pg.evaluate(() => __bb.ui.pick.lay());
-    const mu0 = await pg.evaluate(() => !!__bb.save.get().mute);
-    await click(L.mute.x, L.mute.y); await sleep(100);
-    ok(await pg.evaluate(() => !!__bb.save.get().mute) === !mu0, 'mute icon toggles');
-    await click(L.mute.x, L.mute.y);
+    { const lv = () => pg.evaluate(() => __bb.ui.pick.level()), l0 = await lv(), seq = [];   // cozy Q2: the speaker cycles off -> low -> mid -> high
+      for (let i = 0; i < 4; i++) { await click(L.mute.x, L.mute.y); await sleep(60); seq.push(await lv()); }
+      ok(seq.join() === [1, 2, 3, 4].map(i => (l0 + i) % 4).join() && await pg.evaluate(() => !!__bb.save.get().mute) === (l0 === 0), 'speaker cycles the sound level (' + l0 + ': ' + seq.join() + ')'); }
     await click(65, 230); ok(await stage() === 'pick', 'empty tap on pick does nothing');
     // v2.1 farm (spec 11, Uma 1): barn -> farm with the Helpers panel open, tap the flock, x10 buy, tabs, prize + preview, collapse, drag, night, sack
     const BN = L.barn, FS = () => pg.evaluate(() => __bb.ui.farm.state());
@@ -44,27 +44,28 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     let st = await FS(); ok(st.open && st.tab === 'helpers', 'helpers panel open on arrival'); await shut();
     const w0 = await pg.evaluate(() => __bb.save.get().farm.wool);
     const sh = await pg.evaluate(() => { const l = __bb.ui.farm.flockNow(); return l && l.length ? l[1] : {x: 66, y: 100}; });
-    for (let i = 0; i < 12; i++) await click(sh.x, sh.y - 5);
-    await sleep(40); await shot('farm-tap'); await sleep(200); await shot('farm-tap2');
+    let pn = 0; for (let i = 0; i < 12; i++) { await click(sh.x, sh.y - 5); pn = Math.max(pn, (await FS()).pops); }   // pops live 800 ms; slow DPR 3 frames await sleep(40); await shot('farm-tap'); await sleep(200); await shot('farm-tap2');
     ok(await pg.evaluate(() => __bb.save.get().farm.wool) > w0, 'tapping the flock gives wool');
-    ok((await FS()).pops > 0, 'taps pop numbers');
-    await sleep(300); await shot('farm');
-    ok(await pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data; let n = 0;
+    ok(pn > 0, 'taps pop numbers'); ok((await FS()).combo, 'combo meter shows while tapping');
+    await sleep(300); await shot('farm'); await sleep(1600); ok(!(await FS()).combo, 'combo meter hides after tapping');
+    ok(await pg.evaluate(() => !!__bb.ui.farm.at('quest:0')), 'quests show as rings');
+    ok(await pg.evaluate(() => { const d = (c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data)(document.getElementById('c')); let n = 0;
       for (let i = 0; i < d.length; i += 4) if (d[i] === 255 && d[i + 1] === 255 && d[i + 2] === 255) n++; return n === 0; }), 'farm has no pure white');
     const Z = await pg.evaluate(() => __bb.ui.farm.zones());
     ok(Z.tabs.every(t => t.w >= 15 && t.h >= 15) && Z.goal.h >= 13, 'tab and goal tap targets >= 44 px');
     await pg.evaluate(() => { const f = __bb.save.get().farm; f.wool = 1e6; __bb.save.set({farm: f}); });
     const lv0 = await pg.evaluate(() => __bb.save.get().farm.own.lamb || 0);
-    await click(Z.panel.x + Z.panel.w - 62 + 20 + 9, Z.panel.y + 8); await sleep(50);
-    const PA = await pg.evaluate(() => __bb.ui.farm.panelArea()); await click(PA.x + PA.w - 21, PA.y + 10); await sleep(100);
+    const AT = k => pg.evaluate(k => __bb.ui.farm.at(k), k);
+    let q = await AT('mode:10'); await click(q.x, q.y); await sleep(50);
+    q = await AT('buy:lamb'); await click(q.x, q.y); await sleep(100);
     ok(await pg.evaluate(() => __bb.save.get().farm.own.lamb || 0) === lv0 + 10, 'x10 buys ten lambs');
     await shot('farm-helpers');
-    for (const [i, id] of [[1, 'upgrades'], [2, 'goals'], [3, 'prizes']]) { await click(Z.tabs[i].x + 16, Z.tabs[i].y + 11); await sleep(400); await shot('farm-' + id);
+    for (const [i, id] of [[1, 'upgrades'], [3, 'badges'], [2, 'prizes']]) { await click(Z.tabs[i].x + 16, Z.tabs[i].y + 11); await sleep(400); await shot('farm-' + id);
       ok((await FS()).tab === id, id + ' tab opens'); }
-    const PB = await pg.evaluate(() => __bb.ui.farm.panelArea()); await click(PB.x + 29, PB.y + 32 + 22); await sleep(400); await shot('farm-preview');
+    q = await AT('prize:0'); await click(q.x, q.y); await sleep(400); await shot('farm-preview');
     ok(await pg.evaluate(() => __bb.unlocks.has('fences', 'stone')), 'stone wall bought for Sleep Mode');
     ok((await FS()).modal === 'preview', 'a prize plays the night preview'); await sleep(1500); ok(!(await FS()).modal, 'preview ends by itself');
-    await click(Z.tabs[3].x + 16, Z.tabs[3].y + 11); await sleep(100); ok(!(await FS()).open, 'active tab collapses the panel'); await shot('farm-collapsed');
+    await click(Z.tabs[2].x + 16, Z.tabs[2].y + 11); await sleep(100); ok(!(await FS()).open, 'active tab collapses the panel'); await shot('farm-collapsed');
     await click(Z.tabs[0].x + 16, Z.tabs[0].y + 11); await sleep(200); ok((await FS()).open, 'a tab opens it again');
     await pg.evaluate(() => { const f = __bb.save.get().farm; f.wool = 1e12; __bb.save.set({farm: f}); }); await sleep(200);
     const mx = (await FS()).max; const d0 = await at(65, Z.panel.y + 70), d1 = await at(65, Z.panel.y + 30);
@@ -79,11 +80,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     const w1 = await pg.evaluate(() => __bb.save.get().farm.wool); await click(65, 173); await sleep(1600);
     ok((await FS()).modal !== 'sack' && await pg.evaluate(() => __bb.save.get().farm.wool) > w1, 'tap collects the morning wool');
     await shut(); await click(10, 10); await sleep(100);
-    const FN = await pg.evaluate(() => { const P = __bb.ui.pick.lay().fences, f = __bb.unlocks.list('fences'), w = f.length * P.w + (f.length - 1) * P.gap;
-      return {x: (130 - w) / 2 + P.w + P.gap + P.w / 2, y: P.y + P.h / 2}; });
-    await sleep(300); await shot('pick-fences'); await click(FN.x, FN.y);
+    await sleep(300); await click(L.fence.x, L.fence.y); await sleep(300); await shot('pick-fences');
+    const FN = await pg.evaluate(() => __bb.ui.pick.fenceChips().find(o => o.id === 'stone')); await click(FN.x, FN.y); await sleep(400);
     ok(await pg.evaluate(() => __bb.save.get().sel.fence) === 'stone', 'fence tile picks the stone wall');
-    // v1.3: flock + moon calendar drawn and dark; gear opens 4 toggles, vol cycles, a tap outside closes
+    // flock + moon calendar drawn; gear opens 3 comfort tiles, a tap outside closes
     await pg.evaluate(() => __bb.save.set({nights: 14, gold: 2, cal: {n: 4, day: ''}, toursSeen: []})); await sleep(300); await shot('pick-flock');
     await bright('pick with flock and calendar');
     const G = L.comfort;
@@ -96,8 +96,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     for (const i of [0, 1, 2]) await click(tg[i].x, tg[i].y);
     let cm = await pg.evaluate(() => __bb.save.get().comfort);
     ok(cm.dim && cm.night && cm.breath, 'dim, night and breath toggle on');
-    const vs = []; for (let i = 0; i < 3; i++) { await click(tg[3].x, tg[3].y); vs.push(await pg.evaluate(() => __bb.save.get().comfort.vol)); }
-    ok(vs.join() === '2,0,1', 'vol cycles 1 -> 2 -> 0 -> 1 (' + vs.join() + ')');
+    ok(tg.length === 3, 'comfort card has 3 tiles (volume lives on the speaker)');
     await sleep(300); await shot('pick-comfort-on'); await bright('pick with the dim toggle on (night only)');
     await click(65, 240); await sleep(50);
     ok(!(await pg.evaluate(() => __bb.ui.pick.cfOpen())) && await stage() === 'pick', 'tap outside closes the drill-down');

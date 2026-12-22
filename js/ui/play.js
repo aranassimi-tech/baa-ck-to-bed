@@ -32,6 +32,14 @@
     x.globalAlpha = 1;
     if (v.fade) { x.globalAlpha = v.fade; x.fillStyle = '#000'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; }
   }
+  // floating digits on ui2 (docs/cozy-ui.md 4): 26 px rounded digits, cream with a brown outline at the sunset, drifting to the night
+  // ink #8a86b8 on #2a2547 as view.drift goes 0 -> 1; alpha = the number's own a x comfort dimmer x (1 - fade)
+  function nums(u, v) {
+    const d = Math.max(0, Math.min(1, v.drift == null ? v.p || 0 : v.drift)), mx = B.mix || ((a, b, t) => t < 0.5 ? a : b);
+    const col = mx('#fff4e0', '#8a86b8', d), out = mx('#6b4430', '#2a2547', d), k = (v.dimmer || 1) * (1 - (v.fade || 0));
+    (v.nums || []).forEach(n => { if (!(n.a > 0)) return; const sz = 8.7, h = u.textW(n.text, {size: sz}) / 2 + 1;
+      u.text(n.text, Math.max(h, Math.min(B.W - h, n.x)), n.y, {size: sz, color: col, out, a: n.a * k}); });
+  }
   U.play = {
     enter(now) { t0 = now; tour = B.save.get().nights ? 0 : now; },
     draw(x, now) {
@@ -39,7 +47,9 @@
       if (v.stage === 'black') return v;
       if (v.drift == null) v.drift = B.smooth(0, (B.TUNE.night && B.TUNE.night.driftEnd) || DRIFT, v.p || 0);   // 0 colourful sunset -> 1 dark, by ~60% of the night
       if (v.dimmer == null) v.dimmer = U.dimK();   // comfort dim (9.7): art multiplies the scene by view.dimmer; older art, a black overlay
-      if (B.art && B.art.draw) { try { B.art.draw(x, v); } catch (e) { own(x, v); } } else own(x, v);
+      const hi = !!B.ui2, va = hi ? Object.assign({}, v, {nums: []}) : v;   // numbers go to the hi-res layer: crisp, the same fade
+      if (B.art && B.art.draw) { try { B.art.draw(x, va); } catch (e) { own(x, va); } } else own(x, va);
+      if (hi) nums(B.ui2, v);
       if (!U.art13()) U.dimmer(x, v.dimmer);
       if (!(B.art && B.art.v11)) extra(x, v);
       if (sp) { const o = sp.kind === 'dream' ? v.dream && v.dream[0] : v.sheep && v.sheep.kind === sp.kind ? {x: v.sheep.x, y: v.sheep.y - 6} : null;

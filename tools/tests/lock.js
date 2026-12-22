@@ -4,7 +4,7 @@ const root = path.join(__dirname, '..', '..'), PORT = 8766, sleep = ms => new Pr
 let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {
   const srv = spawn('python3', ['-m', 'http.server', PORT], {cwd: root, stdio: 'ignore'}); await sleep(800);
-  const br = await chromium.launch(); const pg = await br.newPage({viewport: {width: 390, height: 800}, hasTouch: true});
+  const br = await chromium.launch(); const pg = await br.newPage({viewport: {width: 390, height: 800}, deviceScaleFactor: +process.env.DPR || 3, hasTouch: true});
   const errs = []; pg.on('pageerror', e => errs.push(e.message));
   await pg.addInitScript(() => { window.__wl = {req: 0, rel: 0, held: 0};   // fake Wake Lock to watch request/release
     Object.defineProperty(navigator, 'wakeLock', {configurable: true, value: {request: () => { __wl.req++; __wl.held = 1; const s = new EventTarget();
@@ -14,10 +14,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     const at = (lx, ly) => pg.evaluate(([lx, ly]) => { const r = document.getElementById('c').getBoundingClientRect();
       return {x: r.left + lx / 130 * r.width, y: r.top + ly / 267 * r.height}; }, [lx, ly]);
     const stage = () => pg.evaluate(() => __bb.night.stage());
-    const allBlack = () => pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
+    const allBlack = () => pg.evaluate(() => { const d = (c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data)(document.getElementById('c'));
       for (let i = 0; i < d.length; i += 4) if (d[i] || d[i + 1] || d[i + 2]) return false; return true; });
     await pg.waitForFunction(() => __bb.night.stage() === 'pick'); await sleep(1200);   // past the fade-in
-    const maxCh = await pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
+    const maxCh = await pg.evaluate(() => { const d = (c => c.getContext('2d').getImageData(0, 0, c.width, c.height).data)(document.getElementById('c'));
       let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, d[i], d[i + 1], d[i + 2]); return m; });
     ok(maxCh >= 0xc0, 'pick screen bright and colourful (max channel 0x' + maxCh.toString(16) + ')');
     await pg.screenshot({path: path.join(require('os').tmpdir(), 'lock-pick.png')});

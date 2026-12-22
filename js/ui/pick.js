@@ -1,68 +1,34 @@
-// Baa-ck to Bed: ui/pick.js, the pick screen (ux-rework 3): top bar, "your bed" panel, four moons, Zz, barn and jar corners. Programmer B, C.
-// Layout B.ui.PICK in logical px (130x267, x3 = 390x800); BB.art.PICK overrides any key it has (same shape). B.ui.pick.lay() = the merged layout.
-//   comfort / mute {x, y, s}: 17x17 frames in the top bar; cal {x, y, gap}: 7 tiny moons between them.
-//   tiles {y, w, h, gap} fields, fences {y, w, h, gap} (2nd row once one is bought): both inside the panel frame (pad).
-//   moons [{m, x, y, r}] r 9, hit 22x30 with digits (hit {w, up, dn}); go {x, y, w, h}: the one start button, it shows the picked moon.
-//   barn / jar {x, y, s, k}: 30x30 corner frames, icon drawn at k x; the barn door always opens (no farm lock, the Director's call).
-//   F: frame colours (fill, edge, selected); every framed icon reads as "tap me". The selected lilac stays under the 0x80 pick ceiling.
-// Tap a moon to pick it, then Zz starts the night (fullscreen + Wake Lock + sound need this gesture). Only unlocked fields show (section 7).
-// jar: the dream jar (8.2.1), its fill from save.jar; tap -> the drill-down sky of the constellations found, tap closes.
-//   Art hooks, used when present: BB.art.jar(ctx, x, y, fill, gold, a) centred, BB.art.drawSky(ctx, stars) with stars [{x, y, c}].
-//   Tour: the jar pulses while it holds stars or a constellation not yet looked at ('jar', 'c:<id>' in save.toursSeen).
+// Baa-ck to Bed: ui/pick.js, the pick screen (docs/cozy-ui.md 3). Programmer B, C.
+// The pixel scene (sky, field, flock) stays on #c; every control is a cozy sticker on the hi-res layer BB.ui2, in the same logical px.
+// Layout B.ui.PICK (logical 130x267, x3 = 390x800; B.ui.pick.lay() returns it):
+//   comfort / mute {x, y, r}: round cream buttons (gear; speaker that cycles off -> low -> mid -> high, cozy Q2);
+//   cal {x, y, gap, r}: 7 moons on a string (display only); card {x, y, w, h, r, pic}: tonight's bed, the field picture;
+//   prev / next {x, y, r}: chevrons through the unlocked fields; fence {x, y, r}: the fence chip, it opens the fence row frow {y, r, gap};
+//   moons [{m, x, y, r}] with number pills (pill {dy, w, h}); hit {w, up, dn}; go {x, y, w, h}: the berry start pill (picked moon, minutes,
+//   sleeping sheep); barn / jar {x, y, s}: 32x32 cards (the jar has a red badge: stars caught since you last looked, save.jarSeen).
+//   cfc {x, y, w, h, t}: the comfort card, 3 tiles (lamp = dim, always-night, breathing sheep); toggles() gives their centres.
+// Tap a moon to pick it, then the start pill starts the night (fullscreen + Wake Lock + sound need this gesture). Only unlocked fields show.
+// Jar: tap -> the drill-down sky of the constellations found (pixel layer), tap closes. Icons: BB.ui2.icons (Mira, js/icons.js), names in
+//   docs/cozy-ui.md 6; moonPhase gets state = minutes (10 20 30 45), speaker 0-3, jar 0-4, lamp / alwaysNight / breathSheep 'on' | 'off'.
+// Motion: a press squashes 0.94 -> 1.04 -> 1 over 160 ms with a ring pop; the picked moon lifts, glows and bounces; the start pill breathes.
 (function (B) {
   const T = B.TUNE, U = B.ui;
-  U.PICK = {comfort: {x: 11, y: 11, s: 17}, mute: {x: 119, y: 11, s: 17}, cal: {x: 35, y: 11, gap: 10},
-    tiles: {y: 34, w: 34, h: 26, gap: 5}, fences: {y: 66, w: 24, h: 23, gap: 4}, pad: 5,
-    moons: T.mins.map((m, i) => ({m, x: 17 + i * 32, y: 122, r: 9})), hit: {w: 11, up: 11, dn: 21}, go: {x: 65, y: 168, w: 70, h: 22},
-    barn: {x: 18, y: 214, s: 30, k: 2}, jar: {x: 112, y: 214, s: 30, k: 2}};
-  // juicy UI colours (BB.art.UI overrides, same keys): frame fill, top shine, edge, drop shadow, picked gold, cream ink, Zz coral and its glow
-  U.UI = {c: '#3d2a7a', hi: '#5c43b0', e: '#9b7bff', sh: '#170c33', on: '#ffd166', ink: '#fff1c9', dark: '#3a1d4a', go: '#ff7a59', goHi: '#ffa27a', glow: '#ffb347'};
-  // press juice: squash 0.86, spring back with a small overshoot (SQ ms), a ring pop (POP ms); navigation waits NAV ms so the squash shows
-  const SQ = 520, POP = 420, NAV = 140;
-  const Q = k => (B.art && B.art.PICK && B.art.PICK[k]) || U.PICK[k], CUT = [5, 9, 12, 99];
-  const L = () => ({moons: Q('moons'), tiles: Q('tiles'), mute: Q('mute'), jar: Q('jar'), comfort: Q('comfort'), cal: Q('cal'), barn: Q('barn'), fences: Q('fences')});
-  const FR = () => Object.assign({}, U.UI, B.art && B.art.PICK && B.art.PICK.F, {ink: INK}), JA = () => !!(B.art && B.art.UI),
-    CA = () => !!(B.art && B.art.candy), NUI = () => !!U.comfort().night, base = () => NUI() ? 'navy' : 'cream',
-    sz = o => o.s || 2 * (o.r || 9), inF = (p, o) => Math.abs(p.x - o.x) <= sz(o) / 2 + 1 && Math.abs(p.y - o.y) <= sz(o) / 2 + 1;
-  let INK = U.UI.ink;   // the label colour of the button being drawn (icons are tinted to it)
-  const rr = (x, l, t, w, h, r) => { x.beginPath(); x.roundRect ? x.roundRect(l, t, w, h, r) : x.rect(l, t, w, h); };
-  function frame(x, cx, cy, w, h, o) {   // the shared candy button, centred (BB.art.candy, else a rounded fallback); o {kind, on, glow, pressed} -> ink
-    o = o || {}; const l = Math.round(cx - w / 2), t = Math.round(cy - h / 2), kind = o.kind || (o.on ? 'gold' : base());
-    if (CA()) { try { return (INK = B.art.candy(x, l, t, w, h, {kind, glow: o.glow, pressed: o.pressed}) || U.UI.ink); } catch (e) {} }
-    const f = U.UI, C = {gold: [f.on, f.dark], pink: [f.go, f.ink], navy: [f.c, f.ink], cream: ['#fff3d6', '#5c3a28']}[kind] || [f.c, f.ink];
-    x.globalAlpha = 1; x.fillStyle = f.sh; rr(x, l + 0.5, t + 1.5, w - 1, h - 1, 4); x.fill();
-    x.fillStyle = C[0]; rr(x, l + 0.5, t + 0.5, w - 1, h - 1, 4); x.fill();
-    x.globalAlpha = 0.5; x.fillStyle = '#ffffff'; x.fillRect(l + 3, t + 2, w - 6, 1); x.globalAlpha = 1;
-    rr(x, l + 0.5, t + 0.5, w - 1, h - 1, 4); x.strokeStyle = f.sh; x.lineWidth = 1; x.stroke();
-    return (INK = C[1]);
-  }
-  function pane(x, l, t, w, h) {   // a panel (BB.art.panel: cream by sunset, navy at always-night), else a plain rounded box
-    if (B.art && B.art.panel) { try { B.art.panel(x, l, t, w, h); INK = B.art.ink ? B.art.ink() : INK; return; } catch (e) {} }
-    x.globalAlpha = 1; x.fillStyle = U.UI.c; rr(x, l + 0.5, t + 0.5, w - 1, h - 1, 4); x.fill(); x.strokeStyle = U.UI.e; x.stroke(); INK = U.UI.ink;
-  }
-  const PR = {};   // press id -> time
-  let PRS = false;   // the button now drawn is mid-squash: candy draws it pressed
-  const press = (id, now) => { PR[id] = now; B.sound && B.sound.tick && B.sound.tick(); };
-  const sq = (id, now) => { const u = (now - (PR[id] || -1e9)) / 1000; return u * 1000 > SQ ? 1 : 1 - 0.14 * Math.exp(-9 * u) * Math.cos(18 * u); };
-  function juice(x, id, cx, cy, now, fn, w, h) {   // fn drawn squashed about cx, cy; then the pop ring and four sparks
-    const s = sq(id, now); PRS = s < 0.97; if (s !== 1) { x.save(); x.translate(cx, cy); x.scale(1 + (1 - s) * 0.4, s); x.translate(-cx, -cy); fn(); x.restore(); } else fn();
-    const u = (now - (PR[id] || -1e9)) / POP; if (u >= 1 || u < 0) return;
-    const f = FR(), e = B.smooth ? B.smooth(0, 1, u) : u, gw = (w || 20) / 2 + 2 + 6 * e, gh = (h || w || 20) / 2 + 2 + 6 * e;
-    x.globalAlpha = 1 - u; x.strokeStyle = f.on; x.lineWidth = 1; rr(x, cx - gw, cy - gh, 2 * gw, 2 * gh, 5); x.stroke();
-    x.fillStyle = f.ink; [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(d => x.fillRect(Math.round(cx + d[0] * (gw + 3)), Math.round(cy + d[1] * (gh + 3)), 1, 1));
-    x.globalAlpha = 1;
-  }
-  let tc = null;
-  function tint(x, col, a, fn) {   // an art icon recoloured in one bright ink (art icons are drawn for the dark night)
-    tc = tc || document.createElement('canvas'); tc.width = B.W; tc.height = B.H; const g = tc.getContext('2d');
-    g.clearRect(0, 0, B.W, B.H); g.setTransform(x.getTransform()); try { fn(g); } catch (e) {} g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'source-in'; g.globalAlpha = 1; g.fillStyle = col; g.fillRect(0, 0, B.W, B.H); g.globalCompositeOperation = 'source-over';
-    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalAlpha = a; x.drawImage(tc, 0, 0); x.restore(); x.globalAlpha = 1;
-  }
-  const later = fn => setTimeout(fn, NAV);
-  const big = (x, o, fn) => { const k = o.k || 1; x.save(); x.translate(o.x, o.y); x.scale(k, k); try { fn(); } catch (e) {} x.restore(); };   // icon at 0, 0, k x
-  let t0 = 0, qt = 0, popT = 0, sky = 0, cf = 0, wob = 0;   // wob: barn wobble start (unused while the farm never shuts)   // sky / cf: drill-down (constellations / comfort) open since (ms), 0 = closed
-  const J = () => L().jar || U.PICK.jar, JR = T.play.jar;
+  U.PICK = {comfort: {x: 11.5, y: 12, r: 9}, mute: {x: 118.5, y: 12, r: 9}, cal: {x: 29, y: 11.5, gap: 12, r: 3.8},
+    card: {x: 28, y: 26, w: 74, h: 50, r: 6, pic: {x: 32, y: 30, w: 66, h: 37}}, prev: {x: 21, y: 51, r: 7.3}, next: {x: 109, y: 51, r: 7.3},
+    fence: {x: 97, y: 71, r: 7.3}, frow: {y: 89, r: 7.3, gap: 17},
+    moons: T.mins.map((m, i) => ({m, x: 18.3 + i * 31, y: 101.7, r: 10.3})), pill: {dy: 17.5, w: 20, h: 10}, hit: {w: 13, up: 12, dn: 24},
+    go: {x: 65, y: 152.7, w: 84, h: 25}, barn: {x: 21.5, y: 219, s: 32}, jar: {x: 108.5, y: 219, s: 32},
+    cfc: {x: 55, y: 43, w: 100, h: 36, t: 28.7}};
+  // style guide (docs/cozy-ui.md 1); the night variant swaps panels, lines and ink when always-night is on
+  const C = U.COZY = {cream: '#fff4e0', creamSh: '#f3dfbf', butter: '#ffd873', butterSh: '#e8b24a', peach: '#ffb38a', rose: '#f48fb1', berry: '#d4577a',
+    berrySh: '#a83c5e', lilac: '#b9a3e3', plum: '#4a3461', night: '#3b2f66', mint: '#8fd6a8', sky: '#8fcbf2', moon: '#fff1c4', moonSh: '#e6cf8e',
+    ink: '#5a3a2e', inkSoft: '#9a7662', line: '#6b4430', red: '#e8574a', white: '#fffaf0', shadow: 'rgba(74,36,60,.28)',
+    nPanel: '#2a2547', nLine: '#514a7a', nInk: '#d8cfee'};
+  const P = U.PICK, CUT = [5, 9, 12, 99], LW = 0.83, PRESS = 160, POP = 400, NAV = 140;
+  const U2 = () => B.ui2, NUI = () => !!U.comfort().night, hasI = n => !!(B.ui2 && typeof B.ui2.icons[n] === 'function');
+  const pal = () => NUI() ? {panel: C.nPanel, line: C.nLine, ink: C.nInk, sh: C.nPanel} : {panel: C.cream, line: C.line, ink: C.ink, sh: C.creamSh};
+  let t0 = 0, qt = 0, popT = 0, sky = 0, cf = 0, fr = 0, bdg = 0, bdgT = 0;   // sky / cf / fr: drill-downs open since (ms); bdg: jar badge count shown, bdgT its pop
+  const J = () => P.jar, JR = T.play.jar;
   const news = sv => sv.consts.map(c => 'c:' + c).concat(sv.jar > 0 || sv.consts.length ? ['jar'] : []).filter(k => sv.toursSeen.indexOf(k) < 0);
   function jar(x, sv, a, cx, cy) {   // centred on cx, cy (default: the jar's spot)
     const j = J(), jx = cx == null ? j.x : cx, jy = cy == null ? j.y : cy, f = sv.jar / JR.cap, g = Math.min(sv.jar, sv.jarGold) / JR.cap;
@@ -89,193 +55,199 @@
     x.globalAlpha = 0.8 * k; x.fillStyle = '#3a3e68'; st.forEach(s => x.fillRect(s.x, s.y, 1, 1));
     x.globalAlpha = 1; jar(x, sv, 0.6 * k);
   }
-  // v1.3 (9.5-9.7): moon calendar strip, gear-moon with its 4 toggles (dim, night, breath, vol 0-1-2). Art icons when drawn, else dim shapes.
-  const GR = () => L().comfort || U.PICK.comfort, CL = () => L().cal || U.PICK.cal;
-  const TG = () => { const g = GR(), x0 = Math.max(16, Math.min(B.W - 82, g.x + 4)), y = g.y + 24; return ['dim', 'night', 'breath', 'vol'].map((k, i) => ({k, x: x0 + i * 22, y})); };
-  function ico(x, n, cx, cy, a, on, ph) {
-    if (U.hasIcon(n) && (JA() || n === 'cal')) { B.art.icon(n, x, cx, cy, n === 'cal' ? on : a, ph); return; }
-    if (U.hasIcon(n) && n !== 'comfort') { tint(x, INK, a, g => B.art.icon(n, g, cx, cy, 1, ph)); return; }
-    x.globalAlpha = n === 'cal' ? 1 : a; const ICO = INK; x.fillStyle = ICO; x.strokeStyle = ICO; x.lineWidth = 1; x.beginPath();
-    if (n === 'cal') { if (on) { x.arc(cx, cy, 3, 0, 7); x.fill(); } else { x.globalAlpha = 0.6; x.arc(cx, cy, 2.5, 0, 7); x.stroke(); } }
-    else if (n === 'comfort') { x.arc(cx, cy, 5, 0, 7); x.fill(); x.fillStyle = (B.art && B.art.CANDY && (B.art.CANDY[cf ? 'gold' : base()] || {}).fill) || U.UI.c; x.beginPath(); x.arc(cx, cy, 2, 0, 7); x.fill();
-      x.fillStyle = ICO; for (let i = 0; i < 6; i++) { const t = i * Math.PI / 3; x.fillRect(Math.round(cx + 6 * Math.cos(t)) - 1, Math.round(cy + 6 * Math.sin(t)) - 1, 2, 2); } }
-    else if (n === 'dim') { x.arc(cx, cy, 5, 0, 7); x.stroke(); x.beginPath(); x.arc(cx, cy, 5, Math.PI / 2, Math.PI * 1.5); x.fill(); }
-    else if (n === 'night') { x.arc(cx, cy, 5, 0, 7); x.fill(); x.fillStyle = '#0b0d1e'; x.beginPath(); x.arc(cx + 3, cy - 2, 4, 0, 7); x.fill(); }
-    else if (n === 'breath') { for (let i = -6; i <= 6; i++) x.fillRect(cx + i, Math.round(cy + 3 * Math.sin(i / 6 * Math.PI)), 1, 1); }
-    else { const v = +n.slice(3); for (let i = 0; i < 3; i++) { x.globalAlpha = a * (i <= v ? 1 : 0.3); x.fillRect(cx - 5 + i * 4, cy + 3 - 2 * (i + 1), 2, 2 * (i + 1)); } }
-    x.globalAlpha = 1;
+  // ---- sticker kit (ui2): shadow 4 px down, body, a white shine band, a soft brown outline; pressed = 1 px shadow, 3 px down ----
+  const PR = {};
+  const press = (id, now) => { PR[id] = now; B.sound && B.sound.tick && B.sound.tick(); };
+  const pressed = (id, now) => now - (PR[id] || -1e9) < PRESS * 0.4;
+  const sq = (id, now) => { const u = (now - (PR[id] || -1e9)) / PRESS; if (u >= 1 || u < 0) return 1;
+    return u < 0.35 ? 1 - 0.06 * u / 0.35 : u < 0.7 ? 0.94 + 0.1 * (u - 0.35) / 0.35 : 1.04 - 0.04 * (u - 0.7) / 0.3; };
+  function body(path, fill, o) {   // path(c, dy) traces the shape; o {line, lw, shine, pr}
+    const c = U2().ctx, pl = pal(), dy = o.pr ? 1 : 0;
+    c.save(); c.translate(0, o.pr ? 0.33 : 1.33); path(c, dy); c.fillStyle = NUI() ? 'rgba(0,0,0,.25)' : C.shadow; c.fill(); c.restore();
+    path(c, dy); c.fillStyle = fill; c.fill();
+    if (o.shine !== false && !NUI()) { c.save(); path(c, dy); c.clip(); c.globalAlpha *= 0.35; c.fillStyle = '#fff'; c.fillRect(-1e3, -1e3, 2e3, 1e3 + o.top + dy + 2); c.restore(); }
+    path(c, dy); c.strokeStyle = o.line || pl.line; c.lineWidth = o.lw || LW; c.lineJoin = 'round'; c.stroke();
   }
-  function cal(x) { const c = CL(), n = typeof B.cal === 'function' ? B.cal().n : 0, f = FR();
-    if (!JA()) { for (let i = 0; i < 7; i++) { const cx = c.x + i * c.gap, cy = c.y; x.globalAlpha = 1; x.beginPath(); x.arc(cx, cy, 3, 0, 7);   // gold = nights done, rings to come
-      if (i < n) { x.fillStyle = f.on; x.fill(); x.fillStyle = f.sh; x.beginPath(); x.arc(cx + 1.5 - i * 0.5, cy - 0.5, 2.5, 0, 7); if (i < 6) x.fill(); }
-      else { x.fillStyle = f.c; x.fill(); x.strokeStyle = f.e; x.stroke(); } } x.globalAlpha = 1; return; }
-    for (let i = 0; i < 7; i++) ico(x, 'cal', c.x + i * c.gap, c.y, 1, i < n, i); }
-  function comfort(x, sv, now) {
-    const g = GR(); juice(x, 'comfort', g.x, g.y, now, () => { frame(x, g.x, g.y, sz(g), sz(g), {on: !!cf, pressed: PRS}); ico(x, 'comfort', g.x, g.y, 1); }, sz(g));
-    if (sv.nights && sv.toursSeen.indexOf('comfort') < 0 && !cf) { const k = 0.5 - 0.5 * Math.cos((now - t0) / 2400 * 2 * Math.PI);   // tour: the gear breathes until opened
-      x.globalAlpha = 0.35 * k; x.strokeStyle = FR().on; x.beginPath(); x.arc(g.x, g.y, sz(g) / 2 + 2 + 3 * k, 0, 7); x.stroke(); x.globalAlpha = 1; }
+  const stk = (cx, cy, w, h, r, fill, o) => { o = o || {}; const l = cx - w / 2, t = cy - h / 2; o.top = t;
+    body((c, dy) => { c.beginPath(); c.roundRect ? c.roundRect(l, t + dy, w, h, Math.min(r, h / 2)) : c.rect(l, t + dy, w, h); }, fill, o); };
+  const disc = (cx, cy, r, fill, o) => { o = o || {}; o.top = cy - r; body((c, dy) => { c.beginPath(); c.arc(cx, cy + dy, r, 0, 7); }, fill, o); };
+  function juice(id, cx, cy, now, fn, w, h) {   // fn drawn squashed about cx, cy, then a butter ring pop
+    const c = U2().ctx, s = sq(id, now); if (s !== 1) { c.save(); c.translate(cx, cy); c.scale(s, s); c.translate(-cx, -cy); fn(); c.restore(); } else fn();
+    const u = (now - (PR[id] || -1e9)) / POP; if (u >= 1 || u < 0) return;
+    const e = 1 - (1 - u) * (1 - u), gw = (w || 18) / 2 + 1 + 4 * e, gh = (h || w || 18) / 2 + 1 + 4 * e, a0 = c.globalAlpha;
+    c.globalAlpha = a0 * (1 - u) * 0.9; U2().round(cx - gw, cy - gh, 2 * gw, 2 * gh, Math.min(gw, gh), null, [C.butter, 0.9]); c.globalAlpha = a0;
   }
-  function cfBox(x, now) {   // the 4 toggles, drawn last so they sit over the panel
-    if (!cf) return;
-    const k = Math.min(1, (now - cf) / 500), c = U.comfort(), t = TG();
-    const bx = t[0].x - 11, bw = t[3].x - t[0].x + 22; x.globalAlpha = k; pane(x, bx, t[0].y - 11, bw, 22);
-    const IA = (B.art && B.art.ICON_A) || {on: 0.9, off: 0.35};
-    t.forEach(o => juice(x, 't:' + o.k, o.x, o.y, now, () => ico(x, o.k === 'vol' ? 'vol' + (c.vol == null ? 1 : c.vol) : o.k, o.x, o.y, k * (o.k === 'vol' || c[o.k] ? 1 : 0.4)), 18));
-    x.globalAlpha = 1;
+  const ic = (n, x, y, sz, st, fb) => { if (hasI(n) || !fb) U2().icon(n, x, y, sz, st); else { const c = U2().ctx; c.save(); c.translate(x, y); try { fb(c, sz, st); } catch (e) {} c.restore(); } };
+  // fallbacks until Mira's icons land: moon faces, chevrons, tick
+  function moonFace(c, sz, m) {   // crescent .. full in the moon colours, the 45 in its nightcap
+    const r = sz / 2, i = Math.max(0, T.mins.indexOf(m)), cut = CUT[i] * r / 7;
+    c.save(); c.beginPath(); c.arc(0, 0, r, 0, 7); c.fillStyle = C.moon; c.fill(); c.clip();
+    if (cut < 50) { c.beginPath(); c.arc(-cut * 1.15, 0, r * 1.02, 0, 7); c.fillStyle = C.night; c.fill(); }
+    c.fillStyle = C.moonSh; [[0.35, -0.3, 0.16], [0.15, 0.4, 0.12], [0.55, 0.25, 0.09]].forEach(q => { c.beginPath(); c.arc(q[0] * r, q[1] * r, q[2] * r, 0, 7); c.fill(); });
+    c.restore(); U2().circle(0, 0, r, null, [C.line, LW * 0.8]);
+    if (m === 45) { c.beginPath(); c.moveTo(-r * 0.8, -r * 0.45); c.quadraticCurveTo(0, -r * 1.25, r * 0.95, -r * 0.95); c.lineTo(r * 0.75, -r * 0.2); c.closePath();
+      c.fillStyle = C.rose; c.fill(); c.strokeStyle = C.line; c.lineWidth = LW * 0.7; c.stroke(); U2().circle(r * 1.0, -r * 1.0, r * 0.2, C.cream, [C.line, LW * 0.6]); }
   }
-  function cfTap(p, now) {   // true when the tap belonged to the comfort gear or its drill-down
-    const g = GR(), sv = B.save.get();
-    if (inF(p, g)) { press('comfort', now); cf = cf ? 0 : now; if (cf && sv.toursSeen.indexOf('comfort') < 0) B.save.set({toursSeen: sv.toursSeen.concat('comfort')}); return true; }
+  const chev = d => (c, sz) => { c.beginPath(); c.moveTo(-d * sz * 0.12, -sz * 0.28); c.lineTo(d * sz * 0.16, 0); c.lineTo(-d * sz * 0.12, sz * 0.28);
+    c.strokeStyle = pal().line; c.lineWidth = sz * 0.14; c.lineCap = 'round'; c.lineJoin = 'round'; c.stroke(); };
+  const tick = (c, sz) => { c.beginPath(); c.moveTo(-sz * 0.3, 0); c.lineTo(-sz * 0.08, sz * 0.25); c.lineTo(sz * 0.32, -sz * 0.25); c.strokeStyle = C.white; c.lineWidth = sz * 0.2; c.lineCap = 'round'; c.stroke(); };
+  const zz = (c, sz) => { U2().text('z', -sz * 0.12, sz * 0.12, {size: sz * 0.6, color: C.white, out: C.berrySh}); U2().text('z', sz * 0.25, -sz * 0.22, {size: sz * 0.42, color: C.white, out: C.berrySh}); };
+  // ---- the comfort card (3 tiles) ----
+  const CF = ['dim', 'night', 'breath'], CFI = {dim: 'lamp', night: 'alwaysNight', breath: 'breathSheep'};
+  const TG = () => CF.map((k, i) => ({k, x: P.cfc.x + (i - 1) * (P.cfc.t + 3), y: P.cfc.y}));
+  function cfCard(now) {
+    if (!cf) return; const c = U2().ctx, k = Math.min(1, (now - cf) / 220), s = 0.85 + 0.15 * (1 - Math.pow(1 - k, 3)) + 0.04 * Math.sin(k * Math.PI), q = P.cfc, cm = U.comfort(), pl = pal();
+    c.save(); c.globalAlpha = Math.min(1, k * 1.5); c.translate(P.comfort.x, P.comfort.y); c.scale(s, s); c.translate(-P.comfort.x, -P.comfort.y);
+    stk(q.x, q.y, q.w, q.h, 7.3, pl.panel);
+    TG().forEach(o => { const on = !!cm[o.k]; juice('t:' + o.k, o.x, o.y, now, () => {
+      stk(o.x, o.y, q.t - 2, q.t - 2, 5, on ? C.butter : pl.sh, {pr: pressed('t:' + o.k, now), shine: false});
+      ic(CFI[o.k], o.x, o.y, 17, on ? 'on' : 'off');
+      if (on) { disc(o.x + q.t / 2 - 4, o.y - q.t / 2 + 4, 3.2, C.leaf || '#4fae6c', {shine: false}); ic('tick', o.x + q.t / 2 - 4, o.y - q.t / 2 + 4, 5, null, tick); } }, q.t - 2); });
+    c.restore();
+  }
+  function cfTap(p, now) {   // true when the tap belonged to the gear or its card
+    const g = P.comfort, sv = B.save.get();
+    if (Math.hypot(p.x - g.x, p.y - g.y) <= g.r + 1) { press('comfort', now); cf = cf ? 0 : now; fr = 0; if (cf && sv.toursSeen.indexOf('comfort') < 0) B.save.set({toursSeen: sv.toursSeen.concat('comfort')}); return true; }
     if (!cf) return false;
-    const o = TG().find(o => Math.abs(p.x - o.x) < 11 && Math.abs(p.y - o.y) < 11), c = U.comfort();
-    if (!o) { cf = 0; return true; }
-    press('t:' + o.k, now);
-    U.setComfort(o.k === 'vol' ? {vol: ((c.vol == null ? 1 : c.vol) + 1) % 3} : {[o.k]: !c[o.k]}); return true;
+    const h = P.cfc.t / 2, o = TG().find(o => Math.abs(p.x - o.x) <= h && Math.abs(p.y - o.y) <= h), c = U.comfort();
+    if (!o) { const q = P.cfc; if (Math.abs(p.x - q.x) > q.w / 2 || Math.abs(p.y - q.y) > q.h / 2) cf = 0; return true; }
+    press('t:' + o.k, now); U.setComfort({[o.k]: !c[o.k]}); return true;
   }
-  const GO = () => Q('go');   // the sleep button under the moons: tap a moon to pick, tap this to start
+  // ---- speaker: off -> low -> mid -> high (save.mute + comfort.vol 0-1-2) ----
+  const muted = () => B.sound && B.sound.mute ? B.sound.mute() : !!B.save.get().mute;
+  const vol = () => { const v = U.comfort().vol; return v == null ? 1 : v; };
+  const lvl = () => muted() ? 0 : vol() + 1;
+  function setLvl(n) { const m = n === 0; B.sound && B.sound.mute ? B.sound.mute(m) : B.save.set({mute: m}); if (!m) U.setComfort({vol: n - 1}); }
+  // ---- fields and fences ----
   U.qt = v => { qt = v; };
-  const row = (kind, t) => { const f = B.unlocks.list(kind), w = f.length * t.w + (f.length - 1) * t.gap;
-    return f.map((id, i) => ({kind, id, x: (B.W - w) / 2 + i * (t.w + t.gap), y: t.y, w: t.w, h: t.h})); };
-  const tiles = () => row('fields', Q('tiles')), fences = () => row('fences', Q('fences'));   // fences: a 2nd row once one is bought
+  const flds = () => B.unlocks.list('fields'), fncs = () => B.unlocks.list('fences');
   const selF = sv => B.unlocks.has('fences', sv.sel.fence) ? sv.sel.fence : 'picket';
-  function ptile(x, o, sel) {   // art hook BB.art.pickTile(ctx, kind, id, x, y, sel), else a dim tile (fences: the art fence, clipped)
-    const f = B.art && B.art.pickTile, T0 = (B.art && B.art.PICK && B.art.PICK.tiles) || o;   // art tiles are PICK.tiles sized: centred and clipped into o
-    if (typeof f === 'function') { x.save(); try { x.beginPath(); x.rect(o.x, o.y, o.w, o.h); x.clip(); f(x, o.kind.slice(0, -1), o.id, o.x + Math.round((o.w - T0.w) / 2), o.y + o.h - T0.h, sel); x.restore();
-      return; } catch (e) { x.restore(); } }
-    if (o.kind === 'fields') { tile(x, o, sel); return; }
-    x.globalAlpha = 1; x.fillStyle = '#0b0d1e'; x.fillRect(o.x, o.y, o.w, o.h); x.fillStyle = '#141834'; x.fillRect(o.x, o.y + o.h - 5, o.w, 5);
-    let ok = false; if (B.art && B.art.fence && B.PAL) { x.save(); try { x.beginPath(); x.rect(o.x, o.y, o.w, o.h); x.clip(); B.art.fence(x, o.id, o.x + o.w / 2, o.y + o.h - 4, B.PAL.meadow); ok = true; } catch (e) {} x.restore(); }
-    if (!ok) { x.fillStyle = '#2a2e48'; for (let i = 3; i < o.w; i += 4) x.fillRect(o.x + i, o.y + o.h - 10, 1, 6); x.fillRect(o.x + 2, o.y + o.h - 8, o.w - 4, 1); }
-    edge(x, o, sel);
+  const selD = sv => B.unlocks.has('fields', sv.sel.field) ? sv.sel.field : 'meadow';
+  const chips = () => { const f = fncs(), q = P.frow, w = (f.length - 1) * q.gap; return f.map((id, i) => ({id, x: 65 - w / 2 + i * q.gap, y: q.y, r: q.r})); };
+  const cap = s => s[0].toUpperCase() + s.slice(1);
+  function picture(sv) {   // tonight's bed: the field tile and its fence, drawn by the art straight into the hi-res layer, clipped and scaled
+    const q = P.card.pic, c = U2().ctx, f = selD(sv), fe = selF(sv), A = B.art, t = (A && A.PICK && A.PICK.tiles) || {w: 34, h: 26}, k = q.w / (t.w - 2);
+    c.save(); U2().round(q.x, q.y, q.w, q.h, 3.5); c.clip(); c.fillStyle = '#2a2e5a'; c.fillRect(q.x, q.y, q.w, q.h);
+    try { if (A && A.pickTile) { c.translate(q.x - k, q.y + q.h - t.h * k); c.scale(k, k); A.pickTile(c, 'field', f, 0, 0, false);
+      const pl = A.palAt ? A.palAt(0, f) : B.PAL && (B.PAL[f] || B.PAL.meadow); if (A.fence && pl) { c.translate(26, t.h - 7); c.scale(0.5, 0.5); A.fence(c, fe, 0, 0, pl); } } } catch (e) {}   // a small fence by the sheep
+    c.restore(); c.globalAlpha = 1;
+    U2().round(q.x, q.y, q.w, q.h, 3.5, null, [pal().line, 0.6]);
   }
-  function edge(x, o, sel) { x.globalAlpha = 1; x.lineWidth = 1; x.strokeStyle = sel ? FR().on : FR().e; x.strokeRect(o.x - 0.5, o.y - 0.5, o.w + 1, o.h + 1);
-    if (sel) x.strokeRect(o.x - 1.5, o.y - 1.5, o.w + 3, o.h + 3); }
-  function tile(x, o, on) {
-    x.fillStyle = '#0b0d1e'; x.fillRect(o.x, o.y, o.w, o.h);
-    x.fillStyle = '#141834'; x.fillRect(o.x, o.y + o.h - 8, o.w, 8);
-    x.fillStyle = '#2a2e48'; for (let i = 4; i < o.w; i += 5) x.fillRect(o.x + i, o.y + o.h - 13, 1, 6);
-    x.fillRect(o.x + 2, o.y + o.h - 11, o.w - 4, 1);
-    x.fillStyle = '#3a3e58'; x.fillRect(o.x + o.w / 2 - 3, o.y + o.h - 10, 6, 3);
-    edge(x, o, on);
+  function card(sv, now) {
+    const q = P.card, pl = pal(), f = flds(), i = Math.max(0, f.indexOf(selD(sv)));
+    stk(q.x + q.w / 2, q.y + q.h / 2, q.w, q.h, q.r, pl.panel); picture(sv);
+    if (f.length > 1) { f.forEach((id, j) => U2().circle(65 + (j - (f.length - 1) / 2) * 4.5, q.y + q.h - 4.5, 1.3, j === i ? C.berry : C.creamSh, null));
+      [['prev', -1], ['next', 1]].forEach(([k, d]) => { const o = P[k]; juice(k, o.x, o.y, now, () => { disc(o.x, o.y, o.r, pl.panel, {pr: pressed(k, now)});
+        ic(d < 0 ? 'chevL' : 'chevR', o.x + (pressed(k, now) ? 0 : 0), o.y + (pressed(k, now) ? 1 : 0), 9, null, chev(d)); }, 2 * o.r); }); }
+    if (fncs().length > 1) { const o = P.fence; juice('fence', o.x, o.y, now, () => { disc(o.x, o.y, o.r, fr ? C.butter : pl.panel, {pr: pressed('fence', now)}); ic('fence' + cap(selF(sv)), o.x, o.y, 10); }, 2 * o.r); }
   }
-  function mute(x, now) {
-    const m = Q('mute'), on = B.sound && B.sound.mute ? B.sound.mute() : B.save.get().mute;
-    juice(x, 'mute', m.x, m.y, now, () => muteIn(x, m, on), sz(m));
+  function fenceRow(sv, now) {
+    if (!fr) return; const c = U2().ctx, k = Math.min(1, (now - fr) / 200), ch = chips(), sf = selF(sv), w = (ch.length - 1) * P.frow.gap + 2 * P.frow.r + 6, pl = pal();
+    c.save(); c.globalAlpha = k; c.translate(0, (1 - k) * -4);
+    stk(65, P.frow.y, w, 2 * P.frow.r + 6, P.frow.r + 3, pl.panel);
+    ch.forEach(o => juice('n:' + o.id, o.x, o.y, now, () => { disc(o.x, o.y, o.r, o.id === sf ? C.butter : pl.sh, {pr: pressed('n:' + o.id, now), shine: false}); ic('fence' + cap(o.id), o.x, o.y, 10); }, 2 * o.r));
+    c.restore();
   }
-  function muteIn(x, m, on) {
-    frame(x, m.x, m.y, sz(m), sz(m), {pressed: PRS}); if (U.hasIcon('mute')) { ico(x, on ? 'mute' : 'sound', m.x, m.y, 1); return; }
-    x.fillStyle = FR().ink; x.fillRect(m.x - 5, m.y - 1, 2, 3);
-    for (let i = 0; i < 3; i++) x.fillRect(m.x - 3 + i, m.y - 1 - i, 1, 3 + 2 * i);
-    if (on) for (let i = 0; i < 4; i++) { x.fillRect(m.x + 2 + i, m.y - 2 + i, 1, 1); x.fillRect(m.x + 5 - i, m.y - 2 + i, 1, 1); }
-    else { x.fillRect(m.x + 2, m.y, 1, 1); x.fillRect(m.x + 4, m.y - 2, 1, 5); }
-  }
-  function panel(x) {   // "your bed": one frame around the field row and (once bought) the fence row
-    const t = tiles(), fl = fences(), r = t.concat(fl.length > 1 ? fl : []), d = Q('pad') || 5; if (!r.length) return;
-    const l = Math.min(...r.map(o => o.x)) - d, rt = Math.max(...r.map(o => o.x + o.w)) + d, tp = Math.min(...r.map(o => o.y)) - d, bt = Math.max(...r.map(o => o.y + o.h)) + d;
-    pane(x, l, tp, rt - l, bt - tp);
-  }
-  function moonAt(x, m, cx, cy, r, sel, now) { const i = Q('moons').findIndex(o => o.m === m);
-    if (B.art && B.art.moonBig) { try { B.art.moonBig(x, m, cx, cy, r, !!sel, now); return; } catch (e) {} }
-    if (U.hasIcon('moon' + m)) B.art.icon('moon' + m, x, cx, cy); else U.moon(x, cx, cy, r, CUT[i < 0 ? 1 : i], FR().c); }
-  function moons(x, sv, now) {   // number chips under every moon; the picked one glows, bounces and pops in
-    const f = FR();
-    Q('moons').forEach(o => { const pk = o.m === sv.lastMins, w = String(o.m).length * 4 + 5, cy = o.y + o.r + 6;
-      juice(x, 'c:' + o.m, o.x, cy, now, () => { const ink = frame(x, o.x, cy, w + 4, 11, {on: pk, pressed: PRS});
-        x.fillStyle = ink; U.digits(x, o.m, Math.round(o.x - (String(o.m).length * 4 - 1) / 2), cy - 3); }, w + 4, 11);
-      if (!pk) return;
-      const br = 0.5 + 0.5 * Math.sin((now - t0) / 700), gr = x.createRadialGradient ? x.createRadialGradient(o.x, o.y, 2, o.x, o.y, o.r + 9 + 2 * br) : null;
-      if (gr) { gr.addColorStop(0, f.on); gr.addColorStop(0.55, f.glow); gr.addColorStop(1, 'rgba(255,179,71,0)'); x.globalAlpha = 0.85; x.fillStyle = gr; x.beginPath(); x.arc(o.x, o.y, o.r + 9 + 2 * br, 0, 7); x.fill(); }
-      x.globalAlpha = 1; x.fillStyle = f.on; x.beginPath(); x.arc(o.x, o.y, o.r + 2, 0, 7); x.fill();   // covers the scene's moon so the bouncing one floats free
-      const hop = Math.round(-2.5 * Math.abs(Math.sin((now - t0) / 900 * Math.PI))), k2 = Math.max(0, 1 - (now - popT) / 450), s = 1 + 0.35 * k2 * Math.sin(k2 * Math.PI);
-      x.save(); x.translate(o.x, o.y + hop); x.scale(s, s); x.translate(-o.x, -o.y - hop); moonAt(x, o.m, o.x, o.y + hop, o.r - 1, true, now); x.restore();
-      if (k2 > 0) { x.globalAlpha = k2; x.strokeStyle = f.ink; x.beginPath(); x.arc(o.x, o.y, o.r + 4 + 10 * (1 - k2), 0, 7); x.stroke(); x.globalAlpha = 1; }
+  // ---- moons, the start pill, the top bar, the corner cards ----
+  function moons(sv, now) {
+    const c = U2().ctx, pl = pal();
+    P.moons.forEach(o => { const pk = o.m === sv.lastMins, k2 = pk ? Math.max(0, 1 - (now - popT) / 450) : 0;
+      const lift = pk ? 2 + Math.abs(Math.sin((now - t0) / 900 * Math.PI)) * 0.9 : 0, y = o.y - lift, s = 1 + 0.22 * k2 * Math.sin(k2 * Math.PI);
+      if (pk) { const b = 0.5 + 0.5 * Math.sin((now - t0) / 700), g = c.createRadialGradient(o.x, y, o.r * 0.6, o.x, y, o.r + 6 + 1.5 * b);   // a warm halo that breathes
+        g.addColorStop(0, 'rgba(255,216,115,.75)'); g.addColorStop(1, 'rgba(255,216,115,0)'); c.fillStyle = g; c.beginPath(); c.arc(o.x, y, o.r + 6 + 1.5 * b, 0, 7); c.fill(); }
+      juice('m:' + o.m, o.x, y, now, () => { c.save(); c.translate(o.x, y); c.scale(s, s); c.translate(-o.x, -y);
+        disc(o.x, y, o.r, pk ? C.butter : pl.panel, {lw: pk ? LW * 1.2 : LW, pr: pressed('m:' + o.m, now)});
+        ic('moonPhase', o.x, y + (pressed('m:' + o.m, now) ? 1 : 0), o.r * 1.6, o.m, moonFace); c.restore(); }, 2 * o.r);
+      if (k2 > 0) { c.globalAlpha = k2; U2().circle(o.x, y, o.r + 2 + 6 * (1 - k2), null, [C.butter, 0.9]); c.globalAlpha = 1; }
+      const pq = P.pill, py = o.y + pq.dy;
+      juice('c:' + o.m, o.x, py, now, () => { stk(o.x, py, pq.w, pq.h, pq.h / 2, pk ? C.butter : pl.panel, {shine: false});
+        U2().text(o.m, o.x, py, {size: 6.5, color: pl.ink === C.nInk && !pk ? C.nInk : C.ink}); }, pq.w, pq.h);
     });
   }
-  function barnArt(x, now) {   // the day farm: a red barn, white trim, a warm sun on the roof that turns
-    const f = FR(); if (JA() && U.hasIcon('barnDay')) { B.art.icon('barnDay', x, 0, 0, 1); return; }
-    const t = (now - t0) / 1000; x.globalAlpha = 1;
-    x.fillStyle = f.glow; x.beginPath(); x.arc(6, -6, 3, 0, 7); x.fill(); x.fillStyle = f.on; for (let i = 0; i < 6; i++) { const a = t * 0.6 + i * Math.PI / 3; x.fillRect(Math.round(6 + 4.5 * Math.cos(a)) - 0.5, Math.round(-6 + 4.5 * Math.sin(a)) - 0.5, 1, 1); }
-    x.fillStyle = '#8c2f39'; x.beginPath(); x.moveTo(-7.5, -1); x.lineTo(0, -7.5); x.lineTo(7.5, -1); x.fill();
-    x.fillStyle = '#d94f4f'; x.fillRect(-6, -1, 12, 8); x.fillStyle = f.ink; x.fillRect(-6, -1, 12, 1); x.fillRect(-3, 1, 6, 6);
-    x.fillStyle = '#7a3322'; x.fillRect(-2, 2, 4, 5); x.fillStyle = f.ink; x.fillRect(-2, 2, 4, 0.5); x.fillRect(-0.25, 2, 0.5, 5);
-    x.fillStyle = '#5bb85b'; x.fillRect(-7.5, 7, 15, 0.75);
+  function go(sv, now) {
+    const g = P.go, c = U2().ctx, br = 0.5 - 0.5 * Math.cos((now - t0) / 3000 * 2 * Math.PI), m = (P.moons.find(o => o.m === sv.lastMins) || P.moons[1]).m, pr = pressed('go', now);
+    juice('go', g.x, g.y, now, () => { c.save(); c.translate(g.x, g.y); c.scale(1 + 0.02 * br, 1 + 0.02 * br); c.translate(-g.x, -g.y);
+      stk(g.x, g.y, g.w, g.h, g.h / 2, C.berry, {line: C.berrySh, lw: 1, pr});
+      const dy = pr ? 1 : 0; disc(g.x - 27, g.y + dy, 7, C.night, {shine: false, line: C.berrySh}); ic('moonPhase', g.x - 27, g.y + dy, 11, m, moonFace);
+      U2().text(m, g.x - 9, g.y + dy, {size: 9, color: C.white, out: C.berrySh, align: 'center'});
+      const bob = Math.sin((now - t0) / 1200) * 0.6; ic('sleepSheep', g.x + 17, g.y + 2 + dy + bob, 14); ic('zz', g.x + 29, g.y - 5 + dy - bob, 8, null, zz);
+      c.restore(); }, g.w, g.h);
+    if (!sv.nights) { c.globalAlpha = 0.8 * br; U2().round(g.x - g.w / 2 - 2.5, g.y - g.h / 2 - 2.5, g.w + 5, g.h + 5, g.h / 2 + 2.5, null, [C.butter, 1]); c.globalAlpha = 1; }   // first-night tour
   }
-  function jarArt(x, sv, now) {   // the dream jar: glass, a wooden lid, star dots that twinkle as it fills
-    const f = FR(); if (JA()) { jar(x, sv, 1, 0, 0); return; }
-    const n = Math.round(10 * Math.min(1, sv.jar / JR.cap)), g = Math.round(10 * Math.min(sv.jar, sv.jarGold) / JR.cap);
-    x.globalAlpha = 1; x.fillStyle = '#c58b4e'; x.fillRect(-4, -7, 8, 2); x.fillStyle = '#e0a868'; x.fillRect(-4, -7, 8, 0.5);
-    x.fillStyle = 'rgba(143,211,255,0.28)'; x.fillRect(-5, -5, 10, 12); x.fillStyle = '#8fd3ff'; x.fillRect(-5, -5, 0.5, 12); x.fillRect(4.5, -5, 0.5, 12); x.fillRect(-5, 6.5, 10, 0.5);
-    x.fillStyle = f.ink; x.globalAlpha = 0.7; x.fillRect(-3.5, -4, 0.5, 4);
-    for (let i = 0; i < n; i++) { const cx = -3 + (i % 3) * 2.5 + (i / 3 & 1) * 1, cy = 5 - Math.floor(i / 3) * 2.2;
-      x.globalAlpha = 0.65 + 0.35 * Math.sin((now - t0) / 500 + i * 1.7); x.fillStyle = i < g ? f.glow : f.on; x.fillRect(cx, cy, 1, 1); }
-    x.globalAlpha = 1;
+  function top(sv, now) {
+    const g = P.comfort, m = P.mute, pl = pal(), c = U2().ctx;
+    juice('comfort', g.x, g.y, now, () => { disc(g.x, g.y, g.r, cf ? C.butter : pl.panel, {pr: pressed('comfort', now)}); ic('gear', g.x, g.y + (pressed('comfort', now) ? 1 : 0), 12); }, 2 * g.r);
+    if (sv.nights && sv.toursSeen.indexOf('comfort') < 0 && !cf) { const k = 0.5 - 0.5 * Math.cos((now - t0) / 2400 * 2 * Math.PI); c.globalAlpha = 0.8 * k; U2().circle(g.x, g.y, g.r + 1.5 + 2 * k, null, [C.butter, 0.9]); c.globalAlpha = 1; }
+    juice('mute', m.x, m.y, now, () => { disc(m.x, m.y, m.r, pl.panel, {pr: pressed('mute', now)}); ic('speaker', m.x, m.y + (pressed('mute', now) ? 1 : 0), 12, lvl()); }, 2 * m.r);
+    const q = P.cal, n = typeof B.cal === 'function' ? B.cal().n : 0, x0 = q.x, x1 = q.x + 6 * q.gap, sag = 2.5;   // a little bunting string of moons
+    c.beginPath(); c.moveTo(x0 - 5, q.y - 2); c.quadraticCurveTo((x0 + x1) / 2, q.y + 2 * sag, x1 + 5, q.y - 2); c.strokeStyle = pl.line; c.lineWidth = 0.45; c.stroke();
+    for (let i = 0; i < 7; i++) { const t = (i + 0.5) / 7, x = x0 + i * q.gap, y = q.y - 2 + 2 * sag * 2 * t * (1 - t) * 1.0 + 1.5, sw = Math.sin((now - t0) / 1400 + i * 0.8) * 0.12;
+      c.save(); c.translate(x, y - q.r); c.rotate(sw); c.translate(0, q.r);
+      if (i < n) ic('moonPhase', 0, 0, q.r * 2, T.mins[Math.min(3, Math.floor(i / 2))], moonFace);
+      else if (hasI('moonDash')) U2().icon('moonDash', 0, 0, q.r * 2); else { c.setLineDash([1, 0.9]); U2().circle(0, 0, q.r - 0.4, 'rgba(255,244,224,.25)', [pl.line, 0.55]); c.setLineDash([]); }
+      c.restore(); }
   }
-  function own(x, sv) {   // fallback scene: field, moons r9 (picked one lifts 2 px in a halo), big digits
-    U.bg(x, 1);
-    Q('moons').forEach((o, i) => {
-      const last = o.m === sv.lastMins, y = o.y - (last ? 2 : 0);
-      if (last) { x.fillStyle = '#161a38'; x.beginPath(); x.arc(o.x, y, o.r + 4, 0, 7); x.fill(); }
-      U.moon(x, o.x, y, o.r, CUT[i] === 99 ? 99 : Math.round(CUT[i] * o.r / 7), last ? '#161a38' : '#0b0d1e');
-      x.fillStyle = last ? '#3a3e68' : '#2a2e4e'; const w = String(o.m).length * 8 - 2; x.save(); x.translate(Math.round(o.x - w / 2), o.y + o.r + 4); x.scale(2, 2); U.digits(x, o.m, 0, 0); x.restore();
-    });
+  function corners(sv, now) {
+    const bn = P.barn, j = P.jar, pl = pal(), c = U2().ctx;
+    juice('barn', bn.x, bn.y, now, () => { const pr = pressed('barn', now); stk(bn.x, bn.y, bn.s, bn.s, 6, pl.panel, {pr}); ic('barnDay', bn.x, bn.y + (pr ? 1 : 0), 24); }, bn.s);
+    const fill = Math.min(4, Math.ceil(4 * Math.min(1, sv.jar / JR.cap)));
+    juice('jar', j.x, j.y, now, () => { const pr = pressed('jar', now); stk(j.x, j.y, j.s, j.s, 6, pl.panel, {pr}); ic('jar', j.x, j.y + (pr ? 1 : 0), 24, fill); }, j.s);
+    const nb = Math.max(0, (sv.jar || 0) - (sv.jarSeen || 0)); if (nb !== bdg) { if (nb > bdg) bdgT = now; bdg = nb; }
+    if (bdg > 0) { const u = Math.min(1, (now - bdgT) / 300), s = u < 0.6 ? 1.2 * u / 0.6 : 1.2 - 0.2 * (u - 0.6) / 0.4, bx = j.x + j.s / 2 - 2, by = j.y - j.s / 2 + 2;   // badge pops 0 -> 1.2 -> 1
+      c.save(); c.translate(bx, by); c.scale(s, s); disc(0, 0, 4, C.red, {line: C.white, lw: 0.7, shine: false}); U2().text(bdg > 99 ? '99' : bdg, 0, 0, {size: 4.6, color: C.white}); c.restore(); }
+    if (news(sv).length) { const k = 0.5 - 0.5 * Math.cos((now - t0) / 2400 * 2 * Math.PI); c.globalAlpha = 0.7 * k; U2().round(j.x - j.s / 2 - 2 - k, j.y - j.s / 2 - 2 - k, j.s + 4 + 2 * k, j.s + 4 + 2 * k, 8, null, [C.butter, 0.9]); c.globalAlpha = 1; }
   }
-  function chrome(x, sv, now) {   // everything framed: top bar, panel tiles, moons, corners, Zz
-    const g = GO(), f = FR();
-    comfort(x, sv, now); mute(x, now); cal(x);
-    panel(x); { const sf = selF(sv), fl = fences(); tiles().forEach(o => juice(x, 'f:' + o.id, o.x + o.w / 2, o.y + o.h / 2, now, () => ptile(x, o, o.id === sv.sel.field), o.w, o.h));
-      if (fl.length > 1) fl.forEach(o => juice(x, 'n:' + o.id, o.x + o.w / 2, o.y + o.h / 2, now, () => ptile(x, o, o.id === sf), o.w, o.h)); }
-    moons(x, sv, now);
-    const bn = Q('barn'); juice(x, 'barn', bn.x, bn.y, now, () => { frame(x, bn.x, bn.y, sz(bn), sz(bn), {pressed: PRS}); big(x, bn, () => barnArt(x, now)); }, sz(bn));
-    const j = J(); juice(x, 'jar', j.x, j.y, now, () => { frame(x, j.x, j.y, sz(j), sz(j), {pressed: PRS}); big(x, j, () => jarArt(x, sv, now)); }, sz(j));
-    if (news(sv).length) { const k = 0.5 - 0.5 * Math.cos((now - t0) / 2400 * 2 * Math.PI);   // tour: a new thing in the jar
-      x.globalAlpha = 0.6 * k; x.strokeStyle = f.on; x.lineWidth = 1; x.strokeRect(j.x - sz(j) / 2 - 2.5 - 2 * k, j.y - sz(j) / 2 - 2.5 - 2 * k, sz(j) + 5 + 4 * k, sz(j) + 5 + 4 * k); x.globalAlpha = 1; }
-    const br = 0.5 - 0.5 * Math.cos((now - t0) / 2400 * 2 * Math.PI), m = (Q('moons').find(o => o.m === sv.lastMins) || Q('moons')[1]).m;   // Zz: a gentle pulse and glow
-    juice(x, 'go', g.x, g.y, now, () => {
-      x.save(); x.translate(g.x, g.y); x.scale(1 + 0.03 * br, 1 + 0.05 * br); x.translate(-g.x, -g.y);
-      const zi = frame(x, g.x, g.y, g.w, g.h, {kind: 'pink', glow: 0.4 + 0.6 * br, pressed: PRS});
-      moonAt(x, m, g.x - 16, g.y, 6);
-      const zy = Math.round(1.5 * Math.sin((now - t0) / 800));
-      x.fillStyle = f.dark; U.word(x, 'Z', g.x + 6, g.y - 4 + zy, 2); U.word(x, 'z', g.x + 14, g.y - 1 - zy, 1);
-      x.fillStyle = zi; U.word(x, 'Z', g.x + 5, g.y - 5 + zy, 2); U.word(x, 'z', g.x + 13, g.y - 2 - zy, 1); x.restore(); }, g.w, g.h);
-    if (!sv.nights) { const k = br;   // first-night tour: a gold ring breathes round the button
-      x.globalAlpha = 0.7 * k; x.strokeStyle = f.on; rr(x, g.x - g.w / 2 - 3, g.y - g.h / 2 - 3, g.w + 6, g.h + 6, 6); x.stroke(); x.globalAlpha = 1; }
+  function scene(x, sv) {   // the pixel layer: the bedtime sky (sunset, or the starry night when always-night), the field and the flock
+    const A = B.art, d = NUI() ? ((A && A.DRIFT && A.DRIFT.starry) || 0.55) : 0;
+    let ok = false; if (A && A.draw) { try { U.undim(() => A.draw(x, {p: d, drift: d, dim: 1, stage: 'title', sheep: null, field: selD(sv), fence: selF(sv), nums: [], ripples: [],
+      stars: U.STARS.map(s => ({x: s[0], y: s[1], a: d > 0.2 ? 1 : 0.4})), line: {text: '', a: 0}, fade: 0, dimmer: 1})); ok = true; } catch (e) {} }
+    if (!ok) U.bg(x, 1);
+    const F = A && A.FLOCK; if (!F) { U.flock(x, 'pick'); return; }
+    const keep = F.map(f => f.slice()), sp = clear(F); sp.forEach((f, i) => { F[i][0] = f[0]; F[i][1] = f[1]; });   // the flock sleeps clear of the corner cards
+    try { U.flock(x, 'pick'); } finally { keep.forEach((f, i) => { F[i][0] = f[0]; F[i][1] = f[1]; }); }
+  }
+  let fs = null, fk = '';
+  function clear(F) {   // spots whose sheep box (x-7..x+7, y-12..y) comes within 4 of the barn or jar card move to free grass, greedily 13 apart
+    const k = JSON.stringify(F); if (k === fk) return fs;
+    const bad = f => [P.barn, P.jar].some(o => f[0] + 7 > o.x - o.s / 2 - 4 && f[0] - 7 < o.x + o.s / 2 + 4 && f[1] > o.y - o.s / 2 - 4 && f[1] - 12 < o.y + o.s / 2 + 4);
+    const out = F.map(f => bad(f) ? null : f.slice()), far = f => out.every(o => !o || Math.hypot(o[0] - f[0], o[1] - f[1]) >= 13);
+    const cand = []; for (let y = 206; y <= 266; y += 6) for (let x = 10; x <= 120; x += 7) if (!bad([x, y])) cand.push([x, y]);
+    out.forEach((o, i) => { if (o) return; const c = cand.find(far) || cand[i % cand.length]; out[i] = c.slice(); });
+    fk = k; fs = out; return out;
   }
   U.pick = {
-    enter(now) { t0 = now; sky = 0; cf = 0; wob = 0; },
+    enter(now) { t0 = now; sky = 0; cf = 0; fr = 0; bdg = 0; },
     open: () => !!sky,
-    cfOpen: () => !!cf, toggles: () => TG(), lay: () => Object.assign({}, U.PICK, B.art && B.art.PICK),
+    cfOpen: () => !!cf, toggles: () => TG(), lay: () => P, fenceChips: () => chips(), level: () => lvl(),
     draw(x, now) {
       const sv = B.save.get();
       if (sky) { drawSky(x, sv, now); return; }
-      const dk = !U.comfort().night;   // always-night: the pick scene skips the sunset too
-      U.undim(() => { if (B.art && B.art.drawPick) { try { B.art.drawPick(x, sv.sel, sv.lastMins, {dusk: dk}); } catch (e) { own(x, sv); } } else own(x, sv); });   // the dim toggle is for the night only
-      U.flock(x, 'pick'); chrome(x, sv, now);
-      cfBox(x, now);
+      scene(x, sv);
+      if (B.ui2) { top(sv, now); card(sv, now); moons(sv, now); go(sv, now); corners(sv, now); fenceRow(sv, now); cfCard(now);
+        B.ui2.shade('#000', 1 - Math.min(1, (now - t0) / (U.FADE || 700))); }
       U.fadeIn(x, t0, now);
     },
     tap(p, now) {
-      const l = L(), m = l.mute, sv = B.save.get(), j = J();
+      const sv = B.save.get(), j = P.jar, bn = P.barn, inS = (o, s) => Math.abs(p.x - o.x) <= s / 2 && Math.abs(p.y - o.y) <= s / 2, inC = (o, r) => Math.hypot(p.x - o.x, p.y - o.y) <= r;
       if (sky) { sky = 0; return; }
       if (cfTap(p, now)) return;
-      const bn = Q('barn');   // the barn door always opens the farm
-      if (U.farm && inF(p, bn)) { press('barn', now); later(() => { if (B.night.stage() !== 'pick') return; B.sound && B.sound.farm && B.sound.farm(true); B.night.go('farm'); }); return; }
-      if (inF(p, j)) { press('jar', now); const n = news(sv); if (n.length) B.save.set({toursSeen: sv.toursSeen.concat(n)}); later(() => { sky = Date.now(); }); return; }
-      if (inF(p, m)) { press('mute', now);
-        const on = !(B.sound && B.sound.mute ? B.sound.mute() : sv.mute);
-        B.sound && B.sound.mute ? B.sound.mute(on) : B.save.set({mute: on}); return;
-      }
-      const t = tiles().find(o => p.x >= o.x - 3 && p.x <= o.x + o.w + 3 && p.y >= o.y - 3 && p.y <= o.y + o.h + 3);
-      if (t) { press('f:' + t.id, now); B.save.set({sel: Object.assign({}, sv.sel, {field: t.id})}); return; }
-      const fl = fences(), q = fl.length > 1 && fl.find(o => p.x >= o.x - 2 && p.x <= o.x + o.w + 2 && p.y >= o.y - 3 && p.y <= o.y + o.h + 3);
-      if (q) { press('n:' + q.id, now); B.save.set({sel: Object.assign({}, sv.sel, {fence: q.id})}); return; }
-      const h = Q('hit') || U.PICK.hit, o = l.moons.find(o => Math.abs(o.x - p.x) <= h.w && p.y >= o.y - h.up && p.y <= o.y + h.dn);
-      if (o) { press('c:' + o.m, now); B.save.set({lastMins: o.m}); popT = now; return; }
-      const g = GO(); if (Math.abs(p.x - g.x) > g.w / 2 + 2 || Math.abs(p.y - g.y) > g.h / 2 + 2) return;
-      press('go', now); const mins = (l.moons.find(o => o.m === sv.lastMins) || l.moons[1]).m;
+      if (fr) { const o = chips().find(o => inC(o, 8.5)); if (o) { press('n:' + o.id, now); B.save.set({sel: Object.assign({}, sv.sel, {fence: o.id})}); setTimeout(() => { fr = 0; }, NAV * 2); return; }
+        fr = 0; if (!inC(P.fence, 8.5)) return; }
+      if (U.farm && inS(bn, bn.s + 2)) { press('barn', now); setTimeout(() => { if (B.night.stage() !== 'pick') return; B.sound && B.sound.farm && B.sound.farm(true); B.night.go('farm'); }, NAV); return; }
+      if (inS(j, j.s + 2)) { press('jar', now); const n = news(sv); B.save.set({jarSeen: sv.jar || 0}); if (n.length) B.save.set({toursSeen: sv.toursSeen.concat(n)}); setTimeout(() => { sky = Date.now(); }, NAV); return; }
+      if (inC(P.mute, P.mute.r + 1)) { press('mute', now); setLvl((lvl() + 1) % 4); return; }
+      const f = flds();
+      if (f.length > 1) for (const [k, d] of [['prev', -1], ['next', 1]]) if (inC(P[k], 8.5)) { press(k, now); const i = Math.max(0, f.indexOf(selD(sv)));
+        B.save.set({sel: Object.assign({}, sv.sel, {field: f[(i + d + f.length) % f.length]})}); return; }
+      if (fncs().length > 1 && inC(P.fence, 8.5)) { press('fence', now); fr = now; return; }
+      const h = P.hit, o = P.moons.find(o => Math.abs(o.x - p.x) <= h.w && p.y >= o.y - h.up && p.y <= o.y + h.dn);
+      if (o) { press('m:' + o.m, now); press('c:' + o.m, now); B.save.set({lastMins: o.m}); popT = now; return; }
+      const g = P.go; if (Math.abs(p.x - g.x) > g.w / 2 + 2 || Math.abs(p.y - g.y) > g.h / 2 + 2) return;
+      press('go', now); const mins = (P.moons.find(o => o.m === sv.lastMins) || P.moons[1]).m;
       B.lock.full(); B.lock.wakeOn(); B.sound && B.sound.start && B.sound.start();
       B.save.set({lastMins: mins});
       document.body.classList.add('run');
-      B.night.start({mins, ms: qt ? qt * 1000 : 0, field: B.unlocks.has('fields', sv.sel.field) ? sv.sel.field : 'meadow', fence: selF(sv), now});
+      B.night.start({mins, ms: qt ? qt * 1000 : 0, field: selD(sv), fence: selF(sv), now});
     }
   };
 })(window.BB);

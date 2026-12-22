@@ -60,9 +60,30 @@
 // TUNE.comfort {dimmer: 0.8, vol: [0.6, 1, 1.35]}   TUNE.breath {p0, p1, in0, out0, in1, out1} ms; night.js locks the hop cycle
 //   to in + out from p0 (never faster than the curve), the hop (rise) on the in-breath, the landing tok at the start of the out-breath.
 // view adds: dimmer (1, or TUNE.comfort.dimmer when comfort.dim), breath {ph: 'in' | 'out', k 0..1} | null.
+// Canvas #c (main.js) renders at device pixels: CSS size x BB.dpr() (devicePixelRatio capped at 2), contain fit; each frame main.js sets ctx.setTransform(BB.K,
+//   0, 0, BB.KY, 0, 0) so screens and art draw in 130x267 logical units with smoothing on. BB.K = device px per unit (hairline =
+//   1 / BB.K). Offscreen canvases: size them W * K and setTransform(K) too. BB.lock.paint() blacks the whole device canvas.
+// BB.ui2 (js/ui2.js): the hi-res UI layer, a canvas over #c at CSS size x BB.dpr(), in the same logical units (130x267), so
+//   layout and hit tests are unchanged. main.js: fit() on resize, begin() each frame (clears), end(). Draw: ctx (already scaled),
+//   round(x, y, w, h, r, fill, line), circle(x, y, r, fill, line) (line = colour | [colour, width], null skips), text(str, x, y,
+//   {size 7, color, align, weight 800, out, a}) -> width (y = middle; rounded system font), textW(str, o), icon(name, x, y, size, state),
+//   shade(colour, a) tints only what ui2 drew (veils, fades). Icons: ui2.icons[name] = (ctx, size, state) => void, centred on 0,0,
+//   size = diameter; a missing one draws a lettered circle. Farm names: moon wool flock rate tap spring summer autumn winter, tabs lamb
+//   shears rosette gate (state 'on' | 'off'). The pixel scene stays on #c; ui2 sits on top, hidden on black.
 window.BB = window.BB || {};
 (function (B) {
   B.W = 130; B.H = 267;                       // logical canvas
+  // B.cache(key, w, h, draw, k) -> an offscreen canvas of w x h logical units at k (default B.K) device px per unit, drawn once per key by
+  //   draw(ctx) (logical units, 0,0 = its top-left; default density B.K x B.KY, so a screen-aligned layer blits 1:1); put it on screen with ctx.drawImage(c, x, y, w, h). Put everything it depends on in the
+  //   key (phase, season, palette, step); k is added for you. opaque: a layer that covers its box (blits faster). Least recently used canvases go past ~3 full screens of pixels. null in sims.
+  const CACHE = new Map(); let cpx = 0;
+  B.cache = (key, w, h, draw, K, opaque) => { if (typeof document === 'undefined') return null; const KY = K || B.KY || B.K || 1; K = K || B.K || 1; const k = key + '@' + K + ',' + KY; let c = CACHE.get(k);
+    if (c) { CACHE.delete(k); CACHE.set(k, c); return c; }
+    c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * K)); c.height = Math.max(1, Math.round(h * KY)); c._still = true;
+    const g = c.getContext('2d', opaque ? {alpha: false} : undefined); g.setTransform(c.width / w, 0, 0, c.height / h, 0, 0); g.lineJoin = g.lineCap = 'round'; draw(g);
+    CACHE.set(k, c); cpx += c.width * c.height; const max = 3.2 * B.W * B.H * (B.K || 1) * (B.K || 1);
+    while (cpx > max && CACHE.size > 1) { const o = CACHE.keys().next().value, oc = CACHE.get(o); cpx -= oc.width * oc.height; CACHE.delete(o); } return c; };
+  B.dpr = () => Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);   // backing-store density, capped at 2 (frame rate)
   B.TUNE = {
     mins: [10, 20, 30, 45],
     cyc0: 3.0, cycK: 4.0, cycE: 1.6, cycMax: 9.0, // base cycle P(p) = cyc0 + cycK * p^cycE seconds, capped
