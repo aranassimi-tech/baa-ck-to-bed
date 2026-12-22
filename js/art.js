@@ -156,7 +156,11 @@ window.BB = window.BB || {};
   const mkGlow = (col, r) => c => { const g = c.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, col); g.addColorStop(0.45, rgba(col, 0.45)); g.addColorStop(1, rgba(col, 0)); return g; };
   function glowAt(x, y, r, col, a) {         // a soft radial glow (made at the origin, radius to 0.1, and moved into place)
     if (!(a > 0) || !(r > 0)) return; r = Math.max(0.1, Math.round(r * 10) / 10);
-    const g = grad(X, 'g' + col + r, mkGlow(col, r)), a0 = X.globalAlpha;
+    const a0 = X.globalAlpha, T = X.getTransform();
+    if (B.cache && !T.b && !T.c && T.a > 0) {   // Theo: a cached glow sprite (radius to 1/4), a 1:1 blit; a radial gradient fill per frame is costly
+      const rq = Math.max(0.25, Math.round(r * 4) / 4), w = 2 * rq + 1, c = B.cache('ar:glow|' + col + '|' + rq, w, w, q => { q.translate(w / 2, w / 2); q.fillStyle = mkGlow(col, rq)(q); q.beginPath(); q.arc(0, 0, rq, 0, TAU); q.fill(); }, T.a);
+      X.globalAlpha = a0 * Math.min(1, a); X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(c, Math.round(T.e + (x - w / 2) * T.a), Math.round(T.f + (y - w / 2) * T.d)); X.restore(); X.globalAlpha = a0; return; }
+    const g = grad(X, 'g' + col + r, mkGlow(col, r));
     X.globalAlpha = a0 * Math.min(1, a); X.save(); X.translate(x, y); X.fillStyle = g; X.beginPath(); X.arc(0, 0, r, 0, TAU); X.fill(); X.restore(); X.globalAlpha = a0;
   }
   const CRATERS = [[0.45, 0.42, 0.14], [0.6, -0.1, 0.1], [-0.35, 0.45, 0.12]];
@@ -217,9 +221,7 @@ window.BB = window.BB || {};
   // o (optional): {sit: 0 stand | 1 plop | 2 sitting, capDrop: 1 cap on | 0 no cap | 0..1 cap floating down onto the head}
   A.sheep = function (ctx, x, y, frame, curl, wob, pal, walk, o) {
     begin(ctx); if (pal) P = pal; curl = curl || 0; frame = frame | 0; wob = wob || 0; o = o || NOO;
-    const n = NOW || Date.now(), awake = curl === 0, blink = awake && per(n, MO.blink) < MO.blinkMs * (CALM > 0.05 ? 1 : 0.6);
-    if (CALM > 0.15) { const f = per(n + 1700, MO.flick); if (f < MO.flickMs) { const k = f / MO.flickMs; wob += 2 * Math.sin(k * Math.PI * 3) * (1 - k) * CALM; } }   // cap flick
-    if (awake && frame === 0 && !walk && !(o.sit | 0) && CALM > 0.3) y -= 0.5 + 0.5 * Math.sin(n / MO.bob * TAU);   // standing: a soft bob
+    const fx = o.fx || sheepFx(NOW || Date.now(), curl, frame, walk, o), blink = fx.blink; wob += fx.wob; y -= fx.dy;   // blink, cap flick, standing bob
     const sit = curl > 0 ? 0 : o.sit | 0, cd = o.capDrop == null ? 1 : Math.max(0, Math.min(1, o.capDrop)), bx = x - 1;
     if (sit) {                   // 1: rear drops, legs tuck; 2: sat on the grass, rump down, chest up on straight front legs
       if (sit === 1) { legs(bx, y - 5, LEGA[0], 1.2); body(bx, y - 5, 1, 0); head(bx + 6.1, y - 6.2, blink); capOn(bx + 6, y - 8.5, wob, cd); }
@@ -240,13 +242,18 @@ window.BB = window.BB || {};
     head(hx, hy, cf < 0 ? blink : true, rot);
     capOn(hx - 0.1, hy - 2.2, wob, curl > 0 ? 1 : cd);
   };
-  const NOO = {}, LEGI = [0, 0, 0, 0];
+  const NOO = {}, LEGI = [0, 0, 0, 0], FXO = {blink: false, wob: 0, dy: 0}, CAPAT = {off: false, on: 0, x: 0, y: 0};
+  function sheepFx(n, curl, frame, walk, o) { const awake = curl === 0; FXO.blink = awake && per(n, MO.blink) < MO.blinkMs * (CALM > 0.05 ? 1 : 0.6); FXO.wob = 0; FXO.dy = 0;
+    if (CALM > 0.15) { const f = per(n + 1700, MO.flick); if (f < MO.flickMs) { const k = f / MO.flickMs; FXO.wob = 2 * Math.sin(k * Math.PI * 3) * (1 - k) * CALM; } }   // cap flick
+    if (awake && (frame | 0) === 0 && !walk && !(o.sit | 0) && CALM > 0.3) FXO.dy = 0.5 + 0.5 * Math.sin(n / MO.bob * TAU);   // standing: a soft bob
+    return FXO; }
   let HK = -1;                               // Kai: the hop's progress 0..1 while the night sheep is over the fence, else -1
   function legs(bx, by, ang, len, front) {
     for (let i = front ? 2 : 0; i < 4; i++) { const lx = bx + LEGX[i], ly = by + 2.6, a = ang[i] || 0;
       X.save(); X.translate(lx, ly); X.rotate(a); rr(-0.7, -0.4, 1.4, len + 0.4, 0.7, i === 0 || i === 2 ? mx(P.face, P.out, 0.25) : P.face); X.restore(); }
   }
   function capOn(cx, cy, wob, cd) {          // while cd < 1 the cap drifts down from 14 above with a small sway
+    if (CAPAT.off) { CAPAT.x = cx; CAPAT.y = cy; CAPAT.on = 1; return; }   // Theo: the sprite leaves the cap out; it is drawn live on top
     if (!(cd > 0)) return;
     if (cd >= 1) { nightcap(cx, cy, wob, 1.25); return; }
     const dy = -14 * (1 - cd) * (1 - cd), dx = 2 * Math.sin(cd * TAU) * (1 - cd);
@@ -495,6 +502,29 @@ window.BB = window.BB || {};
   const SMO = {x: 0, y: 0, t: 0, ph: ''}; let LAND = -1e9;
   function sheepNow() { const q = SH.sx !== 1 || SH.sy !== 1; if (q) { X.save(); X.translate(SH.x, SH.y); X.scale(SH.sx, SH.sy); X.translate(-SH.x, -SH.y); }
     A.sheep(X, SH.x, SH.y, SH.fr, SH.cu, SH.wob, SH.gp, SH.wk, SO); if (q) X.restore(); HK = -1; }
+  // Theo (frame rate): the night sheep as a cached sprite per pose (rim light baked in, so no canvas blur per frame); position, bob and
+  //   squash go on the blit. The pose key quantizes the hop to 1/32, curl to 1/16; the cap is baked in unless it swings or drops (then drawn live).
+  function rimSpr(sk, k, x0, y0, w, h, fn) {   // fn drawn once per key (palette, rim) into a sprite at its place, then a 1:1 blit
+    const T = X.getTransform(); if (!B.cache || T.b || T.c || !(T.a > 0)) return rimmed(sk, fn);
+    const rim = sk && sk.rim && sk.rimA > 0.05 ? sk.rim + (Math.round(sk.rimA * 20) / 20) : '';
+    const c = B.cache('ar:' + k + '|' + pid(P) + '|' + rim, w, h, g => { const X0 = X; X = g; g.translate(-x0, -y0); try { rimmed(rim ? sk : null, fn); } finally { X = X0; } }, T.a);
+    X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(c, Math.round(T.e + x0 * T.a), Math.round(T.f + y0 * T.d)); X.restore(); }
+  const PIDS = new WeakMap(); let PID = 0; const pid = o => { if (!o) return '-'; let i = PIDS.get(o); if (!i) PIDS.set(o, i = ++PID); return i; };
+  const SB = {w: 36, h: 46, ox: 16, oy: 38}, FX2 = {blink: false, wob: 0, dy: 0};
+  function sheepSpr(sk) {
+    const T = X.getTransform(); if (!B.cache || T.b || T.c || !(T.a > 0)) return rimmed(sk, sheepNow);
+    const cu = SH.cu || 0, fr = SH.fr | 0, f = sheepFx(NOW || Date.now(), cu, fr, SH.wk, SO), qn = (v, k) => Math.round((v || 0) * k) / k;
+    const wl = (SH.wob || 0) + f.wob, cl = cu >= 0.75 || (Math.abs(wl) < 0.0625 && !(SO.capDrop < 1)), wob = cl ? qn(wl, 8) : 0, hk = HK >= 0 && !(cu > 0) ? qn(HK, 32) : -1, cq = qn(cu, 16), dy = f.dy, bl = f.blink;
+    const cd = SO.capDrop == null ? 1 : SO.capDrop, rim = sk && sk.rim && sk.rimA > 0.05 ? sk.rim + (Math.round(sk.rimA * 20) / 20) : '';
+    const key = ['ar:sh', fr, cq, wob, SH.wk ? 1 : 0, SO.sit | 0, cl ? (cd > 0 ? 1 : 0) : '', hk, bl ? 1 : 0, pid(SH.gp), pid(P), rim, CALM > 0.15 ? 1 : 0].join('|');
+    const c = B.cache(key, SB.w, SB.h, g => { const X0 = X, H0 = HK; X = g; HK = hk; FX2.blink = bl; FX2.wob = 0; FX2.dy = 0; SO.fx = FX2; CAPAT.off = !cl; CAPAT.on = 0;
+      try { rimmed(rim ? sk : null, () => A.sheep(g, SB.ox, SB.oy, fr, cq, wob, SH.gp, SH.wk, SO)); } finally { X = X0; HK = H0; SO.fx = null; CAPAT.off = false; }
+      g.canvas._cap = CAPAT.on ? [CAPAT.x - SB.ox, CAPAT.y - SB.oy] : null; }, T.a);
+    const x0 = SH.x - SB.ox, y0 = SH.y - dy - SB.oy, sq = SH.sx !== 1 || SH.sy !== 1;
+    if (sq) { X.save(); X.translate(SH.x, SH.y); X.scale(SH.sx, SH.sy); X.translate(-SH.x, -SH.y); X.drawImage(c, x0, y0, SB.w, SB.h); }
+    else { X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(c, Math.round(T.e + x0 * T.a), Math.round(T.f + y0 * T.d)); X.restore(); X.save(); }
+    if (c._cap) rimmed(rim ? sk : null, () => capOn(SH.x + c._cap[0], SH.y - dy + c._cap[1], wl, cu > 0 ? 1 : cd));   // the cap, live: its swing stays smooth
+    X.restore(); HK = -1; }
   // Kai: the title logo's entrance for ui/title.js: el = ms since the title opened -> {dy, sx, sy, a} (one reused object).
   //   It drops in from 28 above, bounces twice (squashing 1.14 x 0.86 on each landing), then sits still. Apply as translate(0, dy) and scale(sx, sy) about the logo's base.
   const LOGO = {dy: 0, sx: 1, sy: 1, a: 1};
@@ -519,8 +549,8 @@ window.BB = window.BB || {};
     skyExtras(st.filter(s => s.c));            // constellations and plain extra stars (after index 11)
     const J = T.play && T.play.jar;
     if (v.stage !== 'title') {                 // the title sheep sleeps alone
-      FV.id = fence; rimmed(sk, fenceNow);
-      if (J && v.jar) { FV.fill = v.jar.fill; FV.gold = v.jar.gold; FV.p = p; FV.J = J; rimmed(sk, jarNow); }
+      FV.id = fence; rimSpr(sk, 'fe|' + fence, G.fenceX - 12, G.ground - 20, 24, 23, fenceNow);   // Theo: cached with the rim baked in
+      if (J && v.jar) { FV.fill = v.jar.fill; FV.gold = v.jar.gold; FV.p = p; FV.J = J; rimSpr(sk, 'jr|' + v.jar.fill + '|' + v.jar.gold + '|' + Math.round(p * 40), J.x - 5, J.y - J.h - 7, J.w + 10, J.h + 10, jarNow); }
     }
     const s = v.sheep;
     if (s) { const q = P, gp = s.kind === 'gold' ? goldPal(q) : q;
@@ -543,7 +573,7 @@ window.BB = window.BB || {};
       q2 *= 0.35 + 0.65 * CALM; SH.sy = 1 + q2; SH.sx = 1 - q2 * 0.8;
       SH.x = sx; SH.y = sy; SH.fr = fr; SH.cu = cu; SH.wob = s.wobble; SH.gp = gp; SH.wk = wk;
       if (s.kind === 'gold') glowAt(sx, sy - 5, 12, P.goldNHi, 0.35);
-      rimmed(sk, sheepNow); P = q;
+      sheepSpr(sk); P = q;
       if (s.ring > 0 && s.ring < 1) { const k = 1 - s.ring;   // ring 1 -> 0: an amber dust ring opens out and fades
         ripple({x: s.x, y: s.y - 6, r: 4 + 10 * k, a: 0.8 * s.ring * Math.min(1, k * 6)}, P.goldNHi); } }
     (v.dream || []).forEach(dream);

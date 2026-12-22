@@ -182,10 +182,10 @@ window.BB = window.BB || {};
     lay('fa:front:' + key, W, H, () => front(W, H, h, soft), 50);   // from the bunting and hill tops down
   }
   // Theo: spr draws a cached sprite in the current transform (x0, y0, w, h local box), at the density the transform needs (0.5 steps)
-  function spr(k, x0, y0, w, h, draw) { const t = X.getTransform(), al = !t.b && !t.c && t.a > 0 && Math.abs(t.a - t.d) < 1e-3, X0 = X;   // unrotated, even scale: a 1:1 blit
-    const d = al ? Math.round(t.a * 16) / 16 : Math.max(1, Math.ceil(Math.hypot(t.a, t.b) * 2) / 2);
-    const c = B.cache && B.cache(k + '|' + P.part + P.season + P.k + (al ? '|a' : ''), w, h, g => { use(g); g.translate(-x0, -y0); try { draw(); } finally { use(X0); } }, d);
-    if (!c) return draw(); if (al) { X.save(); X.setTransform(1, 0, 0, 1, Math.round(t.e + x0 * t.a), Math.round(t.f + y0 * t.d)); X.drawImage(c, 0, 0); X.restore(); } else X.drawImage(c, x0, y0, w, h); }
+  function spr(k, x0, y0, w, h, draw) { const t = X.getTransform(), al = !t.b && !t.c && t.d > 0 && Math.abs(Math.abs(t.a) - t.d) < 1e-3, fl = al && t.a < 0, X0 = X;   // unrotated, even scale: a 1:1 blit (mirrored too)
+    const d = al ? Math.round(t.d * 16) / 16 : Math.max(1, Math.ceil(Math.hypot(t.a, t.b) * 2) / 2);
+    const c = B.cache && B.cache(k + '|' + P.part + P.season + P.k + (al ? fl ? '|af' : '|a' : ''), w, h, g => { use(g); if (fl) { g.translate(x0 + w, -y0); g.scale(-1, 1); } else g.translate(-x0, -y0); try { draw(); } finally { use(X0); } }, d);
+    if (!c) return draw(); if (al) { X.save(); X.setTransform(1, 0, 0, 1, Math.round(fl ? t.e + (x0 + w) * t.a : t.e + x0 * t.a), Math.round(t.f + y0 * t.d)); X.drawImage(c, 0, 0); X.restore(); } else X.drawImage(c, x0, y0, w, h); }
   function lay(k, w, h, draw, y0, op) { y0 = y0 || 0; const hh = h - y0, X0 = X, c = B.cache && B.cache(k, w, hh, g => { use(g); g.translate(0, -y0); try { draw(); } finally { use(X0); } }, 0, op);
     if (!c) return draw(); const t = X.getTransform();   // a 1:1 device blit (no resampling) when the layer sits on whole pixels
     if (!t.b && !t.c && Math.abs(t.a * w - c.width) < 0.6 && Math.abs(t.d * hh - c.height) < 0.6) { X.save(); X.setTransform(1, 0, 0, 1, Math.round(t.e), Math.round(t.f + y0 * t.d)); X.drawImage(c, 0, 0); X.restore(); }
@@ -288,8 +288,8 @@ window.BB = window.BB || {};
     X.restore();
   }
   const LEGX = [-5, -2, 3, 6];
-  function legs(walk, f, nap, col, step) {
-    if (nap) return; const sw = walk ? (step != null ? 0.75 * Math.sin(step * Math.PI) : f ? 0.6 : -0.6) : 0;   // Kai: o.step swings the legs smoothly
+  function legs(walk, f, nap, col, step, sq) {
+    if (nap) return; const sw = walk ? (step != null ? (sq != null ? sq : 0.75 * Math.sin(step * Math.PI)) : f ? 0.6 : -0.6) : 0;   // Kai: o.step swings the legs smoothly
     for (let i = 0; i < 4; i++) { const lx = LEGX[i], d = i & 1 ? sw : -sw; X.beginPath(); X.moveTo(lx, -3.5); X.lineTo(lx + d, -0.6 - (walk && step != null ? Math.max(0, d) * 0.5 : 0));
       X.strokeStyle = P.out; X.lineWidth = 2.3; X.stroke(); X.strokeStyle = col; X.lineWidth = 1.3; X.stroke(); }
   }
@@ -300,10 +300,18 @@ window.BB = window.BB || {};
   let SEED = 0;   // per-sheep phase for blink and ear flick (from its spot)
   // o: {frame, cap, hat, gold, golden, flip, sq [sx, sy], ring 0..1, tier 0-3, hit ms since tapped, poof ms since a crit, nap, lamb, walk, scarf, now}
   //   Kai: hit drives the squash (F.sq) and the cap wobble; poof turns the sheep into a wool cloud that reforms (M.poof ms); nap Zz breathe from now
+  // Theo (frame rate): the whole sheep is a cached sprite per pose (frame to 1/8, leg swing, blink, ear and cap tip to 1/8); the shadow, squash, flip and Zz stay live
+  const SBQ = {};
   function sheepBody(o) {
-    const nap = !!o.nap, fr = Math.max(0, Math.min(1, +o.frame || 0)), f = fr > 0.5 ? 1 : 0, gd = !!o.golden, w = gd ? P.gold : o.gold > 0 ? mix(P.wool, P.goldHi, 0.35) : P.wool, ws = gd ? P.goldSh : P.woolSh, H = headAt(fr, nap);
-    const n = o.now || DNOW || Date.now(), bl = pos(n + SEED * 977, M.blink) < M.blinkMs, ep = pos(n + SEED * 1531, M.ear), ear = ep < M.earMs ? 0.7 * Math.sin(ep / M.earMs * TAU) : 0;
-    legs(o.walk, f, nap, P.face, o.step);
+    const nap = !!o.nap, fr = Math.round(Math.max(0, Math.min(1, +o.frame || 0)) * 8) / 8, n = o.now || DNOW || Date.now(), q8 = v => Math.round(v * 8) / 8;
+    const bl = pos(n + SEED * 977, M.blink) < M.blinkMs, ep = pos(n + SEED * 1531, M.ear), ear = q8(ep < M.earMs ? 0.7 * Math.sin(ep / M.earMs * TAU) : 0);
+    const st = o.walk && o.step != null ? q8(0.75 * Math.sin(o.step * Math.PI)) : null, hw = q8(HW), hat = o.hat || o.cap || '';
+    const key = ['fa:sh', nap ? 1 : 0, fr, bl ? 1 : 0, ear, o.walk ? 1 : 0, st, hw, hat, o.golden ? 2 : o.gold > 0 ? 1 : 0].join('|');
+    spr(key, -14, -28, 28, 30, () => { const h0 = HW; HW = hw; try { sheepBody0(o, fr, bl, ear, st); } finally { HW = h0; } });
+  }
+  function sheepBody0(o, fr, bl, ear, st) {
+    const nap = !!o.nap, f = fr > 0.5 ? 1 : 0, gd = !!o.golden, w = gd ? P.gold : o.gold > 0 ? mix(P.wool, P.goldHi, 0.35) : P.wool, ws = gd ? P.goldSh : P.woolSh, H = headAt(fr, nap);
+    legs(o.walk, f, nap, P.face, o.step, st);
     spr('fa:sb:' + (nap ? 1 : 0) + (gd ? 2 : o.gold > 0 ? 1 : 0), -11, -15, 22, 17, () => {   // the body never changes per frame: a sprite
       const pts = nap ? SBN : SB; fluff(pts, w); under(pts, ws, 0, nap ? 0.4 : -1.2, 10, 2.6);
       shine(-3.4, nap ? -8.6 : -10.2, 1.9, 1, -0.4, gd ? 0.8 : 0.7);

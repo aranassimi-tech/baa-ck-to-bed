@@ -75,15 +75,15 @@ window.BB = window.BB || {};
   B.W = 130; B.H = 267;                       // logical canvas
   // B.cache(key, w, h, draw, k) -> an offscreen canvas of w x h logical units at k (default B.K) device px per unit, drawn once per key by
   //   draw(ctx) (logical units, 0,0 = its top-left; default density B.K x B.KY, so a screen-aligned layer blits 1:1); put it on screen with ctx.drawImage(c, x, y, w, h). Put everything it depends on in the
-  //   key (phase, season, palette, step); k is added for you. opaque: a layer that covers its box (blits faster). Least recently used canvases go past ~3 full screens of pixels. null in sims.
+  //   key (phase, season, palette, step); k is added for you. opaque: a layer that covers its box (blits faster). Least recently used canvases go past ~5 full screens of pixels. null in sims.
   const CACHE = new Map(); let cpx = 0;
   B.cache = (key, w, h, draw, K, opaque) => { if (typeof document === 'undefined') return null; const KY = K || B.KY || B.K || 1; K = K || B.K || 1; const k = key + '@' + K + ',' + KY; let c = CACHE.get(k);
     if (c) { CACHE.delete(k); CACHE.set(k, c); return c; }
     c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * K)); c.height = Math.max(1, Math.round(h * KY)); c._still = true;
     const g = c.getContext('2d', opaque ? {alpha: false} : undefined); g.setTransform(c.width / w, 0, 0, c.height / h, 0, 0); g.lineJoin = g.lineCap = 'round'; draw(g);
-    CACHE.set(k, c); cpx += c.width * c.height; const max = 3.2 * B.W * B.H * (B.K || 1) * (B.K || 1);
+    CACHE.set(k, c); cpx += c.width * c.height; const max = 5 * B.W * B.H * (B.K || 1) * (B.K || 1);
     while (cpx > max && CACHE.size > 1) { const o = CACHE.keys().next().value, oc = CACHE.get(o); cpx -= oc.width * oc.height; CACHE.delete(o); } return c; };
-  B.dpr = () => Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);   // backing-store density, capped at 2 (frame rate)
+  B.dpr = () => Math.min(B._dc || 2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);   // backing-store density, capped at 2 (1.5 on the dim night: B.dprCap)
   B.TUNE = {
     mins: [10, 20, 30, 45],
     cyc0: 3.0, cycK: 4.0, cycE: 1.6, cycMax: 9.0, // base cycle P(p) = cyc0 + cycK * p^cycE seconds, capped

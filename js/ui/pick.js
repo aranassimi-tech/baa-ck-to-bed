@@ -16,9 +16,10 @@
   U.PICK = {comfort: {x: 11.5, y: 12, r: 9}, mute: {x: 118.5, y: 12, r: 9}, cal: {x: 29, y: 11.5, gap: 12, r: 3.8},
     card: {x: 28, y: 26, w: 74, h: 50, r: 6, pic: {x: 32, y: 30, w: 66, h: 37}}, prev: {x: 21, y: 51, r: 7.3}, next: {x: 109, y: 51, r: 7.3},
     fence: {x: 97, y: 71, r: 7.3}, frow: {y: 89, r: 7.3, gap: 17},
-    moons: T.mins.map((m, i) => ({m, x: 18.3 + i * 31, y: 101.7, r: 10.3})), pill: {dy: 17.5, w: 20, h: 10}, hit: {w: 13, up: 12, dn: 24},
+    moons: T.mins.map((m, i) => ({m, x: 17.5 + i * 31.7, y: 102.5, r: 10.3})), pill: {dy: 17, w: 25.3, h: 10}, hit: {w: 13, up: 12, dn: 23}, how: {y: 85.5},
     go: {x: 65, y: 152.7, w: 84, h: 25}, barn: {x: 21.5, y: 219, s: 32}, jar: {x: 108.5, y: 219, s: 32},
-    cfc: {x: 55, y: 43, w: 100, h: 36, t: 28.7}};
+    cfc: {x: 65, y: 51, w: 116, h: 56, t: 28.7, gap: 37, ty: 46}, calc: {x: 65, y: 40, w: 84, h: 26}, plate: {y: 71.5}, toast: {y: 32}};
+  const W = (k, fb, v) => U.T(k, fb, v), say = (str, x, y, o) => U.say(B.ui2, str, x, y, o);   // words: B.TEXT.ui (Wren) through U.T, drawn by U.say
   // style guide (docs/cozy-ui.md 1); the night variant swaps panels, lines and ink when always-night is on
   const C = U.COZY = {cream: '#fff4e0', creamSh: '#f3dfbf', butter: '#ffd873', butterSh: '#e8b24a', peach: '#ffb38a', rose: '#f48fb1', berry: '#d4577a',
     berrySh: '#a83c5e', lilac: '#b9a3e3', plum: '#4a3461', night: '#3b2f66', mint: '#8fd6a8', sky: '#8fcbf2', moon: '#fff1c4', moonSh: '#e6cf8e',
@@ -27,7 +28,7 @@
   const P = U.PICK, CUT = [5, 9, 12, 99], LW = 0.83, PRESS = 160, POP = 400, NAV = 140;
   const U2 = () => B.ui2, NUI = () => !!U.comfort().night, hasI = n => !!(B.ui2 && typeof B.ui2.icons[n] === 'function');
   const pal = () => NUI() ? {panel: C.nPanel, line: C.nLine, ink: C.nInk, sh: C.nPanel} : {panel: C.cream, line: C.line, ink: C.ink, sh: C.creamSh};
-  let t0 = 0, qt = 0, popT = 0, sky = 0, cf = 0, fr = 0, bdg = 0, bdgT = 0;   // sky / cf / fr: drill-downs open since (ms); bdg: jar badge count shown, bdgT its pop
+  let t0 = 0, qt = 0, popT = 0, sky = 0, cf = 0, fr = 0, bdg = 0, bdgT = 0, cl = 0, toasts = [], tt = 0, said = {};   // cl: calendar card open since; toasts: queued words   // sky / cf / fr: drill-downs open since (ms); bdg: jar badge count shown, bdgT its pop
   const J = () => P.jar, JR = T.play.jar;
   const news = sv => sv.consts.map(c => 'c:' + c).concat(sv.jar > 0 || sv.consts.length ? ['jar'] : []).filter(k => sv.toursSeen.indexOf(k) < 0);
   function jar(x, sv, a, cx, cy) {   // centred on cx, cy (default: the jar's spot)
@@ -94,7 +95,7 @@
   const zz = (c, sz) => { U2().text('z', -sz * 0.12, sz * 0.12, {size: sz * 0.6, color: C.white, out: C.berrySh}); U2().text('z', sz * 0.25, -sz * 0.22, {size: sz * 0.42, color: C.white, out: C.berrySh}); };
   // ---- the comfort card (3 tiles) ----
   const CF = ['dim', 'night', 'breath'], CFI = {dim: 'lamp', night: 'alwaysNight', breath: 'breathSheep'};
-  const TG = () => CF.map((k, i) => ({k, x: P.cfc.x + (i - 1) * (P.cfc.t + 3), y: P.cfc.y}));
+  const TG = () => CF.map((k, i) => ({k, x: P.cfc.x + (i - 1) * P.cfc.gap, y: P.cfc.ty}));
   function cfCard(now) {
     if (!cf) return; const c = U2().ctx, k = Math.min(1, (now - cf) / 220), s = 0.85 + 0.15 * (1 - Math.pow(1 - k, 3)) + 0.04 * Math.sin(k * Math.PI), q = P.cfc, cm = U.comfort(), pl = pal();
     c.save(); c.globalAlpha = Math.min(1, k * 1.5); c.translate(P.comfort.x, P.comfort.y); c.scale(s, s); c.translate(-P.comfort.x, -P.comfort.y);
@@ -102,7 +103,11 @@
     TG().forEach(o => { const on = !!cm[o.k]; juice('t:' + o.k, o.x, o.y, now, () => {
       stk(o.x, o.y, q.t - 2, q.t - 2, 5, on ? C.butter : pl.sh, {pr: pressed('t:' + o.k, now), shine: false});
       ic(CFI[o.k], o.x, o.y, 17, on ? 'on' : 'off');
-      if (on) { disc(o.x + q.t / 2 - 4, o.y - q.t / 2 + 4, 3.2, C.leaf || '#4fae6c', {shine: false}); ic('tick', o.x + q.t / 2 - 4, o.y - q.t / 2 + 4, 5, null, tick); } }, q.t - 2); });
+      if (on) { disc(o.x + q.t / 2 - 4, o.y - q.t / 2 + 4, 3.2, C.leaf || '#4fae6c', {shine: false}); ic('tick', o.x + q.t / 2 - 4, o.y - q.t / 2 + 4, 5, null, tick); } }, q.t - 2);
+      const nm = {dim: W('comfort.dim.name', 'Dimmer'), night: W('comfort.night.name', 'Always night'), breath: W('comfort.breath.name', 'Breathe')}[o.k];
+      say(nm, o.x, o.y + q.t / 2 + 3.5, {style: 'card', color: pl.ink, size: 5, max: q.gap - 2});
+      say(on ? W('comfort.dim.on', 'On') : W('comfort.dim.off', 'Off'), o.x, o.y + q.t / 2 + 8.5, {style: 'soft', size: 4.3, max: q.gap - 4}); });
+    say(W('comfort.title', 'Comfort'), q.x, q.y - q.h / 2 + 5.5, {style: 'card', color: pl.ink, size: 6.3, max: q.w - 10});
     c.restore();
   }
   function cfTap(p, now) {   // true when the tap belonged to the gear or its card
@@ -117,7 +122,17 @@
   const muted = () => B.sound && B.sound.mute ? B.sound.mute() : !!B.save.get().mute;
   const vol = () => { const v = U.comfort().vol; return v == null ? 1 : v; };
   const lvl = () => muted() ? 0 : vol() + 1;
-  function setLvl(n) { const m = n === 0; B.sound && B.sound.mute ? B.sound.mute(m) : B.save.set({mute: m}); if (!m) U.setComfort({vol: n - 1}); }
+  function setLvl(n) { const m = n === 0; B.sound && B.sound.mute ? B.sound.mute(m) : B.save.set({mute: m}); if (!m) U.setComfort({vol: n - 1});
+    toast(W('toast.vol', 'Sound: {lv}', {lv: W('comfort.vol.lv' + n, ['Off', 'Soft', 'Mid', 'Loud'][n])}), 1); }
+  // ---- toasts: a cream pill that slides down under the top bar, 2.5 s, one at a time (rep: replaces the one showing, for the speaker) ----
+  function toast(str, rep) { if (!str) return; const now = Date.now(); if (rep && toasts.length && toasts[0].rep) { toasts[0] = {str, rep}; tt = now; return; }
+    toasts.push({str, rep}); if (toasts.length === 1) tt = now; }
+  function toastDraw(now) {
+    if (!toasts.length) return; if (now - tt > 2500) { toasts.shift(); tt = now; if (!toasts.length) return; }
+    const c = U2().ctx, u = (now - tt) / 2500, k = Math.min(1, u * 10, (1 - u) * 8), y = P.toast.y - 6 * (1 - k), q = toasts[0], w = Math.min(122, U2().textW(q.str, {size: 5.3, weight: 800}) + 12), pl = pal();
+    c.save(); c.globalAlpha = Math.max(0, k); stk(65, y, w, 11, 5.5, pl.panel); say(q.str, 65, y, {style: 'card', color: pl.ink, size: 5.3, max: w - 8}); c.restore();
+  }
+  if (B.on) B.on('wake', () => { toast(W('wake.morning', 'Good morning!')); });
   // ---- fields and fences ----
   U.qt = v => { qt = v; };
   const flds = () => B.unlocks.list('fields'), fncs = () => B.unlocks.list('fences');
@@ -136,7 +151,10 @@
   function card(sv, now) {
     const q = P.card, pl = pal(), f = flds(), i = Math.max(0, f.indexOf(selD(sv)));
     stk(q.x + q.w / 2, q.y + q.h / 2, q.w, q.h, q.r, pl.panel); picture(sv);
-    if (f.length > 1) { f.forEach((id, j) => U2().circle(65 + (j - (f.length - 1) / 2) * 4.5, q.y + q.h - 4.5, 1.3, j === i ? C.berry : C.creamSh, null));
+    const fn = W('pick.field.' + selD(sv), cap(selD(sv))), fe = W('pick.fence.' + selF(sv), cap(selF(sv)));   // the name plate under the picture
+    const fx = fncs().length > 1, bl = q.x + 4, br = fx ? P.fence.x - P.fence.r - 1.5 : q.x + q.w - 4;   // left of the fence badge when it shows
+    say(W('pick.bed', '{field} · {fence}', {field: fn, fence: fe}), (bl + br) / 2, P.plate.y, {style: 'card', color: pl.ink, size: 5.3, max: br - bl});
+    if (f.length > 1) { f.forEach((id, j) => U2().circle(65 + (j - (f.length - 1) / 2) * 4.5, q.pic.y + q.pic.h - 3, 1.3, j === i ? C.berry : C.cream, [C.line, 0.4]));
       [['prev', -1], ['next', 1]].forEach(([k, d]) => { const o = P[k]; juice(k, o.x, o.y, now, () => { disc(o.x, o.y, o.r, pl.panel, {pr: pressed(k, now)});
         ic(d < 0 ? 'chevL' : 'chevR', o.x + (pressed(k, now) ? 0 : 0), o.y + (pressed(k, now) ? 1 : 0), 9, null, chev(d)); }, 2 * o.r); }); }
     if (fncs().length > 1) { const o = P.fence; juice('fence', o.x, o.y, now, () => { disc(o.x, o.y, o.r, fr ? C.butter : pl.panel, {pr: pressed('fence', now)}); ic('fence' + cap(selF(sv)), o.x, o.y, 10); }, 2 * o.r); }
@@ -161,16 +179,26 @@
       if (k2 > 0) { c.globalAlpha = k2; U2().circle(o.x, y, o.r + 2 + 6 * (1 - k2), null, [C.butter, 0.9]); c.globalAlpha = 1; }
       const pq = P.pill, py = o.y + pq.dy;
       juice('c:' + o.m, o.x, py, now, () => { stk(o.x, py, pq.w, pq.h, pq.h / 2, pk ? C.butter : pl.panel, {shine: false});
-        U2().text(o.m, o.x, py, {size: 6.5, color: pl.ink === C.nInk && !pk ? C.nInk : C.ink}); }, pq.w, pq.h);
+        say(W('pick.min', '{m} min', {m: o.m}), o.x, py, {style: 'card', size: 5.3, color: pl.ink === C.nInk && !pk ? C.nInk : C.ink, max: pq.w - 3}); }, pq.w, pq.h);
     });
+    say(W('pick.how', 'How long tonight?'), 65, P.how.y, {style: 'scene', size: 6, max: 110});
+    if (!sv.nights) bubble(W('tour.pick.moon', 'Pick a moon, then Sleep'), (P.moons.find(o => o.m === sv.lastMins) || P.moons[1]).x, P.moons[0].y + P.pill.dy + P.pill.h / 2 + 0.5, now);
+  }
+  function bubble(str, tx, ty, now) {   // a tour bubble: cream, brown outline, a tail up to (tx, ty); line 2 after a \n; it bobs softly
+    const c = U2().ctx, lines = String(str).split('\n').slice(0, 2), o = {size: 5.3, weight: 800}, w = Math.min(122, Math.max(...lines.map(l => U2().textW(l, o))) + 10), h = 6 + 6.5 * lines.length;
+    const bx = Math.max(2 + w / 2, Math.min(B.W - 2 - w / 2, 65)), by = ty + 2.5 + h / 2 + 0.6 * Math.sin((now - t0) / 700);
+    stk(bx, by, w, h, 5, C.cream, {shine: false}); c.beginPath(); c.moveTo(tx - 2.5, by - h / 2 + 0.3); c.lineTo(tx, by - h / 2 - 2.5); c.lineTo(tx + 2.5, by - h / 2 + 0.3);
+    c.fillStyle = C.cream; c.fill(); c.strokeStyle = C.line; c.lineWidth = LW; c.lineJoin = 'round'; c.stroke(); c.fillRect(tx - 2, by - h / 2 - 0.2, 4, 1.2);
+    lines.forEach((l, i) => say(l, bx, by - h / 2 + 3 + 3.25 + 6.5 * i, {style: i ? 'soft' : 'card', size: i ? 4.7 : 5.3, max: w - 6}));
   }
   function go(sv, now) {
     const g = P.go, c = U2().ctx, br = 0.5 - 0.5 * Math.cos((now - t0) / 3000 * 2 * Math.PI), m = (P.moons.find(o => o.m === sv.lastMins) || P.moons[1]).m, pr = pressed('go', now);
     juice('go', g.x, g.y, now, () => { c.save(); c.translate(g.x, g.y); c.scale(1 + 0.02 * br, 1 + 0.02 * br); c.translate(-g.x, -g.y);
       stk(g.x, g.y, g.w, g.h, g.h / 2, C.berry, {line: C.berrySh, lw: 1, pr});
-      const dy = pr ? 1 : 0; disc(g.x - 27, g.y + dy, 7, C.night, {shine: false, line: C.berrySh}); ic('moonPhase', g.x - 27, g.y + dy, 11, m, moonFace);
-      U2().text(m, g.x - 9, g.y + dy, {size: 9, color: C.white, out: C.berrySh, align: 'center'});
-      const bob = Math.sin((now - t0) / 1200) * 0.6; ic('sleepSheep', g.x + 17, g.y + 2 + dy + bob, 14); ic('zz', g.x + 29, g.y - 5 + dy - bob, 8, null, zz);
+      const dy = pr ? 1 : 0; disc(g.x - 29, g.y + dy, 7, C.night, {shine: false, line: C.berrySh}); ic('moonPhase', g.x - 29, g.y + dy, 11, m, moonFace);
+      say(W('pick.start', 'Sleep'), g.x - 3, g.y - 3.2 + dy, {style: 'button', sh: C.berrySh, size: 9.3, max: 34});
+      c.save(); c.globalAlpha *= 0.85; say(W('pick.startSub', '{m} min', {m}), g.x - 3, g.y + 6.3 + dy, {style: 'button', sh: C.berrySh, size: 5, max: 30}); c.restore();
+      const bob = Math.sin((now - t0) / 1200) * 0.6; ic('sleepSheep', g.x + 22, g.y + 2 + dy + bob, 13); ic('zz', g.x + 32, g.y - 5 + dy - bob, 7, null, zz);
       c.restore(); }, g.w, g.h);
     if (!sv.nights) { c.globalAlpha = 0.8 * br; U2().round(g.x - g.w / 2 - 2.5, g.y - g.h / 2 - 2.5, g.w + 5, g.h + 5, g.h / 2 + 2.5, null, [C.butter, 1]); c.globalAlpha = 1; }   // first-night tour
   }
@@ -186,6 +214,14 @@
       if (i < n) ic('moonPhase', 0, 0, q.r * 2, T.mins[Math.min(3, Math.floor(i / 2))], moonFace);
       else if (hasI('moonDash')) U2().icon('moonDash', 0, 0, q.r * 2); else { c.setLineDash([1, 0.9]); U2().circle(0, 0, q.r - 0.4, 'rgba(255,244,224,.25)', [pl.line, 0.55]); c.setLineDash([]); }
       c.restore(); }
+    if (sv.nights && !cf) { c.save(); c.globalAlpha *= 0.7; say(W('pick.week', 'This week'), (x0 + x1) / 2, q.y + 9.5, {style: 'scene', size: 4.3, max: 60}); c.restore(); }
+  }
+  function calCard(now) {   // tap the moon string: how many nights this week; a full week gives a star
+    if (!cl) return; const c = U2().ctx, k = Math.min(1, (now - cl) / 200), q = P.calc, n = typeof B.cal === 'function' ? B.cal().n : 0, pl = pal();
+    c.save(); c.globalAlpha = k; c.translate(0, (1 - k) * -3); stk(q.x, q.y, q.w, q.h, 6, pl.panel);
+    say(W('cal.title', 'Moon week'), q.x, q.y - 6, {style: 'card', color: pl.ink, size: 6.3, max: q.w - 8});
+    say(n >= 7 ? W('cal.full', 'A new star joins your sky!') : W('cal.sub', '{n} of 7 nights slept', {n}), q.x, q.y + 4, {style: n >= 7 ? 'card' : 'soft', size: n >= 7 ? 5 : 4.7, max: q.w - 6});
+    c.restore();
   }
   function corners(sv, now) {
     const bn = P.barn, j = P.jar, pl = pal(), c = U2().ctx;
@@ -195,6 +231,7 @@
     const nb = Math.max(0, (sv.jar || 0) - (sv.jarSeen || 0)); if (nb !== bdg) { if (nb > bdg) bdgT = now; bdg = nb; }
     if (bdg > 0) { const u = Math.min(1, (now - bdgT) / 300), s = u < 0.6 ? 1.2 * u / 0.6 : 1.2 - 0.2 * (u - 0.6) / 0.4, bx = j.x + j.s / 2 - 2, by = j.y - j.s / 2 + 2;   // badge pops 0 -> 1.2 -> 1
       c.save(); c.translate(bx, by); c.scale(s, s); disc(0, 0, 4, C.red, {line: C.white, lw: 0.7, shine: false}); U2().text(bdg > 99 ? '99' : bdg, 0, 0, {size: 4.6, color: C.white}); c.restore(); }
+    say(W('pick.farm', 'Farm'), bn.x, bn.y + bn.s / 2 + 6, {style: 'scene', size: 5.7, max: 40}); say(W('pick.jar', 'Dream Jar'), j.x, j.y + j.s / 2 + 6, {style: 'scene', size: 5.7, max: 40});
     if (news(sv).length) { const k = 0.5 - 0.5 * Math.cos((now - t0) / 2400 * 2 * Math.PI); c.globalAlpha = 0.7 * k; U2().round(j.x - j.s / 2 - 2 - k, j.y - j.s / 2 - 2 - k, j.s + 4 + 2 * k, j.s + 4 + 2 * k, 8, null, [C.butter, 0.9]); c.globalAlpha = 1; }
   }
   function scene(x, sv) {   // the pixel layer: the bedtime sky (sunset, or the starry night when always-night), the field and the flock
@@ -209,32 +246,50 @@
   let fs = null, fk = '';
   function clear(F) {   // spots whose sheep box (x-7..x+7, y-12..y) comes within 4 of the barn or jar card move to free grass, greedily 13 apart
     const k = JSON.stringify(F); if (k === fk) return fs;
-    const bad = f => [P.barn, P.jar].some(o => f[0] + 7 > o.x - o.s / 2 - 4 && f[0] - 7 < o.x + o.s / 2 + 4 && f[1] > o.y - o.s / 2 - 4 && f[1] - 12 < o.y + o.s / 2 + 4);
+    const bad = f => [P.barn, P.jar].some(o => f[0] + 7 > o.x - o.s / 2 - 4 && f[0] - 7 < o.x + o.s / 2 + 4 && f[1] > o.y - o.s / 2 - 4 && f[1] - 12 < o.y + o.s / 2 + 11);   // the card and its label
     const out = F.map(f => bad(f) ? null : f.slice()), far = f => out.every(o => !o || Math.hypot(o[0] - f[0], o[1] - f[1]) >= 13);
     const cand = []; for (let y = 206; y <= 266; y += 6) for (let x = 10; x <= 120; x += 7) if (!bad([x, y])) cand.push([x, y]);
     out.forEach((o, i) => { if (o) return; const c = cand.find(far) || cand[i % cand.length]; out[i] = c.slice(); });
     fk = k; fs = out; return out;
   }
+  function skyWords(sv, now) {   // the jar's sky: title, count, every found constellation by name, how to catch more
+    const c = U2().ctx, k = Math.min(1, (now - sky) / 500), st = skyStars(sv), nm = (B.TEXT && B.TEXT.consts) || {};
+    c.save(); c.globalAlpha = k;
+    say(W('jar.title', 'Dream Jar'), 65, 16, {style: 'scene', size: 7.3, max: 110});
+    say(W('jar.count', '{n} dream stars', {n: sv.jar || 0}), 65, 25, {style: 'scene', size: 5, color: '#d8cfee', max: 100});
+    const box = []; sv.consts.forEach(id => { const p = st.filter(s => s.c === id); if (!p.length) return; const n = nm[id] || id, w = Math.min(60, U2().textW(n, {size: 5, weight: 900}));
+      let x = p.reduce((a, s) => a + s.x, 0) / p.length, y = Math.max(...p.map(s => s.y)) + 6; x = Math.max(2 + w / 2, Math.min(B.W - 2 - w / 2, x));
+      while (box.some(b => Math.abs(b[0] - x) < (b[2] + w) / 2 + 2 && Math.abs(b[1] - y) < 7)) y += 7;   // names never sit on each other
+      box.push([x, y, w]); say(n, x, Math.min(240, y), {style: 'scene', size: 5, max: 60}); });
+    say(W('jar.how', 'Tap dream stars at night to catch them'), 65, 255, {style: 'scene', size: 4.7, color: '#d8cfee', max: 120});
+    c.restore();
+  }
   U.pick = {
-    enter(now) { t0 = now; sky = 0; cf = 0; fr = 0; bdg = 0; },
+    cap: now => B.idleCap ? B.idleCap(now) : 0,   // Theo: 30 fps when untouched (BB.idleCap)
+    enter(now) { t0 = now; sky = 0; cf = 0; fr = 0; bdg = 0; cl = 0;
+      const sv = B.save.get(), nm = (B.TEXT && B.TEXT.consts) || {};   // a constellation finished at night: say so here, once (never at night)
+      news(sv).filter(k => k.indexOf('c:') === 0 && !said[k]).forEach(k => { said[k] = 1; toast(W('toast.const', 'New constellation: {name}', {name: nm[k.slice(2)] || k.slice(2)})); }); },
+    toast: s => toast(s), toasts: () => toasts.map(t => t.str),
     open: () => !!sky,
     cfOpen: () => !!cf, toggles: () => TG(), lay: () => P, fenceChips: () => chips(), level: () => lvl(),
     draw(x, now) {
       const sv = B.save.get();
-      if (sky) { drawSky(x, sv, now); return; }
+      if (sky) { drawSky(x, sv, now); if (B.ui2) skyWords(sv, now); return; }
       scene(x, sv);
-      if (B.ui2) { top(sv, now); card(sv, now); moons(sv, now); go(sv, now); corners(sv, now); fenceRow(sv, now); cfCard(now);
+      if (B.ui2) { top(sv, now); card(sv, now); moons(sv, now); go(sv, now); corners(sv, now); fenceRow(sv, now); calCard(now); cfCard(now); toastDraw(now);
         B.ui2.shade('#000', 1 - Math.min(1, (now - t0) / (U.FADE || 700))); }
       U.fadeIn(x, t0, now);
     },
     tap(p, now) {
       const sv = B.save.get(), j = P.jar, bn = P.barn, inS = (o, s) => Math.abs(p.x - o.x) <= s / 2 && Math.abs(p.y - o.y) <= s / 2, inC = (o, r) => Math.hypot(p.x - o.x, p.y - o.y) <= r;
       if (sky) { sky = 0; return; }
+      if (cl) { cl = 0; return; }
       if (cfTap(p, now)) return;
       if (fr) { const o = chips().find(o => inC(o, 8.5)); if (o) { press('n:' + o.id, now); B.save.set({sel: Object.assign({}, sv.sel, {fence: o.id})}); setTimeout(() => { fr = 0; }, NAV * 2); return; }
         fr = 0; if (!inC(P.fence, 8.5)) return; }
       if (U.farm && inS(bn, bn.s + 2)) { press('barn', now); setTimeout(() => { if (B.night.stage() !== 'pick') return; B.sound && B.sound.farm && B.sound.farm(true); B.night.go('farm'); }, NAV); return; }
       if (inS(j, j.s + 2)) { press('jar', now); const n = news(sv); B.save.set({jarSeen: sv.jar || 0}); if (n.length) B.save.set({toursSeen: sv.toursSeen.concat(n)}); setTimeout(() => { sky = Date.now(); }, NAV); return; }
+      if (p.y <= 21 && p.x > P.cal.x - 8 && p.x < P.cal.x + 6 * P.cal.gap + 8) { cl = now; return; }   // the moon string opens the week card
       if (inC(P.mute, P.mute.r + 1)) { press('mute', now); setLvl((lvl() + 1) % 4); return; }
       const f = flds();
       if (f.length > 1) for (const [k, d] of [['prev', -1], ['next', 1]]) if (inC(P[k], 8.5)) { press(k, now); const i = Math.max(0, f.indexOf(selD(sv)));

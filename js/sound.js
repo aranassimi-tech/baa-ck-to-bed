@@ -7,15 +7,19 @@
 //   One-shots follow core events: wool (tap: poff, higher with the combo; collect, basket: sack burst), crit (sparkle),
 //   buy, milestone, level, quest, ach, prize/unlock (jingles, queued so they never pile up), golden (trot or
 //   shooting-star twinkle, catch chime), small (firefly chirp, butterfly flutter).
+// Breathe with Puff (sleep-play 3.9): puff('in' | 'hold' | 'out' | 'rest' | 'drift', ms (or s), level 0..1 = 1;
+//   rest/drift default 0.4) is one breath swell; 'rest'/'drift' are a whole faint out-and-in breath. 'breath' event:
+//   a tiny chime. buzz(ms) is a light Android tick (no-op on iPhone); the caller picks when (set 1).
 // BB.sound: start() (call from a tap), setLevel(0..1), stop(), pause() (hidden page: fade, then suspend), resume(),
 //   setDusk(p 0..1 = share of the timer; night until called), hop(i), catch(gold),
 //   setVol(0 soft | 1 normal | 2 loud; follows save.comfort.vol),
 //   mute(on?) -> muted (saved as save.mute), state() -> 'off' | AudioContext state.
 window.BB = window.BB || {};
 (function (B) {
-  const VOL = 0.24, VOLS = [0.6, 1, 1.35], FADE_IN = 6, FADE_OUT = 0.3, CRICKETS = 0.012;
+  const VOL = 0.45, VOLS = [0.6, 1, 1.35], FADE_IN = 6, FADE_OUT = 0.3, CRICKETS = 0.012;
   let ac = null, master = null, sources = [], vol = 1, level = 1, born = 0, hush = 0;
   let farmOn = false, popped = 0, night = false, busy = 0, bought = 0, puff = null;
+  let air = null, voice = null; // Puff's noise buffer and the swell now playing
   let dusk = 0, birds = null, crickets = null, call = 0; // dusk: 1 = birds only, 0 = night (crickets only)
   const muted = () => !!B.save.get().mute;
   const target = () => muted() ? 0 : VOL * VOLS[vol] * level * level; // squared: the dim 1 -> 0.55 is clearly heard
@@ -104,7 +108,7 @@ window.BB = window.BB || {};
     level = 1;
     B.sound.setVol((B.save.get().comfort || {}).vol);
     try {
-      if (!ac) { ac = new AC(); make(); born = ac.currentTime; }
+      if (!ac) { ac = new AC(); voice = []; make(); born = ac.currentTime; }
       const p = ac.resume(); p && p.catch(() => {});
       ramp(fade);
     } catch (e) { B.sound.stop(); }
@@ -165,6 +169,52 @@ window.BB = window.BB || {};
     night = e.part === 'night';
     if (farmOn && ac && crickets) crickets.gain.setTargetAtTime(night ? CRICKETS : 0, ac.currentTime, 2);
   }
+  // one of Puff's swells: src -> low-pass -> own gain -> master, silent at both ends
+  function swell(type, hz, secs) {
+    const t = ac.currentTime + 0.02, g = gain(0, master), f = lowpass(hz, g);
+    let src;
+    if (type) { src = ac.createOscillator(); src.type = type; }
+    else {
+      if (!air) {
+        air = ac.createBuffer(1, 32000, 8000);
+        const d = air.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      src = ac.createBufferSource(); src.buffer = air; src.loop = true;
+    }
+    g.gain.setValueAtTime(0, t); src.connect(f); src.onended = () => g.disconnect();
+    src.start(t); src.stop(t + secs + 1);
+    const v = {src, f, g, t, end: t + secs};
+    voice.push(v); return v;
+  }
+  function hush1() { // a new phase: ease whatever is still sounding away
+    const t = ac.currentTime;
+    for (const v of voice || []) {
+      if (v.end + 1 <= t) continue;
+      const g = v.g.gain;
+      if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t);
+      else { const x = g.value; g.cancelScheduledValues(t); g.setValueAtTime(x, t); }
+      g.linearRampToValueAtTime(0, t + 0.8); v.src.stop(t + 0.85);
+    }
+    voice = [];
+  }
+  function breathIn(secs, k) {
+    const v = swell(null, 400, secs);
+    v.f.frequency.setValueAtTime(400, v.t); v.f.frequency.linearRampToValueAtTime(900, v.end);
+    v.g.gain.linearRampToValueAtTime(0.11 * k, v.end); v.g.gain.linearRampToValueAtTime(0, v.end + 0.9);
+  }
+  function breathOut(secs, k, wait) {
+    const v = swell(null, 900, secs + wait), at = v.t + wait, top = Math.min(1, secs / 4);
+    v.f.frequency.setValueAtTime(900, at); v.f.frequency.exponentialRampToValueAtTime(300, v.end);
+    v.g.gain.setValueAtTime(0, at); v.g.gain.linearRampToValueAtTime(0.1 * k, at + top);
+    v.g.gain.setTargetAtTime(0, at + top, (secs - top) / 3); v.g.gain.setTargetAtTime(0, v.end, 0.2);
+  }
+  function hum(secs, k) { // E3 and a fainter A3, one second in and out
+    [[164.81, 0.022], [220, 0.012]].forEach(([hz, a]) => {
+      const v = swell('sine', 1000, secs); v.src.frequency.value = hz;
+      v.g.gain.linearRampToValueAtTime(a * k, v.t + 1); v.g.gain.setValueAtTime(a * k, v.end - 1); v.g.gain.linearRampToValueAtTime(0, v.end);
+    });
+  }
+  function counted() { if (live() && master && !farmOn) { const t = ac.currentTime + 0.05; note(t, 523.25, 523.25, 0.7, 0.028, master); note(t + 0.16, 659.25, 659.25, 0.9, 0.018, master); } }
   function build() {
     master = gain(0, ac.destination);
     const pad = gain(0.08, master), soft = lowpass(600, pad);
@@ -209,6 +259,20 @@ window.BB = window.BB || {};
       birds.gain.setTargetAtTime(m, ac.currentTime, 1);
       crickets.gain.setTargetAtTime(CRICKETS * (1 - m), ac.currentTime, 1);
     },
+    puff(phase, dur, lvl) {
+      if (!live() || !master || farmOn) return;
+      const rest = phase === 'rest' || phase === 'drift';
+      const secs = Math.max(1, Math.min(12, (dur > 100 ? dur / 1000 : +dur) || ({in: 4, hold: 7, out: 8, rest: 7, drift: 10})[phase] || 4));
+      const k = Math.max(0, Math.min(1, lvl == null ? (rest ? 0.4 : 1) : +lvl || 0));
+      hush1(); if (!k) return;
+      if (phase === 'in') breathIn(secs, k);
+      else if (phase === 'hold') hum(secs, k);
+      else if (phase === 'out') breathOut(secs, k, 0);
+      else if (rest) { const n = secs * (phase === 'rest' ? 3 / 7 : 0.4); breathIn(n, k); breathOut(secs - n, k, n); }
+    },
+    buzz(ms) { // never more than a tick
+      try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(Math.max(0, Math.min(15, ms == null ? 8 : +ms || 0))); } catch (e) {}
+    },
     hop(i) { // low "tok" around 250 Hz, five pitches by sheep number plus a little chance; softer after dusk
       if (!live() || !master) return;
       const hz = [262, 233, 247, 220, 208][Math.abs(i | 0) % 5] * (0.98 + Math.random() * 0.04);
@@ -223,7 +287,7 @@ window.BB = window.BB || {};
     stop() {
       clearTimeout(hush); clearTimeout(call); dusk = 0; farmOn = false; if (!ac) return;
       const c = ac, src = sources, close = () => { if (c.state !== 'closed') c.close().catch(() => {}); };
-      ac = null; sources = []; birds = crickets = null;
+      ac = null; sources = []; birds = crickets = null; air = voice = null;
       if (c.state !== 'running' || !master) return close();
       const g = master.gain, t = c.currentTime, v = g.value;
       g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + FADE_OUT);
@@ -249,5 +313,5 @@ window.BB = window.BB || {};
   };
   B.on && B.on('comfort', e => B.sound.setVol(e.comfort.vol));
   if (B.on) Object.entries({wool, crit, buy: buyChime, unlock: unlockChime, prize: unlockChime, milestone, level: levelUp, quest, ach: badge,
-    golden, small, phase}).forEach(([n, f]) => B.on(n, f));
+    golden, small, phase, breath: counted}).forEach(([n, f]) => B.on(n, f));
 })(window.BB);

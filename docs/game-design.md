@@ -10,6 +10,8 @@ Gus (Game Designer), 21 Dec 2026. Built on `docs/pitch.md` and the decisions in 
 - **v1.4 Polish for Beta** (9.8): content pack (6 constellations, 10 goodnight lines, 10 count-slips) and pre-Beta fixes shipped in Build 12.
 - **v2.1 Farm rework** (section 11, shipped Build 14, 22 Dec 2026): a bright, real idle game: tap the whole flock with combo and crits, 8 helpers with milestones, upgrades, quests, farm levels, 63 badges, golden sheep and day/night events on the real clock, a daily basket tied to finished nights, and seasons that cycle as a calendar (no prestige). No farm lock after a moon pick. Layout by Uma in `docs/ux-rework.md`. Night panels turn navy after dusk (the Director, 22 Dec 2026).
 - **v2.2 Cozy cartoon look** (shipped Build 17, 22 Dec 2026): the whole game in a smooth cartoon style at full phone detail (the Director's pick), 107 cozy icons on a sharp UI layer (`js/ui2.js`, `js/icons.js`), Uma's intuitive-UI fixes in `docs/cozy-ui.md`, rounded font, tap-to-cycle speaker, combo meter only while tapping, field arrows. Frame-rate pass with layer caching.
+- **v2.2b Words everywhere** (shipped Build 18, 22 Dec 2026): text on every screen (the Director, replacing the no-text rule), plan in `docs/text-plan.md`, words in `B.TEXT.ui`; night back button (hold to quit, no credit); louder default volume; night capped at 30/20 fps with cached sprites. Next: Breathe with Puff (`docs/sleep-play.md`, 4-7-8), then v2.3 Steady goals (section 12), then the launch pass.
+- **v2.3 Steady goals** (section 12, spec 22 Dec 2026, the Director's pick after the Build 17 review): six small night extras fill days 11-29, a smoother prize ladder (stone wall 1.5k), quest fixes, a guaranteed first event and a time-to-goal estimate. Next after it: v2.4 Good morning (the morning icon card).
 - **v2 Career Mode, Sleepy Sheep Farm** (section 10): shipped in Build 13 on the recommended answers; open questions wait on the Director. Daytime cookie-clicker idle that unlocks fields and fences for Sleep Mode. Outline in section 5; full spec in section 10 (22 Dec 2026). The Director's order is that v1 polish reaches Beta first, then v2 is built.
 
 ## 1. The night, screen by screen
@@ -717,3 +719,140 @@ There is no 12-minute cycle and no night multiplier.
 | Mira + Kai | `js/farmart.js` | dawn, dusk and night tints on the scene layer, shooting star, butterflies, fireflies, napping sheep, season touches and keepsake hats |
 | Sol | `js/sound.js` | birds by day, crickets by night (farm only), butterfly, firefly and shooting-star sounds |
 | Bea | `tools/tests/` | screenshots at 10:00, 20:30 and 23:00; UI contrast the same in every part |
+
+## 12. Steady goals (v2.3)
+
+Gus (Game Designer), 22 Dec 2026. Built from `docs/review-b17.md` (problems 1 and 4-7) and the Director's answers:
+- v2.3 Steady goals is the next update;
+- small night extras (lanterns, sky themes, wool dyes) fill days 11-29;
+- the morning icon card is kept for v2.4.
+
+Numbers are in `S21` in `tools/sim/farmsim.js`. Theo mirrors them into `TUNE.farm21` in `js/core.js`; until then the sim's sync check names the keys that differ, `first` and `unlocks`.
+
+**Wait for the text update:** `js/ui/farm.js`, `js/ui/farmtabs.js` and the pick files are being edited right now (Uma and Wren). Their parts of this spec are built after that work lands.
+
+### 12.1 The prize ladder (retuned) and six night extras
+12 prizes, bought in order, any time. "Day" is when a nightly sleeper (2 sessions of 5 min a day) buys it, from the sim.
+
+| # | Kind | id | Name (draft, Wren finalises) | Price | Day | What changes in Sleep Mode |
+|---|---|---|---|---|---|---|
+| 1 | fence | `stone` | Stone wall | **1.5k** (was 5k) | day 1, at 77 s | as today |
+| 2 | field | `hilltop` | Hilltop | 50M | 1 | as today |
+| 3 | fence | `hedge` | Hedge | **300B** (was 30B) | 3 | as today |
+| 4 | field | `pond` | Pond | **6T** (was 1.5T) | 5 | as today |
+| 5 | fence | `log` | Log fence | **35T** (was 60T) | 9 | as today |
+| 6 | extra | `lanterns` | Fence lanterns | 24T | 12 | three small paper lanterns hang on the fence posts. A warm glow (lantern key, 3 px halo) dims with `dim(p)` and goes out one by one from p 0.85 to 0.95 |
+| 7 | extra | `dyelilac` | Lilac wool | 29T | 14 | the hopping sheep's wool is tinted lilac (`wool`, `woolHi`, `woolSh` mixed 35% toward lilac) |
+| 8 | extra | `moonface` | Sleepy moon | 34T | 17 | the moon wears a closed-eye face and a tiny nightcap. Its eyes open once at the start and close by p 0.3 |
+| 9 | extra | `aurora` | Aurora sky | 39T | 20 | a slow, faint violet-teal ribbon above the hills from p 0.40 to 0.80 (alpha up to 0.30). It drifts 1 px every 2 s and fades out before the stars do |
+| 10 | extra | `dyemint` | Mint wool | 44T | 23 | as 7, with soft mint |
+| 11 | extra | `meteors` | Shooting stars | 49T | 26 | three slow shooting stars, one at a time, at p 0.60, 0.68 and 0.76. Each crosses in 3 s with a 6 px tail; nothing to tap |
+| 12 | fence | `moongate` | Moon gate | **60T** (was 260T) | **30** | as today (the last prize) |
+
+**Gaps for a sleeper** from day 9 on: 9 → 12 → 14 → 17 → 20 → 23 → 26 → 30, so never more than 4 days.
+
+**Rules for the extras:**
+- **All owned extras are on at once**, with one exception: of the dyes, only one is worn. It is the newest one bought, and a tap on the sheep in the pick card cycles through `none` and each owned dye. That tap waits for the pick files to be free.
+- Each extra keeps the night's rules:
+  - it fades with `dim(p)`;
+  - nothing is brighter than the moon;
+  - nothing starts after p 0.90;
+  - no flashes;
+  - at most one shooting star at a time.
+- The fixed ending (the last 30 s) and the black screen are unchanged.
+- The pick card's field picture shows the owned extras, so a new one is visible before you sleep.
+
+**Files and functions:**
+
+| Item | File, function |
+|---|---|
+| prices, ladder | `js/core.js` `TUNE.farm21.unlocks` (copy S21); add `B.CATALOG.extras = [{id, cost}]` (cost set from `unlocks` by the same loop at line 294) |
+| prize buying | `js/game/farm.js` `prizes()`, `buyPrize(kind, id)`: kind `extras` adds to `save.unlocked.extras` (no other change; prizes are already generic) |
+| night view | `js/game/night.js` `start()`: `S.extras = B.unlocks.list('extras')`; `tick()`: `view.extras = {lanterns: a 0..1 (per lantern), dye: id or null, moonface: eyes 0..1, aurora: a, meteor: {x, y, k} or null}` |
+| drawing | `js/art.js`: `A.fence()` gets lanterns; the sheep palette mixes the worn dye (`goldPal`-style cache); `moon()` gets the face; `sky()` gets the aurora band and the meteor; `A.drawPick()` shows the extras in the card |
+| icons | `js/icons.js`: six prize icons (lantern, lilac ball, moon face, aurora, mint ball, shooting star) for the Prizes tab |
+| names | `js/content.js` `BB.TEXT` (Wren): `prizes.<id>` names |
+| dye choice | `js/ui/pick.js` (after the text update): tap the card sheep to cycle dyes; saved as `sel.dye` |
+
+**Save migration** (additive, `v` stays 4):
+- `SAVE_DEF().unlocked.extras = []` and `sel.dye = null`. The existing merge `Object.assign(SAVE_DEF().unlocked, o.unlocked)` fills both in.
+- Players who already own the moon gate keep it. `prizes()` lists the six extras as the next buys, because the ladder only requires earlier prizes for `can`, and the extras come before the moon gate. Build `can` as "every earlier prize owned, **or** this is an extra and the log fence is owned", so these players can buy them.
+- Prices of prizes already owned don't matter.
+
+### 12.2 Quest fixes (`js/game/farmgoals.js`)
+1. **Combo while mid-combo.**
+   - In `quests()`, a `combo` quest is done when `prog(q) >= q.goal` **or** `FM.combo(now).n >= q.h`. Once it is true, save `q.hit = true` so it stays done after the combo drains.
+   - `quests(now)` needs `now`; the UI already passes it to the other calls.
+2. **Reroll.**
+   - New `rerollQuest(i, now) → bool` and `canReroll(i, now) → bool`.
+   - Each slot gets one free reroll, then waits **10 minutes** (`TUNE.farm21.quests.rerollS = 600`) for the next. It is saved as `farm.rr = [ms, ms, ms]`.
+   - A reroll replaces the quest with `make(now)` and never deals the same kind again at once.
+   - UI: a circular-arrows icon on the quest popup in `js/ui/farm.js`, after the text update. It is dimmed while waiting, with the minutes left as a small number.
+3. **Quests always possible now.** In `make(now)`:
+   - `flies` counts **both** butterflies and fireflies (`st('smalls')` already does), so it works day and night. Its icon follows `dayPhase(now)`.
+   - `sack` is dealt only if `(f.pend || 0) > 0`, and `basket` only if `basket(now).due` (as today).
+   - `upgrades` is dealt only if an upgrade costs at most `wool + 300 × rate` (within 5 minutes).
+   - `gold` (a big event) needs `feature('golden')`, as today. Both the golden sheep and the shooting star count.
+   - **New:** a quest still open when its kind becomes impossible (for example `sack` after you collect) is swapped for free on the next `fill(now)`.
+4. **Scripted first three.**
+   - The first three quests a farm ever deals are, in order:
+     - tap 30 times;
+     - own 5 lambs;
+     - hire 1 sheepdog.
+   - Each pays as normal.
+   - It is counted with `farm.qn` (quests dealt so far). `make()` uses `SCRIPT[qn]` while `qn < 3`, then random.
+   - **Migration:** if `farm.qn` is missing, set it to 3 when `farm.xp > 0` (an existing player), else 0.
+
+### 12.3 The first big event, guaranteed (`js/game/farm.js`)
+- In `events(now)`: while `farm.golds === 0` and `feature('golden')`, the first big event comes **15 s** after the golden feature opens (farm level 2), not 120-240 s.
+- If it is missed, the next comes **30 s** later, again until one is caught.
+- The first one stays **12 s** instead of 8.
+- A golden sheep by day and a shooting star by night, as now.
+- Numbers: `TUNE.farm21.first = {inS: 15, againS: 30, stay: 12}`.
+- UI: the first one gets a tour pulse (`js/ui/farm.js` `tours()`, after the text update).
+- Sim: the first big event is caught at 15 s.
+
+### 12.4 Time-to-goal estimate (`js/game/farm.js` + `js/ui/farm.js`)
+- New `goalEta(now) → {s, nights}`:
+  - `s` = `(cost − wool) / rate` (seconds of play), or 0 when it is affordable;
+  - `nights` = `ceil((cost − wool) / nightGain)`, where `nightGain = rate × offline.share × offline.capS × offline.rested` (a rested night's sack);
+  - `null` before any helper is owned.
+- **Goal bar display** (after the text update):
+  - when `s ≤ 2 h`, a clock icon with `m:ss` or `1h 20m`;
+  - otherwise a moon icon with the number of nights, capped at 99.
+  - This also tells the player that sleeping moves the goal.
+- The bar fill stays bank ÷ price.
+- Check: on day 12 a sleeper makes about 260M wool/s, so `nightGain` is 260M × 0.5 × 8 h × 2 ≈ 7.5T. Against 24-49T prizes, the estimate reads about 3-4 nights, matching the ladder's 3-day steps.
+
+### 12.5 Sim results (`node tools/sim/farmsim.js`)
+- **Sleeper prize days:** 1 1 3 5 9 12 14 17 20 23 26 30. The stone wall comes at 77 s and the first big event is caught at 15 s.
+
+| Player | Log | Moon gate (end) | Largest gap from day 9 |
+|---|---|---|---|
+| 5 min ×2, sleeps | 9 | **30** | 4 days |
+| 2 min ×2, sleeps | 10 | **31** | 4 days |
+| 15 min ×2, sleeps | 9 | 27 | 3 days |
+| Veteran (12-sheep flock) | 6 | 27-28 | 3 days |
+| Grinder, 30 min ×3 | 7 | 19-20 | 2 days |
+| Never sleeps | 29 | not by day 60 | |
+
+- The grinder is still fastest and the non-sleeper slowest.
+- No runaway: wool/s goes from 350M on day 30 to 740M on day 60.
+- New checks:
+  - no gap over 4 days from day 9 for every sleeper;
+  - the stone wall within 3 minutes;
+  - the first big event within 2 minutes;
+  - the sleeper ends on day 29-31.
+
+  All pass. The only remaining error is the sync check, until Theo copies `first` and `unlocks`.
+- `nightsim.js`: `errs 0`.
+
+### 12.6 Build plan
+| Who | Files | Work | Can start |
+|---|---|---|---|
+| Theo | `js/core.js` | copy `S21.first`, `S21.unlocks`; `quests.rerollS: 600`; `CATALOG.extras`; save defaults (`unlocked.extras`, `sel.dye`, `farm.rr`, `farm.qn`) | now |
+| Programmer A | `js/game/farm.js`, `js/game/farmgoals.js` | 12.1 extras in `prizes()` / `buyPrize()`; 12.2 quest fixes; 12.3 first event; 12.4 `goalEta()` | after Theo |
+| Programmer B + Mira | `js/game/night.js`, `js/art.js`, `js/icons.js` | `view.extras` and the six night extras, the pick-card preview, six prize icons | after Theo, alongside A |
+| Wren | `js/content.js` | names for the six extras and the scripted quests | now |
+| Programmer C | `js/ui/farm.js`, `js/ui/farmtabs.js`, `js/ui/pick.js` | reroll button, first-event pulse, time-to-goal, extras on the Prizes tab, dye cycling | after the text update lands |
+| Bea | `tools/tests/` | night screenshots with all extras at p 0.2, 0.5 and 0.8 (390×800); a fresh farm reaches the stone wall and the first event in the first session; a v4 save with the moon gate owned can buy the extras | at the end |

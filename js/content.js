@@ -120,6 +120,119 @@
       night: ['Wish on wool', 'Shooting star!', 'Fireflies blink', 'Sheepy snoozes', 'Moonlit munching', 'Hush, little flock'],
       day: ['Gold sheep ahoy!', 'Butterfly fluff', 'Lambs go boing', 'Birds say baa', 'Sunny grazing', 'Fresh green grass']
     },
+    ui: {                                 // on-screen words (docs/text-plan.md); {n} etc are filled in by code, \n splits a tour bubble
+      title: {tag: 'Count sheep. Drift off.', tap: 'Tap to cuddle in'},
+      pick: {
+        bed: '{field} · {fence}',
+        field: {meadow: 'Meadow', hilltop: 'Hilltop', pond: 'Pond'},
+        fence: {picket: 'Picket', stone: 'Stone Wall', hedge: 'Hedge', log: 'Log Fence', moongate: 'Moon Gate'},
+        how: 'How long tonight?', min: '{m} min', start: 'Sleep', startSub: '{m} min', farm: 'Farm', farmShut: 'Opens at 5 am', jar: 'Dream Jar', week: 'This week'
+      },
+      comfort: {
+        title: 'Comfort',
+        dim: {name: 'Dimmer', on: 'On', off: 'Off'},
+        night: {name: 'Always night'},
+        breath: {name: 'Breathe'},
+        vol: {name: 'Sound', lv0: 'Off', lv1: 'Soft', lv2: 'Mid', lv3: 'Loud'}
+      },
+      puff: {                             // Breathe with Puff (docs/sleep-play.md 3.8); V lists are optional variants of each cue
+        name: 'Puff',
+        hint: 'Hold as Puff breathes in',
+        in: 'Breathe in...', hold: 'Hold...', out: 'And out...',
+        inV: ['Breathe in...', 'Soft breath in...', 'Sip the night...'],
+        holdV: ['Hold...', 'Rest there...', 'Stay snug...'],
+        outV: ['And out...', 'Let it go...', 'Sigh it out...'],
+        free: 'Or just listen and drift',
+        toggle: 'Breathe with Puff',
+        about: 'Slow 4-7-8 breaths for sleep',
+        star: 'Puff sent a dream star'
+      },
+      cal: {title: 'Moon week', sub: '{n} of 7 nights slept', full: 'A new star for your sky!'},
+      jar: {title: 'Dream Jar', count: '{n} dream stars', locked: '???', how: 'Tap dream stars at night'},
+      night: {first: 'Tap softly, if you like', back: 'Hold to go back'},
+      wake: {hold: 'Hold to wake', morning: 'Morning, sleepyhead!'},
+      farm: {
+        rate: '+{n}/s', level: 'Farm level {n}', levelNext: 'Next level opens',
+        quest: {
+          own: {tag: 'Flock', goal: 'Own {n} {helper}'},
+          milestone: {tag: 'Grow', goal: 'Get {helper} to {n}'},
+          taps: {tag: 'Taps', goal: 'Tap {n} times'},
+          combo: {tag: 'Combo', goal: 'Reach a {n} tap combo'},
+          crits: {tag: 'Fluff', goal: 'Get {n} super fluffs'},
+          gold: {tag: 'Gold', goal: 'Catch {n} gold sheep'},
+          flies: {tag: 'Flies', goal: 'Catch {n} fireflies'},
+          upgrades: {tag: 'Ups', goal: 'Buy {n} upgrades'},
+          earn: {tag: 'Wool', goal: 'Earn {n} wool'},
+          rate: {tag: 'Speed', goal: 'Reach {n} wool/s'},
+          sack: {tag: 'Sack', goal: 'Open the morning sack'},
+          basket: {tag: 'Basket', goal: 'Open the daily basket'},
+          reward: '+{n} wool', claim: 'Claim'
+        },
+        season: {tag: {spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter'}, left: '{n} days left'},
+        combo: 'x{n}', crit: 'Super fluff!', goal: 'Next prize: {name}', goalReady: '{name} is ready!',
+        income: {title: 'Wool income', flock: 'Dream flock', rested: 'Well rested', rosettes: 'Rosettes'},
+        helper: {
+          lamb: {desc: 'Nibbles and fluffs'},
+          dog: {desc: 'Herds wool your way'},
+          shearer: {desc: 'Snips fluff all day'},
+          wheel: {desc: 'Spins tufts to yarn'},
+          mill: {desc: 'Breeze makes wool'},
+          barn: {desc: 'Stores heaps of wool'},
+          loom: {desc: 'Weaves wool from sky'},
+          starloom: {desc: 'Knits with starlight'},
+          locked: 'Unlocks at level {n}', rate: '+{n}/s'
+        },
+        buy: {max: 'Max'},
+        upgrade: {desc: '{helper}: x2 wool', tapDesc: 'Taps: +2% of wool/s', none: 'More upgrades soon'},
+        prize: {
+          kind: {field: 'Field', fence: 'Fence'},
+          owned: 'In your bed', buy: 'Get it',
+          stone: {desc: 'Cosy rocks for sheep to hop'},
+          hilltop: {desc: 'A breezy field to sleep on'},
+          hedge: {desc: 'A leafy fence for night hops'},
+          pond: {desc: 'A still pond for your nights'},
+          log: {desc: 'A woodsy fence for dreaming'},
+          moongate: {desc: 'Sheep hop through the moon'}
+        },
+        badge: {
+          how: {
+            total: 'Make {n} wool in all', own: 'Own {n} {helper}',
+            lamb: 'Own {n} {helper}', dog: 'Own {n} {helper}', shearer: 'Own {n} {helper}', wheel: 'Own {n} {helper}',
+            mill: 'Own {n} {helper}', barn: 'Own {n} {helper}', loom: 'Own {n} {helper}', starloom: 'Own {n} {helper}',
+            golds: 'Catch {n} gold sheep', seasons: 'Play through {n} seasons', taps: 'Tap {n} times', flies: 'Catch {n} fireflies'
+          },
+          count: '{n} of {m}'
+        }
+      },
+      tab: {helpers: 'Helpers', upgrades: 'Upgrades', prizes: 'Prizes', badges: 'Badges'},
+      sack: {title: 'Morning wool!', away: 'Away for {h:mm}', rested: 'Well rested x2', tap: 'Tap to collect'},
+      basket: {title: 'Daily basket', day: 'Day {n} of 7', slept: 'You slept, so extra wool!', notslept: 'Sleep tonight for more'},
+      toast: {
+        vol: 'Sound: {lv}',
+        const: 'New stars: {name}',
+        badge: {title: '{name}', sub: 'Badge earned!'},
+        level: {title: 'Farm level {n}!', sub: '{feature} unlocked'},
+        milestone: '{helper}: x2 wool!',
+        prize: {title: '{name}', sub: 'Now in your bed tonight'},
+        season: {title: '{season} is here!', sub: 'New festival'},
+        gold: {bag: 'Lucky bag!', rush: 'Wool rush!', frenzy: 'Tap frenzy!'},
+        shut: 'Shh, the farm sleeps'
+      },
+      tour: {
+        pick: {moon: 'Pick a moon, then Sleep', bed: 'Swipe for a new field', farm: 'Your farm wakes by day'},
+        farm: {
+          tap: 'Tap the sheep for wool!\nEvery tap counts',
+          buy: 'Buy a little lamb\nIt makes wool for you',
+          quest: 'Finish quests for wool',
+          goal: 'Save up for a new fence',
+          upgrades: 'Upgrades double your\nhelpers. Treat them!',
+          gold: 'A gold sheep trots by!\nTap it for a treat',
+          combo: 'Tap quickly to build\na cosy combo',
+          festival: 'Festival time!\nWin it for a rosette',
+          badges: 'Each badge adds a\nlittle extra wool'
+        }
+      }
+    },
     slips: [                              // numbers only (spec 1: the only words are the title and the goodnight line)
       {kind: 'skip', shown: '{n+2}'},
       {kind: 'repeat', shown: '{n} {n}'},

@@ -188,6 +188,8 @@ window.BB = window.BB || {};
     if (on) { shine(-3.5, -7, 2, 1.2); [[-13, -9], [13, -9], [0, -16.5]].forEach(([a, b]) => ln([[a * 0.92, b * 0.92], [a, b]], K.butterSh, 2.4)); }
     else { shut(-2.4, -3.5, 1.2); shut(2.4, -3.5, 1.2); } });
   reg('alwaysNight', () => { sun(-4, 2, 7); moonShape(5, -3, 9, 0.25, false, true); });
+  // Breathe with Puff (comfort toggle): Puff lying asleep on its soft ring, a little breath puff rising from the mouth
+  reg('puff', () => { c.save(); c.globalAlpha *= 0.85; ell(0, 11.5, 15.5, 3.6, 0, null, 2.2, K.butter); c.restore(); curled(-2, 3, 1, {}); cloud([[10.5, -9, 1.9], [13, -10.2, 1.5], [11.6, -12, 1.4]], K.cream, 1.6); });
   reg('breathSheep', () => { sheep({x: -1, y: 5, s: 0.82, sleep: true}); c.setLineDash([]); ln([[-11, -10], [-7, -13], [-3, -10], [1, -13], [5, -10]], K.sky, 2.6); });
   // fences
   reg('fencePicket', () => { rr(-13, -1, 26, 4, 2, K.wood); fencePosts(4, -11, K.cream); rr(-13, 4, 26, 4, 2, K.wood); });

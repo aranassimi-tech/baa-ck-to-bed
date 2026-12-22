@@ -5,6 +5,19 @@
 // Until art.js sets BB.art.v11 (it draws view.dream, jar, sun and sheep.kind/ring), a plain fallback draws dream stars and the jar.
 (function (B) {
   const U = B.ui, JR = B.TUNE.play.jar, DRIFT = 0.6;   // view.drift reaches 1 at DRIFT of the night
+  // back (the Director, 22 Dec 2026): a calm moonBack top-left; a tap shows "Hold to go back" and a ring; holding BK.ms leaves the night:
+  // B.night.quit() (nothing counted), out of fullscreen, Wake Lock off, sound off. Alpha fades with drift, never under BK.a1.
+  const BK = {x: 11, y: 12, r: 8, hit: 11, ms: 800, a0: 0.55, a1: 0.22};
+  let bh = null, hint = 0;   // bh: the hold {t, id}; hint: when the words were last shown
+  function back(u, v, now) {
+    const c = u.ctx, d = Math.max(0, Math.min(1, v.drift || 0)), a = Math.max(BK.a1, BK.a0 * (1 - 0.6 * d)) * (1 - (v.fade || 0) * 0.5), k = bh ? Math.min(1, (now - bh.t) / BK.ms) : 0;
+    c.save(); c.globalAlpha = a; u.circle(BK.x, BK.y, BK.r, 'rgba(42,37,71,.75)', ['#514a7a', 0.6]); u.icon('moonBack', BK.x, BK.y, 11); c.restore();
+    if (k > 0) { c.save(); c.globalAlpha = Math.max(a, 0.5); c.beginPath(); c.arc(BK.x, BK.y, BK.r + 1.6, -Math.PI / 2, -Math.PI / 2 + k * 2 * Math.PI);
+      c.strokeStyle = '#d8cfee'; c.lineWidth = 1; c.lineCap = 'round'; c.stroke(); c.restore(); }
+    const h = hint ? now - hint : 1e9; if (h < 2500 || bh) { const ha = bh ? 1 : Math.min(1, h / 200, (2500 - h) / 500);
+      U.say(u, U.T('night.back', 'Hold to go back'), BK.x + BK.r + 3, BK.y, {style: 'night', color: '#d8cfee', size: 5, align: 'left', a: Math.max(a, 0.55) * ha, max: 90}); }
+  }
+  function quit() { if (!B.night.quit()) return; document.body.classList.remove('run'); B.lock && (B.lock.unfull && B.lock.unfull(), B.lock.wakeOff && B.lock.wakeOff()); B.sound && B.sound.stop && B.sound.stop(); }
   let t0 = 0, tour = 0, sp = null;   // sp = {kind, t}: the tour pulse on a new special
   B.on('special', e => { const sv = B.save.get(); if (sv.toursSeen.indexOf(e.kind) >= 0) return;
     sp = {kind: e.kind, t: Date.now()}; B.save.set({toursSeen: sv.toursSeen.concat(e.kind)}); });
@@ -40,16 +53,37 @@
     (v.nums || []).forEach(n => { if (!(n.a > 0)) return; const sz = 8.7, h = u.textW(n.text, {size: sz}) / 2 + 1;
       u.text(n.text, Math.max(h, Math.min(B.W - h, n.x)), n.y, {size: sz, color: col, out, a: n.a * k}); });
   }
+  // night words (docs/text-plan.md 6): the goodnight line types in, low centre, in the night ink; on the first night only, a soft hint at
+  // p 0.02-0.1. Alpha = dim x 0.8 x comfort dimmer x (1 - fade); from p 0.4 nothing but numbers and the goodnight line.
+  function words(u, v) {
+    const k = (v.dim == null ? 1 : v.dim) * 0.8 * (v.dimmer || 1) * (1 - (v.fade || 0)), d = Math.max(0, Math.min(1, v.drift == null ? v.p || 0 : v.drift));
+    const col = (B.mix || ((a, b) => b))('#d8cfee', '#8a86b8', d), sv = B.save.get(), p = v.p || 0;
+    if (!sv.nights && p >= 0.02 && p < 0.1) { const a = Math.min(1, (p - 0.02) / 0.02, (0.1 - p) / 0.03);
+      U.say(u, U.T('night.first', 'Tap softly, if you like'), B.W / 2, 92, {style: 'night', color: col, size: 5, a: k * a, max: 120}); }
+    const L = v.line; if (!(L && L.text && L.a > 0)) return;
+    const st = B.night.state && B.night.state(), full = (st && st.lineTxt) || L.text, o = {size: 6, weight: 700}, rows = [''];
+    String(full).split(' ').forEach(w => { const t = rows[rows.length - 1] ? rows[rows.length - 1] + ' ' + w : w; if (u.textW(t, o) > 118 && rows[rows.length - 1]) rows.push(w); else rows[rows.length - 1] = t; });
+    let left = L.text.length; const a = Math.min(1, L.a / 0.35) * k;   // rows of the full line, filled as letters arrive, so nothing shifts
+    rows.forEach((r, i) => { const n = Math.max(0, Math.min(r.length, left)); left -= r.length + 1; if (!n) return;
+      const x0 = B.W / 2 - u.textW(r, o) / 2; u.text(r.slice(0, n), x0, 120 + i * 8.5, {size: 6, weight: 700, color: col, align: 'left', a}); });
+  }
+  let lv = null;   // the last view, for cap()
   U.play = {
-    enter(now) { t0 = now; tour = B.save.get().nights ? 0 : now; },
+    up(p, now, id) { if (bh && (id == null || bh.id == null || bh.id === id)) bh = null; },
+    move(p, now, id) { if (bh && (id == null || bh.id === id) && Math.hypot(p.x - BK.x, p.y - BK.y) > BK.hit + 6) bh = null; },
+    back: () => BK, quit: () => quit(),
+    enter(now) { bh = null; hint = 0; t0 = now; tour = B.save.get().nights ? 0 : now; },
+    // frame rate (the calm night needs no 60 fps; battery in bed): 30 fps, 20 once dim and drifting; after the first minute, once dim, 1.5x density
+    cap(now) { const v = lv; if (!v || v.stage !== 'run' || now - t0 < 800) return 0; const st = B.night.state(), el = st ? st.el : 0, lo = (v.drift || 0) >= 0.5;
+      if (B.dprCap) B.dprCap(lo && el > 60000 ? 1.5 : 2); return lo ? 50 : 33; },
     draw(x, now) {
-      const v = B.night.tick(now);
+      const v = lv = B.night.tick(now);
       if (v.stage === 'black') return v;
       if (v.drift == null) v.drift = B.smooth(0, (B.TUNE.night && B.TUNE.night.driftEnd) || DRIFT, v.p || 0);   // 0 colourful sunset -> 1 dark, by ~60% of the night
       if (v.dimmer == null) v.dimmer = U.dimK();   // comfort dim (9.7): art multiplies the scene by view.dimmer; older art, a black overlay
-      const hi = !!B.ui2, va = hi ? Object.assign({}, v, {nums: []}) : v;   // numbers go to the hi-res layer: crisp, the same fade
+      const hi = !!B.ui2, va = hi ? Object.assign({}, v, {nums: [], line: {text: '', a: 0}}) : v;   // numbers go to the hi-res layer: crisp, the same fade
       if (B.art && B.art.draw) { try { B.art.draw(x, va); } catch (e) { own(x, va); } } else own(x, va);
-      if (hi) nums(B.ui2, v);
+      if (hi) { nums(B.ui2, v); words(B.ui2, v); }
       if (!U.art13()) U.dimmer(x, v.dimmer);
       if (!(B.art && B.art.v11)) extra(x, v);
       if (sp) { const o = sp.kind === 'dream' ? v.dream && v.dream[0] : v.sheep && v.sheep.kind === sp.kind ? {x: v.sheep.x, y: v.sheep.y - 6} : null;
@@ -61,10 +95,12 @@
         const k = Math.sin(Math.PI * (now - tour) / 12000) * (0.5 - 0.5 * Math.cos((now - tour) / 3000 * 2 * Math.PI));
         pulse(x, B.W / 2, U.GROUND + 30, k, v.dim);
       }
+      if (B.ui2) back(B.ui2, v, now); if (bh && now - bh.t >= BK.ms) { bh = null; quit(); return v; }
       U.fadeIn(x, t0, now);
       B.sound && B.sound.setLevel && B.sound.setLevel(v.dim * (1 - v.fade));
       return v;
     },
-    tap(p, now) { tour = 0; B.night.tap(Math.max(0, Math.min(B.W, p.x)), Math.max(0, Math.min(B.H, p.y)), now); }
+    tap(p, now, id) { if (Math.hypot(p.x - BK.x, p.y - BK.y) <= BK.hit) { bh = {t: now, id}; hint = now; return; }   // the back button: hold, never a tap
+      tour = 0; B.night.tap(Math.max(0, Math.min(B.W, p.x)), Math.max(0, Math.min(B.H, p.y)), now); }
   };
 })(window.BB);

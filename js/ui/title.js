@@ -48,6 +48,18 @@ window.BB = window.BB || {};
       x.globalAlpha = 1; });
   };
   U.dimmer = (x, k) => { if (!(k < 1)) return; x.globalAlpha = 1 - k; x.fillStyle = '#000'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; };
+  // words (docs/text-plan.md): U.T('pick.min', '{m} min', {m: 20}) reads B.TEXT.ui.pick.min (Wren), else the fallback; {k} filled from vars
+  U.T = (key, fb, v) => { let o = B.TEXT && B.TEXT.ui; for (const k of String(key).split('.')) o = o && typeof o === 'object' ? o[k] : undefined;
+    const s = typeof o === 'string' ? o : fb == null ? '' : String(fb); return v ? s.replace(/\{(\w+(?::\w+)?)\}/g, (m, k) => v[k] != null ? v[k] : m) : s; };
+  // U.say(u, str, x, y, o): ui2 text that never clips: shrinks to o.max width (to 90% of its size, then further if it must) and stays on screen
+  // o.style 'scene' (cream, brown outline) | 'card' (brown ink) | 'soft' (second line) | 'button' (o.sh = the button's dark shade) | 'night'
+  U.STY = {scene: {color: '#fff4e0', out: '#6b4430', weight: 900}, card: {color: '#5a3a2e', weight: 800}, soft: {color: '#9a7662', weight: 700},
+    button: {color: '#fffaf0', weight: 900}, night: {color: '#8a86b8', weight: 700}};
+  U.say = (u, str, x, y, o) => { if (!u || !str) return 0; o = Object.assign({size: 5}, U.STY[o && o.style] || {}, o);
+    if (o.style === 'button') o.out = o.sh || '#a83c5e';
+    const mw = Math.min(o.max || B.W - 4, B.W - 4); let w = u.textW(str, o); if (w > mw) { o.size *= mw / w; w = mw; }
+    const al = o.align || 'center', h = al === 'center' ? w / 2 : 0, x0 = al === 'center' ? Math.max(2 + h, Math.min(B.W - 2 - h, x)) : al === 'left' ? Math.max(2, Math.min(B.W - 2 - w, x)) : Math.max(2 + w, Math.min(B.W - 2, x));
+    return u.text(str, x0, y, o); };
   U.undim = fn => {   // run fn with the comfort dim off (title and pick stay bright; the dim toggle is for the night only)
     const c0 = B.comfort; if (typeof c0 !== 'function' || !c0().dim) return fn();
     B.comfort = () => Object.assign({}, c0(), {dim: false}); try { return fn(); } finally { B.comfort = c0; } };
@@ -102,6 +114,10 @@ window.BB = window.BB || {};
     each(1.3, {color: 'rgba(74,36,60,.35)', out: 'rgba(74,36,60,.35)'});   // the drop, then every outline, then the cream faces, so letters never cover each other
     each(0, {color: K.line || '#6b4430', out: K.line || '#6b4430'}); each(0, {color: K.cream || '#fff4e0'});
     c.restore();
+    c.save(); c.globalAlpha = ti * Math.min(1, Math.max(0, (el - T.titleIn * 0.6) / 600));   // the tagline settles in after the logo
+    U.say(u, U.T('title.tag', 'Count sheep. Drift off.'), TI.x, TI.y + 13, {style: 'scene', size: 5.3, max: 120}); c.restore();
+    if (el > 2000 && !out) { const b = 0.5 + 0.5 * Math.sin((el - 2000) / 2400 * 2 * Math.PI - Math.PI / 2); c.save(); c.globalAlpha = 0.8 * (0.55 + 0.45 * b);
+      U.say(u, U.T('title.tap', 'Tap to begin'), SHEEP.x, SHEEP.y - 16, {style: 'scene', size: 4.7, max: 110}); c.restore(); }
     if (el > 2000 && !out) { const k = ((el - 2000) % 2400) / 2400, a = Math.sin(k * Math.PI);   // tour: a soft round tap ripple breathes under the sheep
       c.globalAlpha = 0.6 * a; u.round(SHEEP.x - 8 - 5 * k, SHEEP.y + 2 - 2 - 1.5 * k, 16 + 10 * k, 4 + 3 * k, 4, null, [K.cream || '#fff4e0', 0.8]); c.globalAlpha = 1; }
   }

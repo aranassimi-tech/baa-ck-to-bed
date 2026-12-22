@@ -13,10 +13,10 @@
   const DAY = {cream: '#fff4e0', creamSh: '#f3dfbf', card: '#fffaf0', butter: '#ffd873', butterSh: '#e8b24a', peach: '#ffb38a', rose: '#f48fb1', berry: '#d4577a',
     berrySh: '#a83c5e', lilac: '#b9a3e3', plum: '#4a3461', night: '#3b2f66', mint: '#8fd6a8', leaf: '#4fae6c', leafSh: '#2f7d4b', sky: '#8fcbf2', ink: '#5a3a2e',
     inkSoft: '#9a7662', line: '#6b4430', off: '#e6d6c0', offInk: '#a89482', red: '#e8574a', moon: '#fff1c4', sh: 'rgba(74,36,60,.28)', track: 'rgba(90,58,46,.14)',
-    hi: 'rgba(255,255,255,.35)', btnInk: '#fffaf0', wood: '#5a3a2e', veil: '#3b2a20', wool: '#fffaf0', pop: '#fff4e0', popOut: '#6b4430', rate: '#2f7d4b'};
+    hi: 'rgba(255,255,255,.35)', btnInk: '#fffaf0', wood: '#5a3a2e', veil: '#3b2a20', wool: '#fffaf0', pop: '#fff4e0', popOut: '#6b4430', rate: '#2f7d4b', x2: '#d4577a'};
   const NIGHT = Object.assign({}, DAY, {cream: '#2a2547', creamSh: '#221e3c', card: '#332d55', line: '#514a7a', ink: '#d8cfee', inkSoft: '#9a92c0', off: '#3a345e',
     offInk: '#7a74a0', butter: '#d9b85a', butterSh: '#a8893e', leaf: '#3e8a58', leafSh: '#2a5e3e', berry: '#b04a6a', berrySh: '#7e3450', rose: '#b86a88', red: '#c84a40',
-    btnInk: '#d8cfee', hi: null, sh: 'rgba(10,8,30,.45)', track: 'rgba(216,207,238,.12)', wood: '#1c1934', veil: '#0c0e24', wool: '#d8d2c4', pop: '#d8cfee', popOut: '#2a2547', rate: '#8ad898'});
+    btnInk: '#d8cfee', hi: null, sh: 'rgba(10,8,30,.45)', track: 'rgba(216,207,238,.12)', wood: '#1c1934', veil: '#0c0e24', wool: '#d8d2c4', pop: '#d8cfee', popOut: '#2a2547', rate: '#8ad898', x2: '#f6a0c0'});
   const part = now => { try { return B.farm.dayPhase(now).part; } catch (e) { return 'day'; } };
   const pal = now => part(now) === 'night' ? NIGHT : DAY;
   let P0 = DAY;
@@ -66,15 +66,15 @@
   const SID = id => 'season' + String(id || 'spring').charAt(0).toUpperCase() + String(id || 'spring').slice(1);
   const KID = {spring: 'flowerCrown', summer: 'sunHat', autumn: 'acornCap', winter: 'bobbleHat'};
   const QID = id => { const k = String(id || '').split(':')[0]; return {own: 'questBuy', milestone: 'questBuy', upgrades: 'questBuy', taps: 'questTap', combo: 'questTap', crits: 'questTap',
-    gold: 'questCatch', flies: 'questCatch', earn: 'questEarn', rate: 'questEarn', sack: 'woolSack', basket: 'basket'}[k] || 'questTap'; };
+    gold: 'questCatch', flies: 'firefly', earn: 'questEarn', rate: 'questEarn', sack: 'woolSack', basket: 'basket'}[k] || 'questTap'; };
   const FID = {golden: 'goldSheep', upgrades: 'shears', basket: 'basket', festival: 'rosette'};
   // ---- layout (logical px) ----
   const HUD = {back: {x: 2, y: 3, w: 19, h: 19, cx: 11.3, cy: 12.7, r: 8.7}, wool: {x: 23.3, y: 4, w: 82.7, h: 18.7}, level: {x: 109, y: 3.5, w: 19.5, h: 19.5, cx: 118.7, cy: 13.3, r: 8.8},
     quest: [0, 1, 2].map(i => ({cx: 11.3 + i * 19.3, cy: 33.3, r: 8, x: 2.8 + i * 19.3, y: 24.8, w: 17, h: 17})), season: {cx: 69.3, cy: 33.3, r: 8, x: 60.8, y: 24.8, w: 17, h: 17},
     combo: {x: 86.5, y: 27.3, w: 39, h: 12.7}, yarn: {x: 33.3, y: 13.3}};
   const TABS = ['helpers', 'upgrades', 'prizes', 'badges'], TICO = {helpers: 'tabHelpers', upgrades: 'tabUpgrades', prizes: 'tabPrizes', badges: 'tabBadges'};
-  const G0 = {x: 4, y: 130.7, w: 122, h: 17.3}, PN = {x: 2.7, y: 151.3, w: 124.7, h: 91.3}, TB = {y: 244.7};
-  const Z = op => ({field: {y0: 43, y1: op ? 130 : 223}, goal: Object.assign({}, G0, {y: op ? G0.y : 225.3}), panel: PN,
+  const G0 = {x: 4, y: 130.4, w: 122, h: 18.7}, PN = {x: 2.7, y: 151.3, w: 124.7, h: 91.3}, TB = {y: 244.7};
+  const Z = op => ({field: {y0: 43, y1: op ? 130 : 223}, goal: Object.assign({}, G0, {y: op ? G0.y : 224.6}), panel: PN,
     tabs: TABS.map((id, i) => ({id, x: i * 32.5, y: TB.y, w: 32.5, h: B.H - TB.y}))});
   const AL = (v21() && FA().L) || {}, SPOT = (AL.field && AL.field.spots) || null;
   const inR = (p, r, pad) => { pad = pad || 0; return p.x >= r.x - pad && p.x < r.x + r.w + pad && p.y >= r.y - pad && p.y < r.y + r.h + pad; };
@@ -90,10 +90,10 @@
     pops.push({x: x + (near ? (near % 2 ? 7 : -7) : 0), y: y - 5 * Math.min(2, near), s, t: now, t0: now, v: o.n, crit: !!o.crit, k: o.k || 2, col: o.col, dx: Math.random() * 6 - 3});
     const M = (F21.pops && F21.pops.max) || 8; while (pops.length > M) pops.shift(); }
   function burst(kind, o) { bursts.push(Object.assign({kind, t: Date.now(), x: 65, y: 80}, o || {})); if (bursts.length > 3) bursts.shift(); }
-  function toast(s) { if (s) toasts = [{s, t: Date.now()}]; }
+  function toast(s, sub, icon) { if (s) toasts.push({s: String(s), sub: sub || '', icon: icon || null, t: 0}); }   // queued, one at a time
   function flyFrom(x, y, n) { const now = Date.now(); n = n || 1; for (let i = 0; i < n; i++) flies.push({x: x + (n > 1 ? Math.random() * 16 - 8 : 0), y: y + (n > 1 ? Math.random() * 6 - 3 : 0), t: now + i * (n > 1 ? 60 : 0), d: n > 1 ? 750 : 450}); }
   function setTab(id, force) { if (!force && id === tab && open) { open = false; return; } tab = id; open = true; seen('tab:' + id); }
-  const FK = U.FK = {pal, stk, disc, bar, ring, t, ic, hasIc, alpha, scl, pill, pScale, juice, starNum, badge, T, f, fmt, fmtR, inR, hit, HID, SID, KID, QID, FID, mode: 1, seen, pop, burst, toast, flyFrom,
+  const FK = U.FK = {pal, stk, disc, bar, ring, t, ic, hasIc, alpha, scl, pill, pScale, juice, starNum, badge, T, TX, TX2, fit, wrap, f, fmt, fmtR, inR, hit, HID, SID, KID, QID, FID, mode: 1, seen, pop, burst, toast, flyFrom,
     P: () => P0, modal: m => { modal = m ? Object.assign({t: Date.now()}, m) : null; }, press: doPress,
     at: (k, x, y) => { AT[k] = {x, y}; }, tours: () => (fs() && fs().tours) || [], tab: () => tab, go: id => setTab(id, true), scrollTo: (id, y) => { scr[id] = Math.max(0, y); },
     card: (now, t1, X, Y, W, H, x) => cardFrame(now, t1, X, Y, W, H, x), veil: (x, k) => veil(x, k)};
@@ -160,51 +160,79 @@
     if (g) { const q = evPos(g, z); if (Math.hypot(p.x - q.x, p.y - q.y) < 13) { const r = f('catchGolden', null, now);
       if (r) { burst(r.kind, {x: q.x, y: q.y}); const G = F21.gold || {};
         if (r.n) { pop(q.x, q.y - 8, '+' + fmt(r.n), {k: 3, col: P0.butter}); flyFrom(q.x, q.y, 6); } else pop(q.x, q.y - 8, 'x' + (r.kind === 'rush' ? G.rushMul : G.frenzyMul), {k: 3, col: P0.butter});
-        const tx = (B.TEXT && B.TEXT.farm && B.TEXT.farm[g.kind === 'star' ? 'night' : 'day']) || []; toast(tx[g.kind === 'star' ? 1 : 0]); }
+        toast(TX('toast.gold.' + r.kind, {bag: 'Lucky bag!', rush: 'Wool rush!', frenzy: 'Tap frenzy!'}[r.kind] || ''), '', g.kind === 'star' ? 'shootingStar' : 'goldSheep'); }
       return true; } }
     const sm = f('smalls', [], now), i = sm.findIndex(s => Math.hypot(p.x - s.x, p.y - s.y) < 9);
     if (i >= 0) { const s = sm[i], n = f('catchSmall', 0, i, now); if (n) { pop(s.x, s.y - 6, '+' + fmt(n), {k: 1.5}); flyFrom(s.x, s.y, 1); } return true; }
     return false;
   }
+  // ---- words (docs/text-plan.md): BB.TEXT.ui by key (nested, as Wren wrote it), then BB.TEXT.farm, then Uma's draft; {n} {name} ... filled in ----
+  const look = k => { const u = B.TEXT && B.TEXT.ui; if (!u) return null; if (u[k] != null) return u[k]; let o = u; for (const p of String(k).split('.')) { if (o == null || typeof o !== 'object') return null; o = o[p]; } return o; };
+  const fill = (s, v) => v ? String(s).replace(/\{([\w]+)(?::[^}]*)?\}/g, (m, k) => v[k] != null ? v[k] : m) : String(s);
+  function TX(keys, fb, v) { const L = Array.isArray(keys) ? keys : [keys]; for (const k of L) { const s = look(k); if (typeof s === 'string' && s) return fill(s, v); } return fill(fb == null ? '' : fb, v); }
+  // two-line slots (toasts): {title, sub} objects, or one string with \n
+  function TX2(key, fb, v) { const o = look(key); if (o && typeof o === 'object' && (o.title || o.sub)) return [fill(o.title || '', v), fill(o.sub || '', v)];
+    const s = TX(key, fb, v).split('\n'); return [s[0] || '', s[1] || '']; }
+  const HN = id => T('helpers', id) || id; FK.HN = HN;
+  // fit: shrink up to 15% to fit mw, then trim with an ellipsis (nothing is clipped); wrap: lines that fit mw (max n)
+  function fit(s, X, Y, sz, mw, col, al, o) { o = o || {}; s = String(s); const u = u2(), wt = o.weight || 800; let z = sz, w = u.textW(s, {size: z, weight: wt});
+    if (w > mw) { z = Math.max(sz * 0.85, sz * mw / w); w = u.textW(s, {size: z, weight: wt}); }
+    if (w > mw) { while (s.length > 1 && u.textW(s + '…', {size: z, weight: wt}) > mw) s = s.slice(0, -1); s = s.replace(/\s+$/, '') + '…'; }
+    return t(s, X, Y, z, col, al, Object.assign({weight: wt}, o)); }
+  function wrap(s, mw, sz, wt, n) { const u = u2(), out = []; String(s).split('\n').forEach(par => { let ln = '';
+      par.split(' ').forEach(wd => { const tr = ln ? ln + ' ' + wd : wd; if (!ln || u.textW(tr, {size: sz, weight: wt || 700}) <= mw) ln = tr; else { out.push(ln); ln = wd; } }); out.push(ln); });
+    return out.slice(0, n || 2); }
+  // scene words: cream with a brown outline over the sky and field
+  const sceneT = (s, X, Y, sz, mw, o) => fit(s, X, Y, sz, mw || 120, P0 === NIGHT ? NIGHT.ink : DAY.cream, 'center', Object.assign({out: P0 === NIGHT ? NIGHT.cream : DAY.line, weight: 900}, o || {}));
+  const QDEF = {own: 'Flock', milestone: 'Grow', taps: 'Taps', combo: 'Combo', crits: 'Fluff', gold: 'Gold', flies: 'Flies', upgrades: 'Ups', earn: 'Wool', rate: 'Speed', sack: 'Sack', basket: 'Basket'};
+  const QGOAL = {own: 'Own {n} {helper}', milestone: 'Get {helper} to {n}', taps: 'Tap {n} times', combo: 'Reach a {n} tap combo', crits: 'Get {n} super fluffs', gold: 'Catch {n} gold sheep',
+    flies: 'Catch {n} fireflies', upgrades: 'Buy {n} upgrades', earn: 'Earn {n} wool', rate: 'Reach {n} wool/s', sack: 'Open the morning sack', basket: 'Open the daily basket'};
+  const qk = id => String(id || '').split(':'), qTag = id => { const k = qk(id)[0]; return TX('farm.quest.' + k + '.tag', QDEF[k] || k); };
+  const qGoal = q => { const k = qk(q.id); return TX('farm.quest.' + k[0] + '.goal', QGOAL[k[0]] || '', {n: fmt(k[0] === 'combo' && q.h ? q.h : q.goal || 0), helper: HN(k[1] || 'lamb')}); };
+  const SDEF = {spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter'};
+  const FNAME = k => k === 'golden' ? TX('farm.feat.golden', 'Gold sheep') : k === 'basket' ? TX('basket.title', 'Daily basket') : k === 'festival' ? TX('farm.feat.festival', 'Festivals') : k === 'upgrades' ? TX('tab.upgrades', 'Upgrades') : HN(k);
   // ---- HUD (ui2) ----
   function hud(now) {
     const P = P0, H = HUD, b = H.back; juice('back', b.cx, b.cy, now, () => { disc(b.cx, b.cy, b.r, P.night, {line: P.line}); ic('moonBack', b.cx, b.cy, 11); }, 2 * b.r);
     const w = H.wool, s = 1 + 0.08 * Math.max(0, 1 - (now - bump) / 120), cy = w.y + w.h / 2;
     juice('wool', w.x + w.w / 2, cy, now, () => { stk(w.x, w.y, w.w, w.h, w.h / 2, P.cream, {hi: true}); scl(H.yarn.x, H.yarn.y, s, () => ic('yarn', H.yarn.x, H.yarn.y, 11.3));
-      t(fmt(shown), w.x + 19.4, cy - 2.2, 9.5, P.ink, 'left', {weight: 900}); t('+' + fmtR(f('rate', 0)) + '/s', w.x + 19.4, cy + 5, 5, P.rate, 'left'); }, w.w, w.h);
+      fit(fmt(shown), w.x + 19.4, cy - 2.2, 9.5, w.w - 24, P.ink, 'left', {weight: 900}); fit(TX('farm.rate', '+{n}/s', {n: fmtR(f('rate', 0))}), w.x + 19.4, cy + 5, 5, w.w - 24, P.rate, 'left'); }, w.w, w.h);
     const L = H.level, lv = f('level', 1), xp = f('xp', {xp: 0, at: 0, next: null}), xk = xp.next ? (xp.xp - xp.at) / Math.max(1, xp.next - xp.at) : 1;
     juice('level', L.cx, L.cy, now, () => { disc(L.cx, L.cy, L.r, P.cream); ring(L.cx, L.cy, L.r - 1.3, xk, P.leaf, 1.2); ic('levelStar', L.cx, L.cy, 12); starNum(lv, L.cx, L.cy + 0.5, 5); }, 2 * L.r);
     const qs = f('quests', []);
     H.quest.forEach((r, i) => { const q = qs[i]; if (!q) return; const dn = !!q.done, by = dn ? -Math.abs(Math.sin(now / 260 + i)) * 1.2 : 0;
       juice('q' + i, r.cx, r.cy, now, () => { disc(r.cx, r.cy + by, r.r, dn ? P.butter : P.cream, {sh: 1}); ring(r.cx, r.cy + by, r.r - 1.2, dn ? 1 : (q.n || 0) / Math.max(1, q.goal || 1), dn ? P.butterSh : P.leaf, 1.2);
-        ic(QID(q.id), r.cx, r.cy + by, 9.5, dn ? 'on' : 'off'); }, 2 * r.r); AT['quest:' + i] = {x: r.cx, y: r.cy}; });
+        ic(QID(q.id), r.cx, r.cy + by, 9.5, dn ? 'on' : 'off'); }, 2 * r.r); sceneT(qTag(q.id), r.cx, r.cy + 10.6, 4.7, 18.6); AT['quest:' + i] = {x: r.cx, y: r.cy}; });
     const se = H.season, sn = f('season', {id: 'spring'}, now), fe = f('festival', null, now);
     juice('season', se.cx, se.cy, now, () => { disc(se.cx, se.cy, se.r, P.cream, {sh: 1}); ic(SID(sn.id), se.cx, se.cy, 10); }, 2 * se.r); badge('season', se.cx + 6, se.cy - 6, fe && fe.done && !fe.claimed ? 1 : 0, now);
+    sceneT(TX('farm.season.tag.' + sn.id, SDEF[sn.id] || sn.id), se.cx, se.cy + 10.6, 4.7, 22);
     // combo meter: slides in with the first tap of a run, slides out 1.5 s after the last
     const c = f('combo', {n: 0, mul: 1, tier: 0}, now), q = now - lastTap;
     if (lastTap && q < 1750 && (c.n || 0) > 0) { const kin = cl((now - runT) / 160), kout = q > 1500 ? 1 - (q - 1500) / 250 : 1, k = Math.min(kin, kout), e = 1 - (1 - k) * (1 - k), cb = H.combo, dx = (1 - e) * 44;
       alpha(k, () => { stk(cb.x + dx, cb.y, cb.w, cb.h, cb.h / 2, P.cream, {sh: 1}); bar(cb.x + dx + 4, cb.y + cb.h / 2 - 2, 17, 4, (c.n || 0) / ((F21.combo && F21.combo.max) || 50), P.berry);
-        t('x' + (Math.round((c.mul || 1) * 10) / 10).toFixed(1), cb.x + dx + 23, cb.y + cb.h / 2, 5.8, P.berry, 'left', {weight: 900}); }); }
+        fit(TX('farm.combo', 'x{n}', {n: (Math.round((c.mul || 1) * 10) / 10).toFixed(1)}), cb.x + dx + 23, cb.y + cb.h / 2, 5.8, 14, P.x2, 'left', {weight: 900}); }); }
     const bo = f('boosts', {rush: 0, frenzy: 0}, now), G = F21.gold || {};
     if (bo.rush > 0 || bo.frenzy > 0) { const k = bo.rush > 0 ? bo.rush / ((G.rushS || 30) * 1000) : bo.frenzy / ((G.frenzyS || 10) * 1000);
-      disc(11, 52, 7, P.cream, {sh: 1}); ring(11, 52, 6, k, P.butterSh, 1.2); ic(bo.rush > 0 ? 'rate' : 'questTap', 11, 52, 8); }
+      disc(11, 54, 7, P.cream, {sh: 1}); ring(11, 54, 6, k, P.butterSh, 1.2); ic(bo.rush > 0 ? 'rate' : 'questTap', 11, 54, 8); }
   }
-  // ---- goal bar: the next Sleep Mode prize (gift, bar, price); wiggles once affordable ----
+  // ---- goal bar: the next Sleep Mode prize (gift, its name, bar, price); wiggles once affordable ----
   function goalBar(now, z) {
     const r = z.goal, g = f('goal', null), P = P0; if (!g) return;
-    const can = (g.share || 0) >= 1, wg = can ? Math.sin(now / 90) * 0.12 * (Math.sin(now / 700) > 0.3 ? 1 : 0) : 0, cy = r.y + r.h / 2;
-    stk(r.x, r.y, r.w, r.h, r.h / 2, P.cream, {hi: true}); const c = u2().ctx;
-    juice('goal', r.x + 9.3, cy, now, () => { disc(r.x + 9.3, cy, 6.3, P.rose, {sh: 0}); c.save(); c.translate(r.x + 9.3, cy); c.rotate(wg); ic('gift', 0, 0, 9); c.restore(); }, 13);
-    bar(r.x + 18.7, cy - 2.7, 65, 5.3, g.share, P.leaf); if (can) alpha(0.35 + 0.3 * Math.sin(now / 300), () => u2().round(r.x + 20, cy - 2, 62, 1.6, 0.8, '#fffaf0'));
-    ic('yarn', r.x + 92.7, cy, 6.7); t(fmt(g.cost), r.x + 97.5, cy, 6, P.ink, 'left', {weight: 900}); AT.goal = {x: r.x + 9.3, y: cy};
+    const can = (g.share || 0) >= 1, wg = can ? Math.sin(now / 90) * 0.12 * (Math.sin(now / 700) > 0.3 ? 1 : 0) : 0, cy = r.y + r.h / 2, nm = T('prizes', g.id) || g.id;
+    stk(r.x, r.y, r.w, r.h, 8, P.cream, {hi: true}); const c = u2().ctx;
+    juice('goal', r.x + 9.3, cy, now, () => { disc(r.x + 9.3, cy, 6.6, P.rose, {sh: 0}); c.save(); c.translate(r.x + 9.3, cy); c.rotate(wg); ic('gift', 0, 0, 9.5); c.restore(); }, 14);
+    fit(can ? TX('farm.goalReady', '{name} is ready!', {name: nm}) : TX('farm.goal', 'Next prize: {name}', {name: nm}), r.x + 18.7, r.y + 5.6, 5, 70, can ? P.x2 : P.ink, 'left');
+    bar(r.x + 18.7, r.y + 10.4, 66, 4.7, g.share, P.leaf); if (can) alpha(0.35 + 0.3 * Math.sin(now / 300), () => u2().round(r.x + 20, r.y + 11, 63, 1.4, 0.7, '#fffaf0'));
+    ic('yarn', r.x + 93, cy, 6.7); fit(fmt(g.cost), r.x + 97.8, cy, 6, r.w - 99, P.ink, 'left', {weight: 900}); AT.goal = {x: r.x + 9.3, y: cy};
   }
   function badges() { const o = {}; TABS.forEach(id => { const tb = U.farmTabs[id]; o[id] = tb && tb.badge ? (tb.badge() || 0) : f('canAny', false, id) ? 1 : 0; }); return o; }
   function tabBar(now, z, bd) {
     const u = u2(), P = P0; u.round(-2, TB.y, B.W + 4, B.H - TB.y + 2, 0, P.wood); u.round(0, TB.y, B.W, 0.8, 0, P.line);
-    z.tabs.forEach(r => { const on = open && tab === r.id, cx = r.x + r.w / 2, cy = r.y + 11;
-      juice('tab:' + r.id, cx, cy, now, () => { if (on) stk(cx - 14.7, r.y - 2.5, 29.4, 19.5, 6.7, P.cream, {sh: 0, line: null});
-        alpha(on ? 1 : 0.8, () => ic(TICO[r.id], cx, cy - (on ? 1 : 0), on ? 12 : 10.5, on ? 'on' : 'off')); }, 26, 18);
-      badge('tab:' + r.id, cx + 9.5, r.y + 4.5, on ? 0 : bd[r.id], now); AT['tab:' + r.id] = {x: cx, y: cy}; });
+    z.tabs.forEach(r => { const on = open && tab === r.id, cx = r.x + r.w / 2, cy = r.y + 8;
+      juice('tab:' + r.id, cx, cy + 3, now, () => { if (on) stk(cx - 15, r.y - 2, 30, 21.5, 6.7, P.cream, {sh: 0, line: null});
+        alpha(on ? 1 : 0.85, () => ic(TICO[r.id], cx, cy - (on ? 0.5 : 0), on ? 10.5 : 9.5, on ? 'on' : 'off'));
+        fit(TX('tab.' + r.id, r.id[0].toUpperCase() + r.id.slice(1)), cx, r.y + 16.8, 4.7, 29, on ? P.ink : DAY.cream, 'center', {weight: 800, a: on ? 1 : 0.9}); }, 28, 20);
+      badge('tab:' + r.id, cx + 10, r.y + 3.5, on ? 0 : bd[r.id], now); AT['tab:' + r.id] = {x: cx, y: cy + 3}; });
   }
   // ---- panel (open on arrival); a tab module draws a fixed head and a scrolled body, all on ui2 ----
   function panel(now, z) {
@@ -232,88 +260,120 @@
     tufts.forEach(q => { const k = (now - q.t) / 650, tx = q.x + q.vx * k * 13, ty = q.y + q.vy * k * 13 + 9 * k * k; puff(tx, ty, 1.7 * (1 - 0.4 * k), 1 - k * k); });
     pops = pops.filter(p => now - p.t < PM);
     pops.forEach(p => { const k = (now - p.t) / PM, e = 1 - (1 - k) * (1 - k), a = k > 0.62 ? 1 - (k - 0.62) / 0.38 : 1, s = k < 0.12 ? 0.6 + 0.6 * k / 0.12 : k < 0.2 ? 1.2 - 0.2 * (k - 0.12) / 0.08 : 1;
-      const sz = p.k >= 3 ? 9.3 : p.k >= 2 ? 6.7 : 5.3, X = p.x + p.dx * e, Y = p.y - 14 * e - 4;
+      const sz = p.k >= 3 ? 9.3 : p.k >= 2 ? 6.7 : 5.3, X = Math.max(20, Math.min(110, p.x + p.dx * e)), Y = p.y - 14 * e - 4;
       scl(X, Y, s, () => t(p.s, X, Y, sz, p.col || P.pop, 'center', {out: P.popOut, a, weight: 900})); });
     flies = flies.filter(q => now - q.t < q.d);
-    const TX = HUD.yarn.x, TY = HUD.yarn.y;
+    const TX0 = HUD.yarn.x, TY0 = HUD.yarn.y;
     flies.forEach(q => { if (now < q.t) return; const k = (now - q.t) / q.d, e = k * k * (3 - 2 * k);
-      puff(q.x + (TX - q.x) * e, q.y + (TY - q.y) * e - 16 * Math.sin(Math.PI * e), 2 - 0.6 * e, 1); if (k > 0.9 && !q.hit) { q.hit = 1; bump = now; } });
-    toasts = toasts.filter(o => now - o.t < 2400);
-    toasts.forEach(o => { const k = (now - o.t) / 2400, a = Math.min(1, k * 6, (1 - k) * 4), w = Math.min(124, u2().textW(o.s, {size: 5.3}) + 10);
-      alpha(a, () => { stk(65 - w / 2, 45, w, 10, 5, P.cream, {sh: 1}); t(o.s, 65, 50, 5.3, P.ink); }); });
+      puff(q.x + (TX0 - q.x) * e, q.y + (TY0 - q.y) * e - 16 * Math.sin(Math.PI * e), 2 - 0.6 * e, 1); if (k > 0.9 && !q.hit) { q.hit = 1; bump = now; } });
+    // toasts: one cream pill under the HUD at a time (icon, title, sub line), 2.5 s each, queued
+    const TM = 2500; while (toasts.length && toasts[0].t && now - toasts[0].t >= TM) toasts.shift(); if (toasts.length > 4) toasts.splice(1, toasts.length - 4);
+    const o = toasts[0]; if (o) { if (!o.t) o.t = now; const k = (now - o.t) / TM, a = Math.min(1, k * 8, (1 - k) * 5), dy = -6 * Math.max(0, 1 - k * 8), u = u2();
+      const iw = o.icon ? 11 : 0, w = Math.min(124, Math.max(u.textW(o.s, {size: 5.3, weight: 800}), o.sub ? u.textW(o.sub, {size: 4.3, weight: 700}) : 0) + 10 + iw), h = o.sub ? 15 : 10.5, X = 65 - w / 2, Y = (bub1 && bub1[0] < 47 + h && bub1[1] > 47 ? bub1[1] + 2 : 47) + dy;
+      alpha(a, () => { stk(X, Y, w, h, 5.3, P.cream, {sh: 1}); if (o.icon) ic(o.icon, X + 7.5, Y + h / 2, 8);
+        const tx = X + 5 + iw, mw = w - 10 - iw; fit(o.s, tx + mw / 2, o.sub ? Y + 5 : Y + h / 2, 5.3, mw, P.ink); if (o.sub) fit(o.sub, tx + mw / 2, Y + 10.8, 4.3, mw, P.inkSoft, 'center', {weight: 700}); }); }
   }
-  // ---- tours: a sheep in the flock, then the first buy pill, then a quest ring, then the gift once affordable; one per new tab badge ----
+  // ---- tours: a speech bubble with a tail at the target (sheep, first buy pill, a quest ring, the gift), then one per feature as the level opens it ----
   function pulse(cx, cy, r, now) { const k = 0.5 + 0.5 * Math.sin(now / 380); alpha(0.45 + 0.5 * k, () => u2().circle(cx, cy, r + 1.5 * k, null, [P0.butter, 1.3])); }
+  let bub0 = null, bub1 = null;   // the tour bubble's rows this frame / last frame: the toast steps below it
+  function bubble(s, tx, ty, below, now) { const u = u2(), P = DAY, L = wrap(s, 112, 5.3, 800, 2), w = Math.min(122, Math.max(...L.map((l, i) => u.textW(l, {size: i ? 4.7 : 5.3, weight: i ? 700 : 800}))) + 9), h = L.length > 1 ? 15.5 : 10;
+    const bob = Math.sin(now / 500) * 0.6, X = Math.max(4, Math.min(126 - w, tx - w / 2)), Y = (below ? ty + 4 : ty - 4 - h) + bob, _b = (bub0 = [Y - 3, Y + h + 3]), c = u.ctx, ax = Math.max(X + 5, Math.min(X + w - 5, tx));
+    u.round(X, Y + 1.2, w, h, 5, P.sh); c.beginPath(); if (below) { c.moveTo(ax - 2.6, Y + 0.5); c.lineTo(ax, Y - 2.8); c.lineTo(ax + 2.6, Y + 0.5); } else { c.moveTo(ax - 2.6, Y + h - 0.5); c.lineTo(ax, Y + h + 2.8); c.lineTo(ax + 2.6, Y + h - 0.5); }
+    c.closePath(); c.fillStyle = P.cream; c.fill(); c.strokeStyle = P.line; c.lineWidth = 0.8; c.lineJoin = 'round'; c.stroke();
+    u.round(X, Y, w, h, 5, P.cream, [P.line, 0.8]); c.beginPath(); if (below) { c.moveTo(ax - 2.2, Y + 0.9); c.lineTo(ax + 2.2, Y + 0.9); } else { c.moveTo(ax - 2.2, Y + h - 0.9); c.lineTo(ax + 2.2, Y + h - 0.9); } c.strokeStyle = P.cream; c.lineWidth = 1.2; c.stroke();
+    L.forEach((l, i) => fit(l, X + w / 2, Y + (L.length > 1 ? 4.9 + i * 5.9 : h / 2), i ? 4.7 : 5.3, w - 6, i ? P.inkSoft : P.ink, 'center', {weight: i ? 700 : 800})); }
+  const TOUR = {tap: 'Tap the sheep for wool!\nEvery tap counts', buy: 'Buy a little lamb\nIt makes wool for you', quest: 'Finish quests for wool', goal: 'Save up for a new fence',
+    upgrades: 'Upgrades double your\nhelpers. Treat them!', gold: 'A gold sheep trots by!\nTap it for a treat', combo: 'Tap quickly to build\na cosy combo', festival: 'Festival time!\nWin it for a rosette', badges: 'Each badge adds a\nlittle extra wool'};
+  const tourT = k => TX('tour.farm.' + k, TOUR[k] || '');
+  let featQ = [], featT = 0;
   function tours(now, z, fl, bd) {
     if (modal) return; const tr = FK.tours();
-    if (tr.indexOf('t:flock') < 0) { const s = fl[Math.min(5, fl.length - 1)]; if (s) pulse(s.x, s.y - 5, 11, now); return; }
-    if (tr.indexOf('t:buy') < 0) { const tb = U.farmTabs.helpers, b = tb && tb.tourAt && open && tab === 'helpers' ? tb.tourAt() : null; if (b) { pulse(b.x, b.y, 10, now); return; } }
-    else if (tr.indexOf('t:quest') < 0 && f('quests', []).length) { const q = HUD.quest[0]; pulse(q.cx, q.cy, 9.5, now); if (!goalT) goalT = now; if (now - goalT > 8000) { seen('t:quest'); goalT = 0; } return; }
-    else if (tr.indexOf('t:goal') < 0) { const g = f('goal', null); if (g && g.share >= 1) { pulse(z.goal.x + 9.3, z.goal.y + z.goal.h / 2, 8, now); return; } }
-    z.tabs.forEach(r => { if (bd[r.id] > 0 && !(open && tab === r.id) && tr.indexOf('tab:' + r.id) < 0) pulse(r.x + r.w / 2, r.y + 11, 10, now); });
+    if (tr.indexOf('t:flock') < 0) { const s = fl[Math.min(5, fl.length - 1)]; if (s) { pulse(s.x, s.y - 5, 11, now); bubble(tourT('tap'), s.x, s.y + 3, true, now); } return; }
+    if (tr.indexOf('t:buy') < 0) { const tb = U.farmTabs.helpers, b = tb && tb.tourAt && open && tab === 'helpers' ? tb.tourAt() : null; if (b) { pulse(b.x, b.y, 10, now); bubble(tourT('buy'), b.x, b.y + 7.5, true, now); return; } }
+    else if (tr.indexOf('t:quest') < 0 && f('quests', []).length) { const q = HUD.quest[0], q0 = f('quests', [])[0]; pulse(q.cx, q.cy, 9.5, now); if (q0) sceneT(qTag(q0.id), q.cx, q.cy + 10.6, 4.7, 18.6);  bubble(tourT('quest'), q.cx, q.cy + 14.5, true, now); if (!goalT) goalT = now; if (now - goalT > 8000) { seen('t:quest'); goalT = 0; } return; }
+    else if (tr.indexOf('t:goal') < 0) { const g = f('goal', null); if (g && g.share >= 1) { const gx = z.goal.x + 9.3, gy = z.goal.y + z.goal.h / 2; pulse(gx, gy, 8, now); bubble(tourT('goal'), gx, z.goal.y - 1, false, now); return; } }
+    while (featQ.length && tr.indexOf('tf:' + featQ[0]) >= 0) featQ.shift();
+    if (featQ.length) { const k = featQ[0]; if (!featT) featT = now; const tg = k === 'upgrades' || k === 'badges' ? z.tabs.find(r => r.id === k) : null;
+      if (tg) { pulse(tg.x + tg.w / 2, tg.y + 11, 10, now); bubble(tourT(k), tg.x + tg.w / 2, tg.y - 2, false, now); }
+      else if (k === 'festival') { const se = HUD.season; pulse(se.cx, se.cy, 9.5, now); bubble(tourT(k), se.cx, se.cy + 13, true, now); }
+      else bubble(tourT(k), 65, 70, true, now);
+      if (now - featT > 6000) { seen('tf:' + k); featQ.shift(); featT = 0; } return; }
+    z.tabs.forEach(r => { if (bd[r.id] > 0 && !(open && tab === r.id) && tr.indexOf('tab:' + r.id) < 0) pulse(r.x + r.w / 2, r.y + 8, 10, now); });
   }
   // ---- cards over the farm: morning sack, basket, income, level, season, quest, dream flock (tabs open their own through FK.modal) ----
   const hm = s => { s = Math.max(0, Math.floor(s / 60)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   function veil(x, k) { x.globalAlpha = 0.45 * k; x.fillStyle = P0.veil; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; u2().shade(P0.veil, 0.45 * k); }
   function cardFrame(now, t1, X, Y, W, H, x) { const k = cl((now - t1) / 220), s = 0.85 + 0.15 * (1 - (1 - k) * (1 - k)) + (k > 0.6 && k < 1 ? 0.03 * Math.sin((k - 0.6) / 0.4 * Math.PI) : 0);
     veil(x, k); const c = u2().ctx; c.save(); c.translate(X + W / 2, Y + H / 2); c.scale(s, s); c.translate(-X - W / 2, -Y - H / 2); stk(X, Y, W, H, 7.3, P0.cream, {hi: true, sh: 1.6}); return () => c.restore(); }
-  const CARD = {x: 14, y: 62, w: 102, h: 124}, CBTN = {x: 28, y: 160, w: 74, h: 20};
+  const title = (s, cx, y, mw) => fit(s, cx, y, 7.3, mw, P0.ink, 'center', {weight: 900}), line2 = (s, cx, y, mw, sz) => fit(s, cx, y, sz || 5, mw, P0.inkSoft, 'center', {weight: 700});
+  const CARD = {x: 12, y: 58, w: 106, h: 128}, CBTN = {x: 28, y: 160, w: 74, h: 20};
   function cta(st, icon, label, now, id) { const s = pScale(id || 'cta', now), cx = CBTN.x + CBTN.w / 2, cy = CBTN.y + CBTN.h / 2; AT.cta = {x: cx, y: cy};
     juice(id || 'cta', cx, cy, now, () => { const tc = pill(CBTN.x, CBTN.y, CBTN.w, CBTN.h, st, s); if (icon) ic(icon, label ? cx - 6 : cx, cy, 10); if (label) t(label, cx + 6, cy, 8, tc, 'center', {weight: 900}); }); }
   function sackCard(o) { return {kind: 'sack', draw(x, now) { const P = P0, c = CARD, q = cl((now - this.t - 200) / 800), b = Math.abs(Math.sin(now / 300)) * 2, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      disc(c.x + 14, c.y + 13, 7.5, P.night, {sh: 0.8}); ic('moonBack', c.x + 14, c.y + 13, 9); t(hm(o.away || 0), c.x + 25, c.y + 13, 6.5, P.ink, 'left', {weight: 900});
-      if (o.rested) { pill(c.x + c.w - 26, c.y + 7.5, 21, 11, 'buy'); ic('moonBack', c.x + c.w - 20, c.y + 13, 7); t('x' + ((F21.offline && F21.offline.rested) || 2), c.x + c.w - 10.5, c.y + 13, 5.5, P.btnInk, 'center', {weight: 900}); }
-      ic('woolSack', 65, 100 - b, 34); t(fmt(o.gain * q * (2 - q)), 65, 132, 11.3, P.ink, 'center', {weight: 900}); cta('buy', 'yarn', '+', now); end(); },
+      title(TX('sack.title', 'Morning wool!'), 65, c.y + 10, c.w - 10); line2(TX('sack.away', 'Away for {h:mm}', {h: hm(o.away || 0)}), 65, c.y + 18.5, c.w - 10);
+      if (o.rested) { const s = TX('sack.rested', 'Well rested x2'), w = Math.min(c.w - 12, u2().textW(s, {size: 5, weight: 900}) + 12); pill(65 - w / 2, c.y + 23, w, 9, 'buy'); ic('moonBack', 65 - w / 2 + 5, c.y + 27.5, 5.5); fit(s, 65 + 2, c.y + 27.5, 5, w - 12, P.btnInk, 'center', {weight: 900, out: P.leafSh}); }
+      ic('woolSack', 65, c.y + 52 - b, 30); fit(fmt(o.gain * q * (2 - q)), 65, c.y + 78, 11.3, c.w - 10, P.ink, 'center', {weight: 900}); line2(TX('sack.tap', 'Tap to collect'), 65, c.y + 90, c.w - 10, 4.7); cta('buy', 'yarn', '+', now); end(); },
     tap(p, now) { doPress('cta', now); f('collect', 0); roll = {t: now, w0: shown, ms: F21.rollMs || 1500}; flyFrom(65, 100, 12); burst('sack', {x: 65, y: 100}); return 'close'; }}; }
   function basketCard(o) { return {kind: 'basket', draw(x, now) { const P = P0, c = CARD, st = o.step || 0, b = Math.abs(Math.sin(now / 300)) * 2, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      for (let i = 0; i < 7; i++) { const cx = c.x + 18 + i * 11, ly = i === st ? -1.5 : 0; disc(cx, c.y + 14 + ly, 4.3, i < st ? P.moon : i === st ? P.butter : P.creamSh, {sh: 0.6, lw: 0.6}); if (i < st) ic('tick', cx, c.y + 14, 5); }
-      ic('basket', 65, 96 - b, 32);
-      if (o.kind === 'gold') ic('goldSheep', 65, 128, 14); else t('+' + fmt(o.n || 0), 65, 128, 9, P.ink, 'center', {weight: 900});
-      if (o.rested) { disc(c.x + c.w - 12, c.y + 32, 6, P.night, {sh: 0.6}); ic('moonBack', c.x + c.w - 12, c.y + 32, 7); } cta('claim', 'basket', '', now); end(); },
+      title(TX('basket.title', 'Daily basket'), 65, c.y + 10, c.w - 10); line2(TX('basket.day', 'Day {n} of 7', {n: Math.min(7, st + 1)}), 65, c.y + 18.5, c.w - 10);
+      for (let i = 0; i < 7; i++) { const cx = c.x + 20 + i * 11, ly = i === st ? -1.5 : 0; disc(cx, c.y + 29 + ly, 4.3, i < st ? P.moon : i === st ? P.butter : P.creamSh, {sh: 0.6, lw: 0.6}); if (i < st) ic('tick', cx, c.y + 29, 5); }
+      ic('basket', 65, c.y + 55 - b, 28);
+      if (o.kind === 'gold') ic('goldSheep', 65, c.y + 79, 13); else fit('+' + fmt(o.n || 0), 65, c.y + 79, 9, c.w - 10, P.ink, 'center', {weight: 900});
+      line2(o.rested ? TX('basket.slept', 'You slept, so extra wool!') : TX('basket.notslept', 'Sleep tonight for more'), 65, c.y + 90, c.w - 10, 4.7); cta('claim', 'basket', '', now); end(); },
     tap(p, now) { doPress('cta', now); const r = f('openBasket', null, now); if (r && r.n) { flyFrom(65, 100, 8); roll = {t: now, w0: shown, ms: 900}; } burst('basket', {x: 65, y: 100}); return 'close'; }}; }
-  function incomeCard() { const c = {x: 10, y: 34, w: 110, h: 154}; return {kind: 'rate', draw(x, now) { const P = P0, hs = f('helpers', []).filter(h => h.lvl > 0), tot = Math.max(1e-9, hs.reduce((a, h) => a + (h.rate || 0), 0)), s = fs() || {}, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      ic('yarn', c.x + 12, c.y + 11, 10); t('+' + fmtR(f('rate', 0)) + '/s', c.x + 21, c.y + 11, 7.5, P.rate, 'left', {weight: 900}); let y = c.y + 25;
-      hs.slice(0, 8).forEach(h => { disc(c.x + 10, y, 5.3, P.creamSh, {sh: 0}); ic(HID[h.id] || h.id, c.x + 10, y, 7.5); bar(c.x + 19, y - 1.7, 42, 3.4, (h.rate || 0) / tot, P.leaf); t(fmtR(h.rate) + '/s', c.x + c.w - 5, y, 5, P.ink, 'right'); y += 12.5; });
-      const fy = c.y + c.h - 26, ry = c.y + c.h - 11; AT.flock = {x: c.x + 30, y: fy};
-      stk(c.x + 4, fy - 6, c.w - 8, 12, 6, P.card, {sh: 0.6}); ic('heart', c.x + 12, fy, 8); t('+' + Math.round(nFlock().length * (F21.flockK || 0.1) * 100) + '%', c.x + 20, fy, 5.8, P.rate, 'left', {weight: 900});
-      for (let i = 0; i < Math.min(6, nFlock().length); i++) ic('sleepSheep', c.x + 52 + i * 9, fy, 7);
-      ic('rosette', c.x + 12, ry, 8); t('+' + Math.round(((s.ros || 0) * ((F21.year && F21.year.rosK) || 0.1) + (s.ach || []).length * (F21.achK || 0.01)) * 100) + '%', c.x + 20, ry, 5.8, P.rate, 'left', {weight: 900}); end(); },
-    tap(p) { if (p.y >= c.y + c.h - 32 && p.y < c.y + c.h - 20) { FK.modal(flockCard()); return; } return 'close'; }}; }
-  function flockCard() { return {kind: 'flock', draw(x, now) { const P = P0, c = {x: 10, y: 50, w: 110, h: 104}, fl = nFlock(), sv = B.save.get(), end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      for (let i = 0; i < 12; i++) { const X = c.x + 12 + (i % 6) * 17.2, Y = c.y + 16 + Math.floor(i / 6) * 19;
+  function incomeCard() { const c = {x: 8, y: 30, w: 114, h: 166}; return {kind: 'rate', draw(x, now) { const P = P0, hs = f('helpers', []).filter(h => h.lvl > 0), tot = Math.max(1e-9, hs.reduce((a, h) => a + (h.rate || 0), 0)), s = fs() || {}, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
+      title(TX('farm.income.title', 'Wool income'), 65, c.y + 9, c.w - 10); ic('yarn', 48, c.y + 19, 8); fit(TX('farm.rate', '+{n}/s', {n: fmtR(f('rate', 0))}), 54, c.y + 19, 6.5, 50, P.rate, 'left', {weight: 900}); let y = c.y + 31;
+      hs.slice(0, 8).forEach(h => { disc(c.x + 9, y, 5, P.creamSh, {sh: 0}); ic(HID[h.id] || h.id, c.x + 9, y, 7.5); fit(HN(h.id), c.x + 16, y - 2.4, 4.7, 52, P.ink, 'left');
+        bar(c.x + 16, y + 1.4, 52, 2.6, (h.rate || 0) / tot, P.leaf); fit(fmtR(h.rate) + '/s', c.x + c.w - 5, y, 5, 36, P.ink, 'right', {weight: 900}); y += 12; });
+      const fy = c.y + c.h - 27, ry = c.y + c.h - 11; AT.flock = {x: c.x + 30, y: fy};
+      stk(c.x + 4, fy - 6.5, c.w - 8, 13, 6, P.card, {sh: 0.6}); ic('heart', c.x + 11, fy, 7.5); fit(TX('farm.income.flock', 'Dream flock'), c.x + 17, fy, 5, 44, P.ink, 'left');
+      fit('+' + Math.round(nFlock().length * (F21.flockK || 0.1) * 100) + '%', c.x + c.w - 7, fy, 5.6, 26, P.rate, 'right', {weight: 900});
+      ic('rosette', c.x + 11, ry, 7.5); fit(TX('farm.income.rosettes', 'Rosettes'), c.x + 17, ry, 5, 44, P.ink, 'left');
+      fit('+' + Math.round(((s.ros || 0) * ((F21.year && F21.year.rosK) || 0.1) + (s.ach || []).length * (F21.achK || 0.01)) * 100) + '%', c.x + c.w - 7, ry, 5.6, 26, P.rate, 'right', {weight: 900}); end(); },
+    tap(p) { if (p.y >= c.y + c.h - 34 && p.y < c.y + c.h - 20) { FK.modal(flockCard()); return; } return 'close'; }}; }
+  function flockCard() { return {kind: 'flock', draw(x, now) { const P = P0, c = {x: 10, y: 44, w: 110, h: 112}, fl = nFlock(), sv = B.save.get(), end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
+      title(TX('farm.income.flock', 'Dream flock'), 65, c.y + 9, c.w - 10);
+      for (let i = 0; i < 12; i++) { const X = c.x + 12 + (i % 6) * 17.2, Y = c.y + 24 + Math.floor(i / 6) * 19;
         disc(X, Y, 7, fl[i] ? P.card : P.creamSh, {sh: 0.6, lw: 0.6}); if (fl[i]) ic('sleepSheep', X, Y, 10, fl[i].cap); else alpha(0.3, () => ic('sleepSheep', X, Y, 10, 'off')); }
-      ic('goldSheep', c.x + 12, c.y + 62, 9); for (let i = 0; i < 20; i++) u2().round(c.x + 22 + (i % 10) * 8, c.y + 58 + Math.floor(i / 10) * 5.5, 6, 4, 2, i < (sv.gold || 0) ? P.butter : P.track);
-      ic('ribbon', c.x + 12, c.y + 86, 9); t('x' + f('scarves', Math.floor((sv.caps || 0) / 10)), c.x + 22, c.y + 86, 6.5, P.ink, 'left', {weight: 900}); end(); }, tap: () => 'close'}; }
-  function levelCard() { const c = {x: 14, y: 50, w: 102, h: 100}; return {kind: 'level', draw(x, now) { const P = P0, lv = f('level', 1), xp = f('xp', {xp: 0, at: 0, next: null}), end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      disc(65, c.y + 22, 14, P.butter, {sh: 1}); ic('levelStar', 65, c.y + 22, 20); starNum(lv, 65, c.y + 23, 9);
-      bar(c.x + 10, c.y + 44, c.w - 20, 5.3, xp.next ? (xp.xp - xp.at) / Math.max(1, xp.next - xp.at) : 1, P.leaf);
-      t(xp.next ? fmt(xp.xp - xp.at) + '/' + fmt(xp.next - xp.at) : 'Max', 65, c.y + 55, 5, P.inkSoft);
+      ic('goldSheep', c.x + 12, c.y + 70, 9); for (let i = 0; i < 20; i++) u2().round(c.x + 22 + (i % 10) * 8, c.y + 66 + Math.floor(i / 10) * 5.5, 6, 4, 2, i < (sv.gold || 0) ? P.butter : P.track);
+      ic('ribbon', c.x + 12, c.y + 94, 9); t('x' + f('scarves', Math.floor((sv.caps || 0) / 10)), c.x + 22, c.y + 94, 6.5, P.ink, 'left', {weight: 900}); end(); }, tap: () => 'close'}; }
+  function levelCard() { const c = {x: 14, y: 46, w: 102, h: 116}; return {kind: 'level', draw(x, now) { const P = P0, lv = f('level', 1), xp = f('xp', {xp: 0, at: 0, next: null}), end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
+      let tl = TX('farm.level', 'Farm level {n}', {n: lv}); if (!/[a-z]/i.test(tl)) tl = fill('Farm level {n}', {n: lv}); title(tl, 65, c.y + 9, c.w - 10);
+      disc(65, c.y + 30, 13, P.butter, {sh: 1}); ic('levelStar', 65, c.y + 30, 19); starNum(lv, 65, c.y + 31, 8.5);
+      bar(c.x + 10, c.y + 50, c.w - 20, 5.3, xp.next ? (xp.xp - xp.at) / Math.max(1, xp.next - xp.at) : 1, P.leaf);
+      t(xp.next ? fmt(xp.xp - xp.at) + '/' + fmt(xp.next - xp.at) : 'Max', 65, c.y + 61, 5, P.inkSoft, 'center', {weight: 800});
       const nx = lv + 1, H = (F21.helpers || []).filter(h => h.lvl === nx).map(h => HID[h.id] || h.id), Fe = Object.keys(F21.feat || {}).filter(k => F21.feat[k] === nx).map(k => FID[k] || k), L = H.concat(Fe);
-      if (xp.next && L.length) { disc(c.x + 14, c.y + 78, 7, P.butter, {sh: 0.6}); starNum(nx, c.x + 14, c.y + 78.5, 6);
-        L.slice(0, 4).forEach((n, i) => { disc(c.x + 34 + i * 18, c.y + 78, 7.5, P.card, {sh: 0.6, lw: 0.6}); ic(n, c.x + 34 + i * 18, c.y + 78, 10); }); }
+      if (xp.next && L.length) { line2(TX('farm.levelNext', 'Next level opens'), 65, c.y + 75, c.w - 10); disc(c.x + 14, c.y + 93, 7, P.butter, {sh: 0.6}); starNum(nx, c.x + 14, c.y + 93.5, 6);
+        L.slice(0, 4).forEach((n, i) => { disc(c.x + 34 + i * 18, c.y + 93, 7.5, P.card, {sh: 0.6, lw: 0.6}); ic(n, c.x + 34 + i * 18, c.y + 93, 10); }); }
       end(); }, tap: () => 'close'}; }
-  function questCard(i) { const c = {x: 24, y: 56, w: 82, h: 70}; return {kind: 'quest', draw(x, now) { const P = P0, q = f('quests', [])[i] || {}, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      disc(65, c.y + 19, 12, P.card, {sh: 0.8}); ring(65, c.y + 19, 10.5, (q.n || 0) / Math.max(1, q.goal || 1), P.leaf, 1.6); ic(QID(q.id), 65, c.y + 19, 14);
-      t(fmt(Math.min(q.n || 0, q.goal || 0)) + '/' + fmt(q.goal || 0), 65, c.y + 40, 7, P.ink, 'center', {weight: 900});
-      pill(c.x + 18, c.y + 51, c.w - 36, 12, 'claim'); ic('yarn', c.x + 27, c.y + 57, 7); t(fmt(q.reward || 0), c.x + 33, c.y + 57, 6, P.ink, 'left', {weight: 900}); end(); }, tap: () => 'close'}; }
+  function questCard(i) { const c = {x: 14, y: 50, w: 102, h: 96}; return {kind: 'quest', draw(x, now) { const P = P0, q = f('quests', [])[i] || {}, k = qk(q.id)[0], end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
+      title(T('quests', k) || qTag(q.id), 65, c.y + 9, c.w - 10); line2(qGoal(q), 65, c.y + 17.5, c.w - 10);
+      disc(65, c.y + 38, 12, P.card, {sh: 0.8}); ring(65, c.y + 38, 10.5, (q.n || 0) / Math.max(1, q.goal || 1), P.leaf, 1.6); ic(QID(q.id), 65, c.y + 38, 14);
+      fit(fmt(Math.min(q.n || 0, q.goal || 0)) + '/' + fmt(q.goal || 0), 65, c.y + 59, 7, c.w - 10, P.ink, 'center', {weight: 900});
+      const rs = TX('farm.quest.reward', '+{n} wool', {n: fmt(q.reward || 0)}), rw = Math.min(c.w - 16, u2().textW(rs, {size: 5.3, weight: 900}) + 16);
+      pill(65 - rw / 2, c.y + 72, rw, 13, q.done ? 'buy' : 'claim'); ic('yarn', 65 - rw / 2 + 7, c.y + 78.5, 7); fit(rs, 65 + 4, c.y + 78.5, 5.3, rw - 16, q.done ? P.btnInk : P.ink, 'center', {weight: 900}); end(); },
+    tap(p, now) { const q = f('quests', [])[i]; if (q && q.done && p.y >= c.y + 68 && p.y < c.y + 90) { const n = f('claimQuest', 0, i, now); if (n) { flyFrom(65, c.y + 78, 6); burst('quest', {x: 65, y: c.y + 60}); } } return 'close'; }}; }
   const SEASONS = (F21.year && F21.year.seasons) || ['spring', 'summer', 'autumn', 'winter'];
-  function seasonCard() { const c = {x: 10, y: 44, w: 110, h: 140}; return {kind: 'season', draw(x, now) { const P = P0, s = f('season', {id: 'spring', day: 1, daysLeft: 6}, now), sv = fs() || {}, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      const cx = 65, cy = c.y + 34; u2().circle(cx, cy, 18, null, [P.track, 1.6]);
+  function seasonCard() { const c = {x: 10, y: 34, w: 110, h: 168}, FY = 98; return {kind: 'season', draw(x, now) { const P = P0, s = f('season', {id: 'spring', day: 1, daysLeft: 6}, now), sv = fs() || {}, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
+      title(T('seasons', s.id) || SDEF[s.id] || s.id, 65, c.y + 9, c.w - 10); line2(TX('farm.season.left', '{n} days left', {n: s.daysLeft != null ? s.daysLeft : Math.max(0, 7 - (s.day || 1))}), 65, c.y + 17.5, c.w - 10);
+      const cx = 65, cy = c.y + 50; u2().circle(cx, cy, 18, null, [P.track, 1.6]);
       SEASONS.forEach((id, i) => { const a = -Math.PI / 2 + i * Math.PI / 2, X = cx + 18 * Math.cos(a), Y = cy + 18 * Math.sin(a), on = id === s.id;
         disc(X, Y, on ? 8 : 6.3, on ? P.butter : P.creamSh, {sh: 0.8}); alpha(on ? 1 : 0.55, () => ic(SID(id), X, Y, on ? 11 : 8.5)); });
       const D = (F21.year && F21.year.days) || 7; for (let i = 0; i < D; i++) u2().circle(cx - (D - 1) * 3.4 + i * 6.8, cy + 29.5, 1.6, i < s.day ? P.leaf : P.track, [P.line, 0.4]);
-      const fe = f('festival', null, now), fy = c.y + 76;
-      if (fe) { const dn = fe.done && !fe.claimed; stk(c.x + 6, fy - 9, c.w - 12, 18, 9, dn ? P.butter : P.card, {sh: 0.8});
-        disc(c.x + 16, fy, 6.5, P.cream, {sh: 0}); ring(c.x + 16, fy, 5.6, fe.claimed ? 1 : (fe.n || 0) / Math.max(1, fe.goal || 1), P.leaf, 1); ic('rosette', c.x + 16, fy, 8);
-        if (fe.claimed) ic('tick', c.x + c.w - 16, fy, 9); else { bar(c.x + 26, fy - 2, 46, 4, (fe.n || 0) / Math.max(1, fe.goal || 1), dn ? P.butterSh : P.leaf); t(fmt(Math.min(fe.n || 0, fe.goal || 0)) + '/' + fmt(fe.goal || 0), c.x + c.w - 10, fy, 5, P.ink, 'right'); }
+      const fe = f('festival', null, now), fy = c.y + FY;
+      if (fe) { const dn = fe.done && !fe.claimed; stk(c.x + 5, fy - 10, c.w - 10, 20, 9, dn ? P.butter : P.card, {sh: 0.8});
+        disc(c.x + 15, fy, 6.5, P.cream, {sh: 0}); ring(c.x + 15, fy, 5.6, fe.claimed ? 1 : (fe.n || 0) / Math.max(1, fe.goal || 1), P.leaf, 1); ic('rosette', c.x + 15, fy, 8);
+        fit(T('festivals', fe.season || s.id) || T('festivals', s.id) || '', c.x + 25, fy - 3.4, 5.4, c.w - 50, P.ink, 'left');
+        if (fe.claimed) ic('tick', c.x + c.w - 14, fy, 9); else { bar(c.x + 25, fy + 2.2, 50, 3.4, (fe.n || 0) / Math.max(1, fe.goal || 1), dn ? P.butterSh : P.leaf); fit(fmt(Math.min(fe.n || 0, fe.goal || 0)) + '/' + fmt(fe.goal || 0), c.x + c.w - 8, fy, 4.7, 22, P.ink, 'right', {weight: 900}); }
         AT.fest = {x: 65, y: fy}; }
-      const ry = c.y + 100, n = sv.ros || 0; ic('rosette', c.x + 12, ry, 9); for (let i = 0; i < Math.min(8, n); i++) ic('ribbon', c.x + 24 + i * 9, ry, 8); t('x' + n, c.x + c.w - 6, ry, 6, P.ink, 'right', {weight: 900});
-      const ks = f('keepsakes', [], now); ks.slice(-6).forEach((k, i) => { const X = c.x + 14 + i * 16.5, Y = c.y + 122; disc(X, Y, 6.5, k.worn ? P.butter : P.card, {sh: 0.6, lw: 0.6}); ic(KID[k.season] || k.kind, X, Y, 9); });
+      const ry = c.y + 124, n = sv.ros || 0; ic('rosette', c.x + 12, ry, 9); for (let i = 0; i < Math.min(8, n); i++) ic('ribbon', c.x + 24 + i * 9, ry, 8); t('x' + n, c.x + c.w - 6, ry, 6, P.ink, 'right', {weight: 900});
+      const ks = f('keepsakes', [], now); ks.slice(-6).forEach((k, i) => { const X = c.x + 14 + i * 16.5, Y = c.y + 148; disc(X, Y, 6.5, k.worn ? P.butter : P.card, {sh: 0.6, lw: 0.6}); ic(KID[k.season] || k.kind, X, Y, 9); });
       end(); },
-    tap(p, now) { const fe = f('festival', null, now), fy = c.y + 76; if (fe && fe.done && !fe.claimed && p.y >= fy - 10 && p.y < fy + 10) { if (f('claimFestival', 0, now)) { burst('festival', {x: 65, y: fy, stamp: 'rosette'}); pop(65, fy - 10, '+', {k: 3, col: P0.butter}); } return; } return 'close'; }}; }
+    tap(p, now) { const fe = f('festival', null, now), fy = c.y + FY; if (fe && fe.done && !fe.claimed && p.y >= fy - 11 && p.y < fy + 11) { if (f('claimFestival', 0, now)) { burst('festival', {x: 65, y: fy, stamp: 'rosette'}); pop(65, fy - 10, '+', {k: 3, col: P0.butter}); } return; } return 'close'; }}; }
   FK.seasonCard = seasonCard; FK.levelCard = levelCard;
   // ---- the screen ----
   U.farm = {
+    cap: now => B.idleCap ? B.idleCap(now) : 0,   // Theo: 30 fps when untouched (BB.idleCap)
     enter(now) { t0 = now; open = true; tab = 'helpers'; scr = {}; pops = []; tufts = []; flies = []; bursts = []; toasts = []; poof = {}; modal = null; queue = []; drag = null; goalT = 0; lastTap = 0; runT = 0;
       shown = fs() ? fs().wool : 0; roll = null; lastPart = part(now);
       const s = fs(); if (s && s.bSeen == null) { s.bSeen = (s.ach || []).length; B.save.set({farm: s}); }   // older saves: no flood of old badges
@@ -331,7 +391,7 @@
       const z = Z(open), P = pal(now), w = fs() ? fs().wool : 0; P0 = P; AT = {};
       if (roll) { const k = Math.min(1, (now - roll.t) / roll.ms); shown = roll.w0 + (w - roll.w0) * (1 - Math.pow(1 - k, 3)); if (k >= 1) roll = null; }
       else shown = Math.abs(w - shown) < 1 ? w : shown + (w - shown) * 0.25;   // rolls toward the real count, never jumps
-      const pt = part(now); if (pt !== lastPart) { lastPart = pt; const tx = B.TEXT && B.TEXT.farm && B.TEXT.farm[pt === 'night' ? 'night' : 'day']; if (tx && tx.length) toast(tx[Math.floor(Math.random() * tx.length)]); }
+      const pt = part(now); if (pt !== lastPart) { lastPart = pt; const tx = B.TEXT && B.TEXT.farm && B.TEXT.farm[pt === 'night' ? 'night' : 'day']; if (tx && tx.length) toast(tx[Math.floor(Math.random() * tx.length)], '', pt === 'night' ? 'moonBack' : SID((f('season', {id: 'spring'}, now) || {}).id)); }
       if (modal && modal.full) { modal.draw(x, now); U.fadeIn(x, t0, now); return; }   // the prize preview owns the whole screen
       const fl = flock(now), art = scene(x, now, z, fl); x.save(); x.beginPath(); x.rect(0, z.field.y0, B.W, z.field.y1 - z.field.y0); x.clip();
       if (!art) fl.map((s, i) => [s, i]).sort((a, b) => a[0].y - b[0].y).forEach(q => sheep(x, q[0], q[1], now));
@@ -341,7 +401,7 @@
       if (open) panel(now, z); else PA = null;
       if (open && tab === 'badges') { const s = fs(); if (s && s.bSeen !== (s.ach || []).length) { s.bSeen = (s.ach || []).length; B.save.set({farm: s}); } }
       const bd = badges(); tabBar(now, z, bd);
-      fx(x, now); tours(now, z, fl, bd);
+      bub1 = bub0; bub0 = null; fx(x, now); tours(now, z, fl, bd);
       if (modal) modal.draw(x, now);
       U.fadeIn(x, t0, now); u2().shade('#000', 1 - Math.min(1, (now - t0) / (U.FADE || 700)));
     },
@@ -367,7 +427,7 @@
       if (s) { sq[si] = now; ring0 = {x: s.x, y: s.y, t: now, i: si}; }
       for (let i = 0; i < (r.crit ? 10 : nT); i++) { const a = Math.random() * Math.PI * 2; tufts.push({x: cx, y: cy, vx: Math.cos(a), vy: Math.sin(a) - 0.6, t: now}); }
       pop(cx, cy - 6, '+' + fmt(r.n), r.crit ? {k: 3, col: P0.butter, n: r.n, crit: true} : {k: 2, n: r.n});
-      if (r.crit) { burst('crit', {x: cx, y: cy}); if (si >= 0) poof[si] = now; }
+      if (r.crit) { burst('crit', {x: cx, y: cy}); if (si >= 0) poof[si] = now; pop(cx, cy - 22, TX('farm.crit', 'Super fluff!'), {k: 1.5, col: P0.butter}); }
       if (taps % 5 === 0) flyFrom(cx, cy, 1);
     },
     move(p, now, id) { if (!drag || drag.id !== id) return; const d = p.y - drag.y0; if (Math.abs(d) > 3) drag.moved = true;
@@ -380,11 +440,15 @@
   };
   // big moments: a centred burst with a stamp (never a full-screen flash)
   const onF = () => B.night.stage() === 'farm';
-  B.on('milestone', e => onF() && burst('milestone', {stamp: HID[e && e.id] || (e && e.id), s: 'x2'}));
-  B.on('level', e => onF() && burst('level', {stamp: 'levelStar', s: String((e && e.lvl) || '')}));
-  B.on('ach', e => { if (!onF()) return; burst('ach', {stamp: 'rosette', y: 70}); toast(T('badges', e && e.id)); });
-  B.on('prize', () => onF() && burst('prize', {stamp: 'gift'}));
-  B.on('season', e => { if (!onF()) return; burst('season', {stamp: SID(e && e.id)}); toast(T('seasons', e && e.id)); });
+  B.on('milestone', e => { if (!onF()) return; burst('milestone', {stamp: HID[e && e.id] || (e && e.id), s: 'x2'}); toast(TX('toast.milestone', '{helper}: x2 wool!', {helper: HN(e && e.id)}), '', HID[e && e.id]); });
+  B.on('level', e => { if (!onF()) return; const fe = (e && e.feat) || []; burst('level', {stamp: 'levelStar', s: String((e && e.lvl) || '')});
+    const tt = TX2('toast.level', 'Farm level {n}!\n{feature} unlocked', {n: (e && e.lvl) || '', feature: fe.length ? fe.map(FNAME).join(', ') : ''}); toast(tt[0], fe.length ? tt[1] : '', 'levelStar');
+    const TK = {golden: 'gold', upgrades: 'upgrades', festival: 'festival'}; fe.forEach(k => { if (TK[k] && featQ.indexOf(TK[k]) < 0) featQ.push(TK[k]); });
+    if ((e && e.lvl) === ((F21.feat && F21.feat.combo) || 2) && featQ.indexOf('combo') < 0) featQ.push('combo'); });
+  B.on('ach', e => { if (!onF()) return; burst('ach', {stamp: 'rosette', y: 70}); const tt = TX2('toast.badge', '{name}\nBadge earned!', {name: T('badges', e && e.id)}); toast(tt[0], tt[1], 'rosette');
+    if (featQ.indexOf('badges') < 0) featQ.push('badges'); });
+  B.on('prize', e => { if (!onF()) return; burst('prize', {stamp: 'gift'}); const tt = TX2('toast.prize', '{name}\nNow in your bed tonight', {name: T('prizes', e && e.id) || (e && e.id)}); toast(tt[0], tt[1], 'gift'); });
+  B.on('season', e => { if (!onF()) return; burst('season', {stamp: SID(e && e.id)}); const tt = TX2('toast.season', '{season} is here!\nNew festival', {season: T('seasons', e && e.id) || SDEF[e && e.id] || ''}); toast(tt[0], f('feature', false, 'festival') ? tt[1] : '', SID(e && e.id)); });
   B.on('buy', () => { if (onF()) seen('t:buy'); });
   // pick-screen barn door (drawn by pick.js): closed doors and a Zz while shut (v2.1: never shut), a tap then only wobbles it
   U.barn = (x, b, shut, now, w) => {

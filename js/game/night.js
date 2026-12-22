@@ -1,5 +1,5 @@
 // Baa-ck to Bed: night.js, the night (spec 1.3-1.6, 2, 7). Theo (Programmer A).
-// BB.night: start({mins, ms?, field, fence, now, seed?}), tick(now) -> view, tap(x, y, now), stage(), go(stage), len(), endMs(), state().
+// BB.night: start({mins, ms?, field, fence, now, seed?}), tick(now) -> view, tap(x, y, now), stage(), go(stage), len(), endMs(), state(), quit() (leave mid-night, nothing counted).
 // Times come from the wall clock passed in; a big jump (hidden tab) is caught up in steps and its hop events carry quiet: true.
 // view.sheep = {x, y (bottom centre, logical px), frame (0-3 in the hop, else 0), walk (0|1 leg step), phase 'in'|'hop'|'out'|'stop',
 //               curl 0..1, wobble px, n} or null when off screen. nums[].tap false = faint per-hop number, true = brighter tap number.
@@ -217,6 +217,9 @@
   const PALF = {sky: '#0b0d1e', skyLo: '#0d1024', ground: '#141834'};   // meadow, used when art.js is not loaded (sims)
   function jarV() { const s = B.save.get(); return {fill: s.jar / JR.cap, gold: Math.min(s.jar, s.jarGold) / JR.cap}; }
   N.jarV = jarV;
+  // quit(): the player leaves mid-night (the back button). Back to pick with nothing counted: no nights + 1, no calendar moon, no sack stamp;
+  // save.run is cleared so a reload doesn't resume it; a star still gliding is dropped (it never reached the jar)
+  N.quit = () => { if (!S || (st !== 'run' && st !== 'end')) return false; S.dr = null; B.save.set({run: null}); go('pick'); B.emit('quit', {}); return true; };
   function finish() {                     // night's end: a star still gliding lands, a full jar becomes a constellation
     if (S.dr && S.dr.cT != null) land(S.dr); S.dr = null; B.jarRoll && B.jarRoll(); }
   N.tick = now => {
