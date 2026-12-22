@@ -27,7 +27,7 @@ window.BB = window.BB || {};
       out: '#181a30', wool: '#3a3d50', woolHi: '#45474f', woolSh: '#2a2c44', face: '#22233a', eye: '#0d0e1f',
       cap: '#2e2048', capSh: '#221838', pom: '#4a4a50', fence: '#26283e', fenceHi: '#2f3148', fenceSh: '#191b30',
       star: '#3a3f50', dust: '#383c50', tile: '#191c34', tileOn: '#2e3250',
-      jar: '#161a32', jarHi: '#262a46', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
+      jar: '#161a32', jarHi: '#343850', jarEdge: '#262a46', numOut: '#08091a', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
       moon: '#5a5c6e', moonSh: '#47495e', moonDk: '#1c1f3a', halo: '#161a38', digit: '#5a5e70', text: '#4a4e70'
     },
     hilltop: {
@@ -35,7 +35,7 @@ window.BB = window.BB || {};
       out: '#18182f', wool: '#3a3c50', woolHi: '#45464f', woolSh: '#2a2b44', face: '#22223a', eye: '#0d0d1f',
       cap: '#2c2248', capSh: '#201a38', pom: '#4a4a50', fence: '#25263f', fenceHi: '#2e2f49', fenceSh: '#191a31',
       star: '#3b3d50', dust: '#383a50', tile: '#191a36', tileOn: '#2e3050',
-      jar: '#161a32', jarHi: '#262a46', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
+      jar: '#161a32', jarHi: '#343850', jarEdge: '#262a46', numOut: '#08091a', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
       moon: '#5c5c70', moonSh: '#48485f', moonDk: '#1d1d3c', halo: '#17173a', digit: '#5a5a70', text: '#4a4a70'
     },
     pond: {
@@ -43,7 +43,7 @@ window.BB = window.BB || {};
       out: '#161a2f', wool: '#393e50', woolHi: '#43484f', woolSh: '#292d44', face: '#21243a', eye: '#0c0f1f',
       cap: '#2a2648', capSh: '#1e1c38', pom: '#484c50', fence: '#24293e', fenceHi: '#2d3248', fenceSh: '#181c30',
       star: '#393f50', dust: '#363e50', tile: '#181d34', tileOn: '#2c3450', water: '#0e1530', waterHi: '#1c2540',
-      jar: '#161a32', jarHi: '#262a46', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
+      jar: '#161a32', jarHi: '#343850', jarEdge: '#262a46', numOut: '#08091a', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
       moon: '#5a5e70', moonSh: '#464a5e', moonDk: '#1b203a', halo: '#151b38', digit: '#5a5f70', text: '#4a4f70'
     }
   };
@@ -122,11 +122,25 @@ window.BB = window.BB || {};
   const CAPC = [[9, -6, 'p'], [10, -6, 'p'], [11, -6, 'p'], [12, -6, 'p'], [9, -7, 'c'], [10, -7, 'c'], [11, -7, 'C'], [7, -8, 'c'], [8, -8, 'c'],
     [9, -8, 'C'], [6, -8, 'C'], [5, -7, 'C'], [4, -6, 'p'], [3, -6, 'p'], [4, -5, 'p'], [3, -5, 'p']];
 
-  A.sheep = function (ctx, x, y, frame, curl, wob, pal, walk) {
-    X = ctx; if (pal) P = pal; x = Math.round(x) - 7; y = Math.round(y); curl = curl || 0; frame = frame | 0; wob = wob || 0;
+  // o (optional): {sit: 0 stand | 1 plop | 2 sitting, capDrop: 1 cap on | 0 no cap | 0..1 cap floating down onto the head}
+  A.sheep = function (ctx, x, y, frame, curl, wob, pal, walk, o) {
+    X = ctx; if (pal) P = pal; x = Math.round(x) - 7; y = Math.round(y); curl = curl || 0; frame = frame | 0; wob = wob || 0; o = o || {};
+    const sit = curl > 0 ? 0 : o.sit | 0, cd = o.capDrop == null ? 1 : Math.max(0, Math.min(1, o.capDrop));
+    if (sit) {                   // 1: rear drops, legs tuck; 2: sat on the grass, rump down, head up and looking ahead
+      let by = y - 10 + 1;
+      if (sit === 1) { blit(LEGS[2], x, by + 8, SM); blit(BODY, x, by, SM); }
+      else {                     // rump (left half) 2 px down on the grass, chest up on straight front legs
+        by = y - 10; blit(['..l.l.', '..l.l.'].map(r => '......' + r), x, by + 8, SM);
+        blit(BODY.map(r => r.slice(0, 6)), x, by + 2, SM); blit(BODY.map(r => '......' + r.slice(6)), x, by, SM);
+        px(x + 6, by + 8, P.woolSh); px(x + 6, by + 9, P.woolSh, 1, 1);
+      }
+      const hx = x + 10, hy = by + (sit === 2 ? -1 : 1);
+      blit(HEAD, hx, hy, SM); capAt(hx, hy, wob, cd);
+      return;
+    }
     if (curl >= 0.75) {          // curled blob, cap slid over the eyes, pom resting on its back
       blit(CURL, x, y - 7, SM);
-      CAPC.forEach(q => px(x + q[0] + (q[2] === 'p' && q[0] < 6 ? Math.round(wob / 2) : 0), y + q[1], P[SM[q[2]]]));
+      if (o.capDrop == null || o.capDrop > 0) CAPC.forEach(q => px(x + q[0] + (q[2] === 'p' && q[0] < 6 ? Math.round(wob / 2) : 0), y + q[1], P[SM[q[2]]]));
       return;
     }
     const cf = curl > 0 ? Math.min(2, Math.floor(curl * 4)) : -1;   // folding frames 0, 1, 2
@@ -136,8 +150,16 @@ window.BB = window.BB || {};
     blit(BODY, x, by, SM);
     const hx = x + 10 - (cf >= 2 ? 1 : 0), hy = by + 1 + hdy;
     blit(HEAD, hx, hy, SM);
-    CAP.forEach(q => px(hx + q[0] + Math.round(wob * q[3]), hy + q[1], P[SM[q[2]]]));
+    capAt(hx, hy, wob, curl > 0 ? 1 : cd);
   };
+  function capAt(hx, hy, wob, cd) {          // the nightcap; while cd < 1 it drifts down from 14 px above with a small sway
+    if (!(cd > 0)) return;
+    if (cd >= 1) { CAP.forEach(q => px(hx + q[0] + Math.round(wob * q[3]), hy + q[1], P[SM[q[2]]])); return; }
+    const dy = -Math.round(14 * (1 - cd) * (1 - cd)), dx = Math.round(2 * Math.sin(cd * Math.PI * 2) * (1 - cd)), a = X.globalAlpha;
+    X.globalAlpha = a * Math.min(1, cd * 3);
+    CAP.forEach(q => px(hx + q[0] + dx + Math.round(-dx * q[3]), hy + q[1] + dy, P[SM[q[2]]]));
+    X.globalAlpha = a;
+  }
 
   // ---------- fences, 7 px tall so the lowest hop still clears; each has a tiny personality ----------
   const FM = {o: 'out', F: 'fenceHi', f: 'fence', s: 'fenceSh'};
@@ -271,6 +293,8 @@ window.BB = window.BB || {};
   function dream(d) {
     if (!(d.a > 0)) return; const a = Math.min(1, d.a), x = Math.round(d.x), y = Math.round(d.y);
     const c = d.gold ? GOLD.woolHi : P.moon, e = d.gold ? GOLD.wool : P.moonSh;
+    if (!(d.glide > 0.3)) { X.globalAlpha = a * 0.5;   // 9.1: a 1 px dust halo, darker than the dusk sky, so the star reads on it
+      [[-1, -1], [1, -1], [-1, 1], [1, 1], [-2, 0], [2, 0], [0, -2], [0, 2]].forEach(q => px(x + q[0], y + q[1], P.dust)); }
     X.globalAlpha = a; px(x, y, c);
     if (!(d.glide > 0.6)) { X.globalAlpha = a * (d.glide > 0 ? 0.6 * (1 - d.glide / 0.6) : 0.6); px(x - 1, y, e); px(x + 1, y, e); px(x, y - 1, e); px(x, y + 1, e); }
     X.globalAlpha = 1;
@@ -292,7 +316,11 @@ window.BB = window.BB || {};
       const i = k % iw, j = bot - Math.floor(k / iw), sp = hash(i + 3, j * 7) < 0.5;
       px(x + 1 + i, j, k < ng ? goldAt(p, sp) : sp ? P.star : P.jarFill);
     }
-    for (let j = top; j < bot; j++) if ((bot - j) * iw + iw - 1 >= n) px(x + w - 2, j, P.jarHi);   // glass shine on the moon side, above the fill
+    for (let j = top; j < bot; j++) {          // 9.1: glass edges above the fill, shine on the moon side, a fainter one left
+      if ((bot - j) * iw + iw - 1 >= n) px(x + w - 2, j, P.jarHi);
+      if ((bot - j) * iw >= n) px(x + 1, j, P.jarEdge);
+    }
+    px(x + 2, y + 3, P.jarEdge, w - 4, 1);
   }
 
   // ---------- pixel font: 3 wide, rows 0-4, row 5 for descenders ----------
@@ -318,7 +346,13 @@ window.BB = window.BB || {};
   A.text = function (ctx, s, x, y, o) {
     o = o || {}; s = String(s); const k = o.k || 1;
     let cx = Math.round(o.align === 'left' ? x : x - A.textW(s, k) / 2); y = Math.round(y);
-    ctx.globalAlpha = o.a == null ? 1 : Math.min(1, o.a); ctx.fillStyle = o.col || P.digit;
+    ctx.globalAlpha = o.a == null ? 1 : Math.min(1, o.a);
+    if (o.out && !o.inner) {                  // 1 px dark outline: the same glyphs shifted 1 px each way, under the letters
+      const oa = (o.a == null ? 1 : Math.min(1, o.a)) * (o.outA == null ? 1 : o.outA), base = Object.assign({}, o, {inner: true, col: o.out});
+      [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(d => A.text(ctx, s, x + d[0], y + d[1], Object.assign({}, base, {a: oa})));
+      ctx.globalAlpha = o.a == null ? 1 : Math.min(1, o.a);
+    }
+    ctx.fillStyle = o.col || P.digit;
     for (const c of s) {
       const g = FONT[c] || FONT[c.toUpperCase()] || (c === ' ' ? null : FONT['?']), sh = W2[c] ? 1 : 0;
       if (g) g.forEach((r, j) => { for (let i = 0; i < 3; i++) if (r >> (2 - i) & 1) ctx.fillRect(cx + (i - sh) * k, y + j * k, k, k); });
@@ -385,15 +419,16 @@ window.BB = window.BB || {};
     }
     const s = v.sheep;
     if (s) { const q = P, gp = s.kind === 'gold' ? goldPal(q) : q;
-      rimmed(sk, () => A.sheep(ctx, s.x, s.y, s.frame, s.curl, s.wobble, gp, s.walk)); P = q;
+      rimmed(sk, () => A.sheep(ctx, s.x, s.y, s.frame, s.curl, s.wobble, gp, s.walk, {sit: s.sit, capDrop: s.capDrop})); P = q;
       if (s.ring > 0 && s.ring < 1) { const k = 1 - s.ring;   // ring 1 -> 0: an amber dust ring opens out and fades
         ripple({x: s.x, y: s.y - 6, r: 4 + 10 * k, a: 0.55 * s.ring * Math.min(1, k * 6)}, GOLD.woolHi); } }
     (v.dream || []).forEach(dream);
     const dim = v.dim == null ? 1 : v.dim;
     if (dim < 1) { ctx.globalAlpha = 1 - dim; px(0, 0, '#000', B.W, B.H); ctx.globalAlpha = 1; }
     (v.ripples || []).forEach(r => ripple(r));
+    const oA = sk ? 1 - B.smooth(0.35, (TS.duskEnd || 0.55), p) : 0;   // 9.1: number outline at dusk, gone by duskEnd
     (v.nums || []).forEach(n => { if (!(n.a > 0)) return; const k = 2, h = Math.ceil(A.textW(n.text, k) / 2) + 1;   // keep the whole string on screen; numbers at 2x
-      A.text(ctx, n.text, h * 2 >= B.W ? B.W / 2 : Math.max(h, Math.min(B.W - h, n.x)), n.y, {a: n.a, col: P.digit, k}); });
+      A.text(ctx, n.text, h * 2 >= B.W ? B.W / 2 : Math.max(h, Math.min(B.W - h, n.x)), n.y, {a: n.a, col: P.digit, k, out: oA > 0 ? P.numOut : null, outA: oA}); });
     if (v.line && v.line.text && v.line.a > 0) {        // goodnight line, wrapped under the moon
       const rows = [''];
       String(v.line.text).split(' ').forEach(w => { const t = rows[rows.length - 1] ? rows[rows.length - 1] + ' ' + w : w;

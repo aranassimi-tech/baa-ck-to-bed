@@ -8,6 +8,7 @@
 //   view.jar {fill, gold}: both shares of jar.cap (gold <= fill; golden stars sit at the bottom). sheep.ring 1 -> 0 after a golden catch.
 //   Nothing is tappable at or after play.endP. A caught star lands in the jar (saved) when its glide ends; at night's end any star
 //   still gliding is saved and a full jar rolls into the next constellation (BB.jarRoll), so the pick screen shows it at once.
+//   Capless and stubborn sheep (8.2.3-4): sheep.capDrop / sheep.sit; neither starts beside a dream star, dream stars wait for them.
 //   N.CONST {id: [[dx, dy]]} constellation shapes, N.SLOTS [[x, y]] their sky spots in the order found (pick.js reuses both).
 (function (B) {
   const T = B.TUNE, N = B.night = {}, KINDS = ['repeat', 'skip', 'back', 'trail', 'stretch'];
@@ -23,7 +24,7 @@
   function rng(s) { return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s);
     t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function mkStars(r) { const a = []; for (let i = 0; i < T.stars; i++) a.push({x: 6 + Math.floor(r() * (B.W - 12)), y: 8 + Math.floor(r() * 120)}); return a; }
-  const PL = T.play, SK = T.sky, DR = PL.dream, GD = PL.gold, JR = PL.jar;
+  const PL = T.play, SK = T.sky, DR = PL.dream, GD = PL.gold, JR = PL.jar, CL = PL.capless, SB = PL.stubborn, SHAKE = 400;
   N.CONST = {sheep: [[0, 4], [4, 1], [9, 1], [13, 3], [3, 8], [11, 8]], nightcap: [[0, 10], [6, 9], [12, 10], [8, 4], [14, 0]],
     crook: [[0, 12], [0, 6], [1, 2], [4, 0], [7, 2]], moonCap: [[0, 5], [3, 1], [7, 0], [5, 6], [1, 9]],
     fence: [[0, 8], [0, 2], [6, 8], [6, 2], [12, 8], [12, 2]], pillow: [[0, 2], [12, 0], [13, 8], [1, 9]]};
@@ -51,7 +52,7 @@
     S.order = S.stars.map((s, i) => i).sort((a, b) => S.stars[a].y - S.stars[b].y || a - b);
     S.rank = []; S.order.forEach((i, r) => { S.rank[i] = r; });
     S.extra = mkExtra(sv); S.ts = ts; S.skyT = -1e9; S.sky = null; S.kind = 'plain'; S.gcyc = 0; S.ringT = -1e9;
-    S.dr = null; S.caught = {dream: 0, gold: 0}; S.spawned = {dream: 0, gold: 0};
+    S.dr = null; S.caught = {dream: 0, gold: 0, cap: 0, stubborn: 0}; S.spawned = {dream: 0, gold: 0, capless: 0, stubborn: 0}; S.stubN = 0; S.prevStub = false;
     const n = dreamN(mins), endT = PL.endP * len - (DR.fallMsLate + DR.fadeMs) * ts, a = DR.p0 * len, sp = (endT - a) / n;
     S.dq = []; for (let i = 0; i < n; i++) S.dq.push(Math.max(a, Math.min(endT, a + sp * (i + 0.5 + (rnd() * 2 - 1) * DR.jit))));
     S.dEnd = endT;
@@ -124,10 +125,15 @@
       const dt = Math.min(250, el - S.el), t = S.el + dt, p = clamp(t / len);
       if (!S.last) {
         let c = S.c + dt / (S.gcyc || S.fixed || cyc(p));
+        if (S.kind === 'stubborn') {      // 8.2.4: walks up, sits; a nudge (or waitMs) and a short head shake, then it hops on
+          if (S.sitT == null) { if (c >= S.cStop) { c = S.cStop; S.sitT = t; } }
+          else if (S.goT == null) { c = S.c; if (t - S.sitT >= SB.waitMs * S.ts) { S.goT = t; S.wobT = t; } }
+          else if (t - S.goT < SHAKE * S.ts) c = S.c;
+        }
         if (S.c < landC && c >= landC) landed(t, p, quiet);
         if (c >= 1) {                     // next sheep walks in; the last loop cycles stretch to meet the ending exactly
           c -= 1; const R = endS - t, k = R / cyc(p);
-          S.kind = 'plain'; S.gcyc = 0;
+          const was = S.kind; S.kind = 'plain'; S.gcyc = 0;
           if (R <= 0) { S.last = true; S.lastT = t; c = 0; }
           else if (k < 2.5) S.fixed = R / Math.max(1, Math.round(k));
           else if (S.goldT >= 0 && t >= S.goldT && !S.dr) {   // the golden sheep walks in (one per night, never beside a dream star)
@@ -136,6 +142,7 @@
               S.spawned.gold++; B.emit('special', {kind: 'gold'}); }
             S.goldT = -1;
           }
+          if (S.kind === 'plain' && !S.last && !S.dr && k >= 2.5) special(t, p, was);
         }
         S.c = c;
       } else if (!S.stop) {               // the last sheep walks in, hops, lands and stops
@@ -148,6 +155,17 @@
       if (st === 'run' && t >= endS) go('end');
     }
   }
+  function capCh(p) { return p < CL.p0 ? CL.ch0 : CL.ch0 * (1 - clamp((p - CL.p0) / (CL.p1 - CL.p0))); }
+  function special(t, p, was) {          // a new sheep walks in: stubborn (8.2.4) or capless (8.2.3); both stop by p 0.5
+    const e = PL.endP * len, walk = cyc(p) * T.split[0];
+    if (SB.on && p < SB.pMax && S.stubN < SB.max && was !== 'stubborn' && t + walk + SB.waitMs * S.ts <= e && rnd() < SB.odds) {
+      S.kind = 'stubborn'; S.stubN++; S.sitT = S.goT = null;
+      S.cStop = T.split[0] * clamp((FX - 6 - SB.stopPx - 8 - X0) / (FX - HW - X0));   // front of the sheep stopPx before the fence
+    } else if (CL.on && t + walk <= e && rnd() < capCh(p)) { S.kind = 'capless'; S.capT = null; }
+    else return;
+    S.spawned[S.kind]++; B.emit('special', {kind: S.kind});
+  }
+  const live = () => S.kind === 'gold' || (S.kind === 'capless' && S.capT == null && S.c < T.split[0]) || (S.kind === 'stubborn' && S.goT == null);
   function play(t) {                      // dream-star spawns, falls, settles and glides into the jar
     const d = S.dr, ts = S.ts;
     if (d) {
@@ -156,7 +174,7 @@
     }
     if (!S.dr && S.dq.length && t >= S.dq[0]) {
       const at = S.dq.shift(), late = at / len >= PL.lateP;
-      if (S.kind === 'gold') { if (t + 250 <= S.dEnd) S.dq.unshift(t + 250); return; }   // wait for the golden sheep to pass
+      if (live()) { if (t + 250 <= S.dEnd) S.dq.unshift(t + 250); return; }   // wait while a special sheep can be tapped
       const fall = (late ? DR.fallMsLate : DR.fallMs) * ts;
       if (t - at > fall) return;            // missed while hidden: it fell and faded unseen
       S.dr = {t, fall, x0: 20 + Math.floor(rnd() * 90), y0: 12 + Math.floor(rnd() * 30), y1: GY + 6 + Math.floor(rnd() * 30), gold: false};
@@ -214,7 +232,9 @@
     const moon = {x: Math.round(MO.x0 + (MO.x1 - MO.x0) * (1 - (1 - mt) * (1 - mt))), y: Math.round(MO.y0 + (MO.y1 - MO.y0) * mt),   // shallow arc
       a: MO.a0 + (MO.a1 - MO.a0) * clamp(p / MO.aTo)};
     const dream = []; if (S.dr) { const q = dpos(S.dr, el); if (q.a > 0) dream.push({x: Math.round(q.x), y: Math.round(q.y), a: q.a, gold: S.dr.gold, glide: q.glide}); }
-    if (sheep) Object.assign(sheep, {kind: S.kind, sit: 0, capDrop: 1, ring: Math.max(0, 1 - (el - S.ringT) / (GD.ringMs * S.ts))});
+    const ST = S.kind === 'stubborn' && S.sitT != null && S.goT == null ? (el - S.sitT < SB.plopMs * S.ts ? 1 : 2) : 0;
+    const cd = S.kind !== 'capless' ? 1 : S.capT == null ? 0 : Math.max(0.01, clamp((el - S.capT) / (CL.dropMs * S.ts)));
+    if (sheep) Object.assign(sheep, {kind: S.kind, sit: ST, capDrop: cd, ring: Math.max(0, 1 - (el - S.ringT) / (GD.ringMs * S.ts))});
     const fe = T.fadeAt * E, fade = left < fe ? Math.pow(1 - left / fe, 2) : 0;
     let line = {text: '', a: 0}; const lt = el - (len - T.lineAt * E);
     if (lt >= 0) { const P = B.TEXT && B.TEXT.puns && B.TEXT.puns.length ? B.TEXT.puns.concat(B.TEXT.duskPuns || []) : ['Goodnight, little shee...'],
@@ -229,7 +249,15 @@
     if (S.kind === 'gold' && !S.gHit && !d) { const q = pos(S.c, hopH(p));
       if (Math.abs(x - q.x) <= GD.hitW / 2 && y >= q.y - GD.hitH && y <= q.y + 4) { S.gHit = true; S.ringT = el;
         S.dr = {t: el, cT: el, cx: q.x, cy: q.y - 10, gold: true, n: GD.worth};
-        S.caught.gold++; B.emit('catch', {kind: 'gold', n: GD.worth}); } }
+        S.caught.gold++; B.emit('catch', {kind: 'gold', n: GD.worth}); } return; }
+    const q = pos(S.c, hopH(p)), on = Math.abs(x - q.x) <= GD.hitW / 2 && y >= q.y - GD.hitH && y <= q.y + 4;
+    if (!on || d) return;
+    if (S.kind === 'capless' && S.capT == null && q.phase === 'in') {   // a nightcap floats down onto its head, then wobbles
+      S.capT = el; S.wobT = el + CL.dropMs * S.ts; B.save.set({caps: B.save.get().caps + 1});
+      S.caught.cap++; B.emit('catch', {kind: 'cap', n: 0});
+    } else if (S.kind === 'stubborn' && S.sitT != null && S.goT == null) {   // the nudge: a head shake, then it hops
+      S.goT = el; S.caught.stubborn++; B.emit('catch', {kind: 'stubborn', n: 0});
+    }
   }
   N.tap = (x, y, now) => {
     if (!S || (st !== 'run' && st !== 'end')) return;

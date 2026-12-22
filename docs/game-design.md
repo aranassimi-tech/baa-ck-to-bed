@@ -4,7 +4,8 @@ Gus (Game Designer), 21 Dec 2026. Built on `docs/pitch.md` and the decisions in 
 
 ## Roadmap
 - **v1 Sleep Mode** (this doc): one field (meadow), one fence (picket), four moon timers, optional tap, drifting count, curled-sheep ending, black-screen lock. Unlock slots stubbed. Black-screen lock is built and proven first.
-- **v1.1 Sunset and gentle play** (section 8, spec 21 Dec 2026, waits on the Director's picks): the night starts as a dim dusk and slides to full night; two small sleepy interactions (default: dream-star jar and golden sheep).
+- **v1.1 Sunset and gentle play** (section 8): sunset, dream-star jar, golden sheep and constellations shipped in Build 6; capless and stubborn sheep not built yet.
+- **v1.2 Improvements** (section 9, menu of 22 Dec 2026, waits on the Director's picks).
 - **v2 Career Mode, Sleepy Sheep Farm**: daytime cookie-clicker idle that unlocks fields and fences for Sleep Mode (outline in section 5).
 
 ## 1. The night, screen by screen
@@ -258,3 +259,22 @@ Then in parallel (separate files):
 | Bea (QA) / Theo | `tools/sim/nightsim.js`, `tools/tests/` | palette test with the dusk exception (luma, blue, green caps, luma never rising), dream stars and specials per timer, nothing interactive after p 0.55, 390×800 screenshots at p 0, 0.15, 0.35, 0.55 |
 
 Order: core.js (Theo) → art, night, ui, content, sound at once → tests → Bea play-tests (this is a big build). Art and night logic only meet through `view`, so they don't wait on each other.
+
+## 9. Improvement menu (v1.2)
+
+Gus (Game Designer), 22 Dec 2026, after Build 7. The Director's order: "Let's discuss and design more improvements." Every idea keeps the night rules: no fail states, no fast reflexes, nothing gets brighter after dusk, nothing interactive after p = 0.55, no words in the UI (tours teach). Sizes: S = under a day for one agent, M = a few agents in parallel, L = a release of its own.
+
+| # | Area | Idea | Size | Files |
+|---|---|---|---|---|
+| 9.1 | Feel | **Readable dusk.** Digits get a 1 px dark outline (`out`) while p < 0.55, so they read on the orange band without getting brighter. Dream stars get a 1 px `dust` halo, and the empty jar a visible glass edge (`jarHi`, raised to the 0x50 scene cap). Fixes Bea's note and the weak grey-blue numbers on orange. | S | `js/art.js` |
+| 9.2 | Feel | **Bigger sheep.** 1.5× (16 to 24 logical px, 48 to 72 px on screen). The fence and hop height scale with it, and hit boxes grow by the same share. Answers Mira's open note. | M | `js/art.js`, `js/core.js` (TUNE geometry), `js/game/night.js` (hit boxes) |
+| 9.3 | Play | **Capless and stubborn sheep.** Build 8.2.3 and 8.2.4 as specced: tap to drop a nightcap on a capless sheep; nudge a sitting sheep (it hops on its own after 10 s). Both stop at p = 0.5. | M | `js/game/night.js`, `js/art.js` (capless, sit and falling-cap frames), `js/core.js` (TUNE.play already has the slots) |
+| 9.4 | Play / comfort | **Breathing hops.** An optional breath pace: from p = 0.3 the hop cycle locks to a slow breath (about 5 s in, 5 s out, stretching to 6 s and 6 s by p = 0.8), with the sheep rising on the in-breath and the tok on the out-breath. Turned on with a lungs icon on the pick screen. | M | `js/game/night.js`, `js/sound.js`, `js/ui/pick.js`, `js/art.js` (icon) |
+| 9.5 | Progression | **The flock grows.** Each finished night adds one sleeping sheep around the title and pick scene (up to 12, then they wear rarer caps: striped, golden, star). It shows nights played with no number. Golden caps come from golden sheep caught. | M | `js/core.js` (save), `js/art.js`, `js/ui/title.js`, `js/ui/pick.js` |
+| 9.6 | Progression | **Moon calendar.** A strip of 7 small moons on the pick screen; a finished night fills the next moon in its phase. Missed days add nothing and take nothing away (a gentle streak with no loss). A full strip adds one plain star to the sky. | S | `js/core.js` (save), `js/ui/pick.js`, `js/art.js` |
+| 9.7 | Comfort / accessibility | **Comfort drill-down.** One gear-moon icon on the pick screen opens three icon toggles: dimmer (the whole scene a further ×0.8), always-night (skips the sunset, for light-sensitive eyes), and a softer or louder sound level (3 steps). Taught by a tour pulse, no labels. | M | `js/ui/pick.js`, `js/core.js` (save, TUNE), `js/art.js` (icons, dim), `js/sound.js` (level) |
+| 9.8 | Content | **Content pack.** 6 more constellation shapes (so a full jar keeps paying off past the first 6), 10 more goodnight puns and 10 more signature count-slips. Fields and fences stay with Career Mode (the room's final decision). | S | `js/content.js` (Wren), `js/art.js` (constellation shapes, Mira) |
+
+**First batch recommended: 9.1, 9.2 and 9.3.** They answer the three open notes (faint stars and jar, weak dusk numbers, sheep size) and finish section 8. 9.1 and 9.2 both touch `js/art.js`, so one artist and programmer pair does them together. 9.3 touches `js/game/night.js` plus new frames, so it runs alongside, with its art added after 9.2's resize. Next after that: 9.7 (comfort) and 9.5 (flock).
+
+What can go wrong: the outline in 9.1 must not add a lighter pixel (it uses `out`, darker than any background). The bigger sheep in 9.2 crowds the 130 px wide field: the hop must still clear the fence with the fence at 1.5× height, and the jar moves 4 px right. In 9.4, the breath lock must never speed the sheep up (the cycle only takes the longer of the curve and the breath). Each comfort toggle in 9.7 is one icon, with no words.

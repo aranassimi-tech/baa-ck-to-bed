@@ -57,6 +57,18 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     ok(await pg.evaluate(() => __ev.includes('dream')), 'tapping the dream star catches it');
     ok(await pg.evaluate(() => __bb.save.get().toursSeen.includes('dream')), 'dream tour seen');
     await sleep(2300); ok(await pg.evaluate(() => __bb.save.get().jar) === 10, 'caught star lands in the jar');
+    // capless and stubborn (8.2.3-4): force the next sheep, tap it, check the cap and the nudge and their tours
+    for (const k of ['capless', 'stubborn']) {
+      await pg.evaluate(k => { const N = __bb.night, S = N.state(); S.dr = null; S.dq = []; S.goldT = -1;
+        const T = __bb.TUNE.play, c = T.capless.ch0, o = T.stubborn.odds; T.capless.ch0 = k === 'capless' ? 1 : 0; T.stubborn.odds = k === 'stubborn' ? 1 : 0;
+        S.c = 0.999; N.tick(Date.now() + 300); window.__restore = () => { T.capless.ch0 = c; T.stubborn.odds = o; }; }, k);
+      await pg.waitForFunction(k => { const s = __bb.night.tick(Date.now()).sheep; return s && s.kind === k && s.x > 10 && (k !== 'stubborn' || s.sit === 2); }, k, {timeout: 20000});
+      await pg.evaluate(() => __restore()); await shot(k);
+      const s = await pg.evaluate(() => __bb.night.tick(Date.now()).sheep); await click(s.x, s.y - 6); await sleep(150);
+      ok(await pg.evaluate(k => __ev.includes(k === 'capless' ? 'cap' : 'stubborn'), k), k + ' sheep tapped');
+      ok(await pg.evaluate(k => __bb.save.get().toursSeen.includes(k), k), k + ' tour seen');
+    }
+    ok(await pg.evaluate(() => __bb.save.get().caps) === 1, 'cap given saved');
     for (const p of [0.15, 0.35, 0.55]) {   // 390x800 shots across the sunset
       await pg.evaluate(p => { const n = Date.now(); __bb.night.start({mins: 20, now: n - p * 1200000, field: 'meadow', fence: 'picket'}); }, p);
       await sleep(1200); await shot('p' + p);

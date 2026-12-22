@@ -76,22 +76,30 @@ function playNight(mins, seed, tapper, save) {
   const {B, store} = load(save ? {bb_save: JSON.stringify(save)} : null), N = B.night, P = B.TUNE.play, ev = [];
   B.on('special', d => ev.push({e: 'special', kind: d.kind, p: N.tick ? null : 0})); B.on('catch', d => ev.push({e: 'catch', kind: d.kind, n: d.n}));
   B.on('const', d => ev.push({e: 'const', id: d.id}));
-  N.start({mins, field: 'meadow', fence: 'picket', now: 0, seed}); const len = mins * 60000; let gold = 0, gMin = 1e9, late = 0, inter = 0, v;
+  N.start({mins, field: 'meadow', fence: 'picket', now: 0, seed}); const len = mins * 60000; let gold = 0, gMin = 1e9, late = 0, inter = 0, sitMax = 0, v;
   for (let t = 0; t <= len + 100; t += 100) {
     const k = ev.length; v = N.tick(t); if (v.stage === 'black') break;
-    for (let i = k; i < ev.length; i++) { ev[i].p = t / len; if (ev[i].e === 'special' && t / len >= P.endP) late++; }
+    for (let i = k; i < ev.length; i++) { ev[i].p = t / len; ev[i].n = N.state().n; if (ev[i].e === 'special' && t / len >= P.endP) late++;
+      if (ev[i].e === 'special' && /capless|stubborn/.test(ev[i].kind) && t / len >= 0.5) bad(mins + 'm ' + ev[i].kind + ' after p 0.5'); }
+    if (v.sheep && v.sheep.kind === 'stubborn' && v.sheep.sit) sitMax = Math.max(sitMax, t - N.state().sitT);
     if (v.sheep && v.sheep.kind === 'gold' && !gold) { gold = 1; gMin = N.state().gcyc; }
     const dr = N.state().dr; if (t / len >= P.endP && ((dr && dr.cT == null && t - dr.t < dr.fall) || (v.sheep && v.sheep.kind === 'gold' && !N.state().gHit))) inter++;
     if (!tapper) continue;
     const e0 = ev.length;
     if (v.dream.length && v.dream[0].glide === 0 && t % 700 === 0) N.tap(v.dream[0].x, v.dream[0].y, t);
     if (v.sheep && v.sheep.kind === 'gold' && t % 900 === 0) N.tap(v.sheep.x, v.sheep.y - 6, t);
+    if (v.sheep && v.sheep.kind === 'capless' && v.sheep.capDrop === 0 && v.sheep.phase === 'in' && t % 500 === 0) N.tap(v.sheep.x, v.sheep.y - 6, t);
+    if (v.sheep && v.sheep.kind === 'stubborn' && v.sheep.sit === 2 && t % 700 === 0) N.tap(v.sheep.x, v.sheep.y - 6, t);
     if (t / len >= P.endP && t % 300 === 0) { N.tap(60, 150, t); if (v.sheep) N.tap(v.sheep.x, v.sheep.y - 6, t);
       for (let i = e0; i < ev.length; i++) if (ev[i].e === 'catch') inter++; }
   }
   if (late) bad(mins + 'm special after endP'); if (inter) bad(mins + 'm catch after endP');
   if (gold && gMin < P.gold.minMs) bad('golden sheep too fast ' + gMin);
-  return {S: N.state(), ev, save: JSON.parse(store.bb_save), B};
+  const sb = ev.filter(e => e.e === 'special' && e.kind === 'stubborn');
+  if (sb.length > P.stubborn.max) bad('too many stubborn ' + sb.length);
+  sb.forEach((e, i) => { if (i && e.n - sb[i - 1].n < 2) bad('two stubborn in a row'); });
+  if (!tapper && sitMax > P.stubborn.waitMs + 300) bad('stubborn sat ' + sitMax);
+  return {S: N.state(), ev, save: JSON.parse(store.bb_save), B, sitMax};
 }
 console.log('timer  dream(spec)  caught  gold%  (perfect tapper, 20 seeds)');
 for (const m of [10, 20, 30, 45]) { let d = 0, c = 0, g = 0, gc = 0, mn = 99; const R = 20;
@@ -105,6 +113,14 @@ for (const m of [10, 20, 30, 45]) { let d = 0, c = 0, g = 0, gc = 0, mn = 99; co
   if (mn < n - 1) bad(m + 'm dream stars ' + mn + ' < ' + n);
   if (c !== d || gc !== g) bad(m + 'm perfect tapper missed some'); }
 { const r = playNight(20, 5, false); if (r.save.jar || r.S.caught.dream) bad('jar filled without taps'); }
+console.log('timer  capless  capped  stubborn  nudged  untapped sit s  (20 seeds)');
+for (const m of [10, 20, 30, 45]) { let a = 0, b = 0, c = 0, d = 0, w = 0; const R = 20;
+  for (let s = 1; s <= R; s++) { const r = playNight(m, s, true), S = r.S;
+    a += S.spawned.capless; b += S.caught.cap; c += S.spawned.stubborn; d += S.caught.stubborn;
+    if (r.save.caps !== S.caught.cap) bad('caps not saved');
+    const u = playNight(m, s, false); w = Math.max(w, u.sitMax); if (u.save.caps) bad('caps without taps'); }
+  console.log(String(m).padStart(3) + 'm ' + (a / R).toFixed(1).padStart(9) + (b / R).toFixed(1).padStart(8) + (c / R).toFixed(1).padStart(10) + (d / R).toFixed(1).padStart(8) + (w / 1000).toFixed(1).padStart(14));
+  if (b !== a || d !== c) bad(m + 'm perfect tapper missed a capless or stubborn sheep'); }
 // full jar -> constellation at night's end; next night shows its stars; after all six a plain star
 { let r = playNight(10, 2, true, {jar: 23}); if (!(r.save.consts.length === 1 && r.save.consts[0] === 'sheep' && r.save.jar === 0)) bad('constellation roll ' + JSON.stringify(r.save));
   if (!r.ev.some(e => e.e === 'const' && e.id === 'sheep')) bad('no const event');

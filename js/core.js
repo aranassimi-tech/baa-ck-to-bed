@@ -96,8 +96,8 @@ window.BB = window.BB || {};
       consts: ['sheep', 'nightcap', 'crook', 'moonCap', 'fence', 'pillow'], constStars: [4, 6], extraMax: 12,
       gold: {on: true, chance: 0.7, p0: 0.10, p1: 0.45, cyc: 1.6, minMs: 4800, hitW: 24, hitH: 20, worth: 3, ringMs: 1200,
         wool: '#5a4428', woolHi: '#664a2c', woolSh: '#46341f'},
-      capless: {on: false, ch0: 0.12, p0: 0.25, p1: 0.50, dropMs: 800}, // chance ch0 until p0, linear to 0 at p1
-      stubborn: {on: false, odds: 1 / 30, pMax: 0.45, max: 3, stopPx: 6, waitMs: 10000, plopMs: 300}
+      capless: {on: true, ch0: 0.085, p0: 0.25, p1: 0.50, dropMs: 800}, // chance ch0 until p0, linear to 0 at p1
+      stubborn: {on: true, odds: 1 / 30, pMax: 0.45, max: 3, stopPx: 6, waitMs: 10000, plopMs: 300}
     }
   };
   B.smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };

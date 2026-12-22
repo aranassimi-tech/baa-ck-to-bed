@@ -1,7 +1,7 @@
 // Baa-ck to Bed: ui/play.js, the night (spec 1.3-1.6). Programmer B.
 // draw() ticks BB.night and paints the view with BB.art.draw (dim fallback until art lands); returns the view so main.js
 // can stop the loop on black. The whole field is one tap zone -> BB.night.tap (it routes dream star, golden sheep, field).
-// Tours (8.2): the first time each special kind appears, one slow dim pulse follows it; the kind goes into save.toursSeen.
+// Tours (8.2): the first time each special kind appears (dream, gold, capless, stubborn: once it sits), one slow dim pulse follows it; the kind goes into save.toursSeen.
 // Until art.js sets BB.art.v11 (it draws view.dream, jar, sun and sheep.kind/ring), a plain fallback draws dream stars and the jar.
 (function (B) {
   const U = B.ui, JR = B.TUNE.play.jar;
@@ -40,8 +40,10 @@
       if (B.art && B.art.draw) { try { B.art.draw(x, v); } catch (e) { own(x, v); } } else own(x, v);
       if (!(B.art && B.art.v11)) extra(x, v);
       if (sp) { const o = sp.kind === 'dream' ? v.dream && v.dream[0] : v.sheep && v.sheep.kind === sp.kind ? {x: v.sheep.x, y: v.sheep.y - 6} : null;
-        const u = now - sp.t; if (!o || o.glide > 0 || (v.sheep && v.sheep.ring > 0) || u > 8000 || v.p >= B.TUNE.play.endP) sp = null;
-        else pulse(x, o.x, o.y, 0.5 - 0.5 * Math.cos(u / 2000 * 2 * Math.PI), v.dim); }
+        const sh = v.sheep || {}, sub = sp.kind === 'stubborn';   // the stubborn pulse waits until it sits; caught or capped ends it
+        if (sub && o && !sp.sat && sh.sit) { sp.sat = 1; sp.t = now; }
+        const u = now - sp.t; if (!o || o.glide > 0 || sh.ring > 0 || (sp.kind === 'capless' && sh.capDrop > 0) || (sub && sp.sat && !sh.sit) || u > (sub && !sp.sat ? 20000 : 8000) || v.p >= B.TUNE.play.endP) sp = null;
+        else if (!sub || sp.sat) pulse(x, o.x, o.y, 0.5 - 0.5 * Math.cos(u / 2000 * 2 * Math.PI), v.dim); }
       if (tour && now - tour < 12000) {   // first-night tour: one slow dim pulse on the field
         const k = Math.sin(Math.PI * (now - tour) / 12000) * (0.5 - 0.5 * Math.cos((now - tour) / 3000 * 2 * Math.PI));
         pulse(x, B.W / 2, U.GROUND + 30, k, v.dim);
