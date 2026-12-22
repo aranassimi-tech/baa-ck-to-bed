@@ -128,4 +128,38 @@ for (const m of [10, 20, 30, 45]) { let a = 0, b = 0, c = 0, d = 0, w = 0; const
   const cs = v.stars.filter(s => s.c === 'sheep'); if (cs.length !== B.night.CONST.sheep.length || !cs.every(s => s.a > 0)) bad('constellation stars ' + cs.length);
   r = playNight(10, 2, true, {jar: 23, consts: B0.TUNE.play.consts.slice()}); if (r.save.extraStars !== 1 || r.save.jar !== 0) bad('plain extra star ' + JSON.stringify(r.save));
   for (const id of B0.TUNE.play.consts) if (!B.night.CONST[id]) bad('no shape for ' + id); }
+// v1.3 breathing hops (9.4): from breath.p0 one sheep per breath (never faster), rising on the in-breath, tok on the out-breath
+for (const m of [1, 10, 20, 45]) { const {B} = load({bb_save: JSON.stringify({comfort: {breath: true}})}), N = B.night, BR = B.TUNE.breath, len = m * 60000;
+  const lands = []; let v, ph = null, rise = 0, bad1 = 0;
+  B.on('hop', () => lands.push({t: tt, ph: v && v.breath && v.breath.ph}));
+  let tt = 0; N.start({mins: m, ms: m === 1 ? 60000 : 0, now: 0, seed: 4});   // 1 = a ?t=60 test night
+  for (tt = 0; tt <= len + 100; tt += 50) { v = N.tick(tt); if (v.stage === 'black') break;
+    if (v.breath && v.sheep && v.sheep.phase === 'hop' && v.sheep.frame < 2 && v.breath.ph !== 'in') rise++;
+    if (v.p < BR.p0 && v.breath) bad1++; }
+  if (rise) bad(m + 'm breath: sheep rising outside the in-breath ' + rise); if (bad1) bad('breath before p0');
+  let slow = 0, n = 0, dev = 0, last = 0; const endS = len - Math.min(B.TUNE.endMs, len / 2);
+  for (let i = 1; i < lands.length; i++) { const a = lands[i - 1], b = lands[i], p = a.t / len; if (p < BR.p0 + 0.01 || b.t > endS) continue;   // the ending's last sheep walks to its own curl
+    const want = N.breathMs(p).in + N.breathMs(p).out; n++; if (b.t - a.t < want - 300) slow++; dev = Math.max(dev, (b.t - a.t) / want);
+    if (b.ph !== 'out') bad(m + 'm tok not on the out-breath'); }
+  if (slow) bad(m + 'm breath faster than the breath ' + slow);
+  console.log('breath ' + m + 'm: ' + lands.length + ' hops, ' + n + ' locked, longest ' + dev.toFixed(2) + 'x breath'); }
+// always-night (9.7): every sky colour under the night rules from p 0, no sun, stars in, moon up; dimmer
+{ const {B} = load({bb_save: JSON.stringify({comfort: {night: true, dim: true}})}), N = B.night, len = 600000, SI = B.TUNE.sky.starIn; let e = 0;
+  N.start({mins: 10, now: 0, seed: 2});
+  for (let t = 0; t <= len; t += 1000) { const v = N.tick(t); if (v.stage === 'black') break;
+    for (const k of ['zen', 'mid', 'hor', 'ground']) if (!B.darkOk(v.sky[k])) e++;
+    if (v.sky.rim || v.sun || !v.night || v.dimmer !== B.TUNE.comfort.dimmer) e++;
+    if (t < 0.5 * len && (v.moon.y !== B.TUNE.sky.moon.y1 || v.moon.a !== 1 || v.stars.some(s => Math.abs(s.a - SI.a) > 1e-9))) e++; }
+  if (e) bad('always-night ' + e + ' bad frames');
+  const {B: b2} = load(), v = (b2.night.start({mins: 10, now: 0}), b2.night.tick(1000)); if (v.dimmer !== 1 || v.night) bad('comfort off still dims'); }
+// moon calendar (9.6): a finished night fills a moon once per local day; seven add a star and start again
+{ const {B, store} = load(), N = B.night, D = 86400000; let full = 0; B.on('calFull', () => full++);
+  const run = now => { N.start({ms: 10000, now, seed: 1}); for (let t = now; t <= now + 10100; t += 100) N.tick(t); };
+  const t0 = new Date(2026, 11, 1, 22).getTime();
+  run(t0); if (B.save.get().cal.n !== 1) bad('cal not filled'); run(t0 + 3600000); if (B.save.get().cal.n !== 1) bad('cal filled twice in a day');
+  for (let d = 1; d < 7; d++) run(t0 + d * 3 * D);   // gaps take nothing away
+  const s = JSON.parse(store.bb_save); if (s.cal.n !== 0 || s.extraStars !== 1 || full !== 1) bad('cal full ' + JSON.stringify(s.cal) + ' stars ' + s.extraStars);
+  const f = (B.save.set({nights: 27, gold: 2}), B.flock()); if (f.length !== 12 || f[11].cap !== 'gold' || f[2].cap !== 'star' || f[3].cap !== 'striped' || f[9].cap !== 'striped') bad('flock ' + f.map(o => o.cap));
+  const {B: b3} = load({bb_save: JSON.stringify({v: 2, nights: 3})}); const c = b3.comfort();
+  if (c.vol !== 1 || c.dim || b3.save.get().cal.n !== 0) bad('old save defaults'); }
 console.log('errs ' + errs); process.exit(errs ? 1 : 0);

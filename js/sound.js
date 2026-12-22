@@ -5,14 +5,15 @@
 // catch(gold), a soft low note (two for gold) when something is caught.
 // BB.sound: start() (call from a tap), setLevel(0..1), stop(), pause() (hidden page: fade, then suspend), resume(),
 //   setDusk(p 0..1 = share of the timer; night until called), hop(i), catch(gold),
+//   setVol(0 soft | 1 normal | 2 loud; follows save.comfort.vol),
 //   mute(on?) -> muted (saved as save.mute), state() -> 'off' | AudioContext state.
 window.BB = window.BB || {};
 (function (B) {
-  const VOL = 0.32, FADE_IN = 6, FADE_OUT = 0.3, CRICKETS = 0.012;
-  let ac = null, master = null, sources = [], level = 1, born = 0, hush = 0;
+  const VOL = 0.24, VOLS = [0.6, 1, 1.35], FADE_IN = 6, FADE_OUT = 0.3, CRICKETS = 0.012;
+  let ac = null, master = null, sources = [], vol = 1, level = 1, born = 0, hush = 0;
   let dusk = 0, birds = null, crickets = null, call = 0; // dusk: 1 = birds only, 0 = night (crickets only)
   const muted = () => !!B.save.get().mute;
-  const target = () => muted() ? 0 : VOL * level * level; // squared: the dim 1 -> 0.55 is clearly heard
+  const target = () => muted() ? 0 : VOL * VOLS[vol] * level * level; // squared: the dim 1 -> 0.55 is clearly heard
 
   function ramp(secs) {
     const g = master.gain, t = ac.currentTime;
@@ -76,6 +77,7 @@ window.BB = window.BB || {};
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       level = 1;
+      B.sound.setVol((B.save.get().comfort || {}).vol);
       try {
         if (!ac) { ac = new AC(); build(); born = ac.currentTime; }
         const p = ac.resume(); p && p.catch(() => {});
@@ -87,6 +89,12 @@ window.BB = window.BB || {};
       if (Math.abs(x - level) < 0.01 && !(x === 0 && level !== 0)) return;
       level = x;
       if (ac) ramp(Math.max(0.5, born + FADE_IN - ac.currentTime));
+    },
+    setVol(v) { // anything but 0, 1 or 2 means normal
+      v = VOLS[v] ? Number(v) : 1;
+      if (v === vol) return;
+      vol = v;
+      if (ac && master) ramp(Math.max(0.5, born + FADE_IN - ac.currentTime));
     },
     setDusk(p) { // may be called every frame, or before start()
       const x = Math.max(0, Math.min(1, ((+p || 0) - 0.15) / 0.2)), m = 1 - x * x * (3 - 2 * x);
@@ -134,4 +142,5 @@ window.BB = window.BB || {};
       return muted();
     }
   };
+  B.on && B.on('comfort', e => B.sound.setVol(e.comfort.vol));
 })(window.BB);

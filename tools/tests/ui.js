@@ -32,6 +32,25 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     ok(await pg.evaluate(() => !!__bb.save.get().mute) === !mu0, 'mute icon toggles');
     await click(L.mute.x, L.mute.y);
     await click(65, 230); ok(await stage() === 'pick', 'empty tap on pick does nothing');
+    // v1.3: flock + moon calendar drawn and dark; gear opens 4 toggles, vol cycles, a tap outside closes
+    await pg.evaluate(() => __bb.save.set({nights: 14, gold: 2, cal: {n: 4, day: ''}, toursSeen: []})); await sleep(300); await shot('pick-flock');
+    await dusk('pick with flock and calendar');
+    const G = await pg.evaluate(() => (__bb.art.PICK && __bb.art.PICK.comfort) || __bb.ui.PICK.comfort);
+    await click(G.x, G.y); await sleep(600); await shot('pick-comfort');
+    ok(await pg.evaluate(() => __bb.ui.pick.cfOpen()), 'gear opens the comfort drill-down');
+    ok(await pg.evaluate(() => __bb.save.get().toursSeen.includes('comfort')), 'comfort tour seen once opened');
+    await dusk('comfort drill-down');
+    const c0 = await pg.evaluate(() => JSON.stringify(__bb.save.get().comfort));
+    const tg = await pg.evaluate(() => __bb.ui.pick.toggles());
+    for (const i of [0, 1, 2]) await click(tg[i].x, tg[i].y);
+    let cm = await pg.evaluate(() => __bb.save.get().comfort);
+    ok(cm.dim && cm.night && cm.breath, 'dim, night and breath toggle on');
+    const vs = []; for (let i = 0; i < 3; i++) { await click(tg[3].x, tg[3].y); vs.push(await pg.evaluate(() => __bb.save.get().comfort.vol)); }
+    ok(vs.join() === '2,0,1', 'vol cycles 1 -> 2 -> 0 -> 1 (' + vs.join() + ')');
+    await sleep(300); await shot('pick-comfort-on'); m = await maxCh(); ok(m > 0 && m <= 0x70, 'dimmed night pick under 0x70 (0x' + m.toString(16) + ')');
+    await click(65, 240); await sleep(50);
+    ok(!(await pg.evaluate(() => __bb.ui.pick.cfOpen())) && await stage() === 'pick', 'tap outside closes the drill-down');
+    await pg.evaluate(c0 => __bb.save.set({comfort: JSON.parse(c0), nights: 0}), c0);
     await pg.evaluate(() => __bb.save.set({jar: 9, jarGold: 3, consts: ['sheep', 'nightcap'], toursSeen: []})); await sleep(300); await shot('pick-jar');
     await click(L.jar.x, L.jar.y); await sleep(700); await shot('pick-sky');
     ok(await pg.evaluate(() => __bb.ui.pick.open()) && await stage() === 'pick', 'jar opens the constellation sky');

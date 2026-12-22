@@ -7,9 +7,9 @@
 (function (B) {
   const T = B.TUNE, U = B.ui;
   U.PICK = {moons: T.mins.map((m, i) => ({m, x: 20 + i * 30, y: 150, r: 7})), tiles: {y: 84, w: 36, h: 26, gap: 6}, mute: {x: 118, y: 14, r: 10},
-    jar: {x: 112, y: 195, r: 14}};
+    jar: {x: 112, y: 195, r: 14}, comfort: {x: 12, y: 14, r: 10}, cal: {x: 38, y: 14, gap: 9}};
   const L = () => (B.art && B.art.PICK) || U.PICK, CUT = [5, 9, 12, 99];
-  let t0 = 0, qt = 0, popT = 0, sky = 0;   // sky: drill-down open since (ms), 0 = closed
+  let t0 = 0, qt = 0, popT = 0, sky = 0, cf = 0;   // sky / cf: drill-down (constellations / comfort) open since (ms), 0 = closed
   const J = () => L().jar || U.PICK.jar, JR = T.play.jar;
   const news = sv => sv.consts.map(c => 'c:' + c).concat(sv.jar > 0 || sv.consts.length ? ['jar'] : []).filter(k => sv.toursSeen.indexOf(k) < 0);
   function jar(x, sv, a) {
@@ -36,6 +36,44 @@
     sv.consts.forEach(id => { const p = st.filter(s => s.c === id); x.beginPath(); p.forEach((s, i) => i ? x.lineTo(s.x + 0.5, s.y + 0.5) : x.moveTo(s.x + 0.5, s.y + 0.5)); x.stroke(); });
     x.globalAlpha = 0.8 * k; x.fillStyle = '#3a3e68'; st.forEach(s => x.fillRect(s.x, s.y, 1, 1));
     x.globalAlpha = 1; jar(x, sv, 0.6 * k);
+  }
+  // v1.3 (9.5-9.7): moon calendar strip, gear-moon with its 4 toggles (dim, night, breath, vol 0-1-2). Art icons when drawn, else dim shapes.
+  const GR = () => L().comfort || U.PICK.comfort, CL = () => L().cal || U.PICK.cal;
+  const TG = () => { const g = GR(), x0 = Math.max(16, Math.min(B.W - 82, g.x + 4)), y = g.y + 24; return ['dim', 'night', 'breath', 'vol'].map((k, i) => ({k, x: x0 + i * 22, y})); };
+  const ICO = '#3a3e68';
+  function ico(x, n, cx, cy, a, on, ph) {
+    if (U.hasIcon(n)) { B.art.icon(n, x, cx, cy, n === 'cal' ? on : a, ph); return; }
+    x.globalAlpha = n === 'cal' ? 1 : a; x.fillStyle = ICO; x.strokeStyle = ICO; x.lineWidth = 1; x.beginPath();
+    if (n === 'cal') { if (on) { x.arc(cx, cy, 3, 0, 7); x.fill(); } else { x.globalAlpha = 0.6; x.arc(cx, cy, 2.5, 0, 7); x.stroke(); } }
+    else if (n === 'comfort') { x.arc(cx, cy, 5, 0, 7); x.fill(); x.fillStyle = '#0b0d1e'; x.beginPath(); x.arc(cx, cy, 2, 0, 7); x.fill();
+      x.fillStyle = ICO; for (let i = 0; i < 6; i++) { const t = i * Math.PI / 3; x.fillRect(Math.round(cx + 6 * Math.cos(t)) - 1, Math.round(cy + 6 * Math.sin(t)) - 1, 2, 2); } }
+    else if (n === 'dim') { x.arc(cx, cy, 5, 0, 7); x.stroke(); x.beginPath(); x.arc(cx, cy, 5, Math.PI / 2, Math.PI * 1.5); x.fill(); }
+    else if (n === 'night') { x.arc(cx, cy, 5, 0, 7); x.fill(); x.fillStyle = '#0b0d1e'; x.beginPath(); x.arc(cx + 3, cy - 2, 4, 0, 7); x.fill(); }
+    else if (n === 'breath') { for (let i = -6; i <= 6; i++) x.fillRect(cx + i, Math.round(cy + 3 * Math.sin(i / 6 * Math.PI)), 1, 1); }
+    else { const v = +n.slice(3); for (let i = 0; i < 3; i++) { x.globalAlpha = a * (i <= v ? 1 : 0.3); x.fillRect(cx - 5 + i * 4, cy + 3 - 2 * (i + 1), 2, 2 * (i + 1)); } }
+    x.globalAlpha = 1;
+  }
+  function cal(x) { const c = CL(), n = typeof B.cal === 'function' ? B.cal().n : 0;
+    for (let i = 0; i < 7; i++) ico(x, 'cal', c.x + i * c.gap, c.y, 1, i < n, i); }
+  function comfort(x, sv, now) {
+    const g = GR(); ico(x, 'comfort', g.x, g.y, cf ? 1 : 0.8);
+    if (sv.nights && sv.toursSeen.indexOf('comfort') < 0 && !cf) { const k = 0.5 - 0.5 * Math.cos((now - t0) / 2400 * 2 * Math.PI);   // tour: the gear breathes until opened
+      x.globalAlpha = 0.35 * k; x.strokeStyle = '#2e3260'; x.beginPath(); x.arc(g.x, g.y, 8 + 3 * k, 0, 7); x.stroke(); x.globalAlpha = 1; }
+    if (!cf) return;
+    const k = Math.min(1, (now - cf) / 500), c = U.comfort(), t = TG();
+    x.globalAlpha = 0.92 * k; x.fillStyle = '#0b0d1e'; x.strokeStyle = '#1c2040'; x.beginPath();
+    const bx = t[0].x - 10, bw = t[3].x - t[0].x + 20; x.roundRect ? x.roundRect(bx, t[0].y - 10, bw, 20, 6) : x.rect(bx, t[0].y - 10, bw, 20); x.fill(); x.stroke();
+    const IA = (B.art && B.art.ICON_A) || {on: 0.9, off: 0.35};
+    t.forEach(o => ico(x, o.k === 'vol' ? 'vol' + (c.vol == null ? 1 : c.vol) : o.k, o.x, o.y, k * (o.k === 'vol' || c[o.k] ? IA.on : IA.off)));
+    x.globalAlpha = 1;
+  }
+  function cfTap(p, now) {   // true when the tap belonged to the comfort gear or its drill-down
+    const g = GR(), sv = B.save.get();
+    if (Math.hypot(p.x - g.x, p.y - g.y) < g.r) { cf = cf ? 0 : now; if (cf && sv.toursSeen.indexOf('comfort') < 0) B.save.set({toursSeen: sv.toursSeen.concat('comfort')}); return true; }
+    if (!cf) return false;
+    const o = TG().find(o => Math.abs(p.x - o.x) < 11 && Math.abs(p.y - o.y) < 11), c = U.comfort();
+    if (!o) { cf = 0; return true; }
+    U.setComfort(o.k === 'vol' ? {vol: ((c.vol == null ? 1 : c.vol) + 1) % 3} : {[o.k]: !c[o.k]}); return true;
   }
   const GO = {x: 65, y: 194, w: 40, h: 15};   // the sleep button under the moons: tap a moon to pick, tap this to start
   U.qt = v => { qt = v; };
@@ -68,13 +106,16 @@
     });
   }
   U.pick = {
-    enter(now) { t0 = now; sky = 0; },
+    enter(now) { t0 = now; sky = 0; cf = 0; },
     open: () => !!sky,
+    cfOpen: () => !!cf, toggles: () => TG(),
     draw(x, now) {
       const sv = B.save.get();
       if (sky) { drawSky(x, sv, now); return; }
-      if (B.art && B.art.drawPick) { try { B.art.drawPick(x, sv.sel, sv.lastMins, {dusk: true}); } catch (e) { own(x, sv); } } else own(x, sv);
-      mute(x);
+      const dk = !U.comfort().night;   // always-night: the pick scene skips the sunset too
+      let ad = 0; if (B.art && B.art.drawPick) { try { B.art.drawPick(x, sv.sel, sv.lastMins, {dusk: dk}); ad = U.art13(); } catch (e) { own(x, sv); } } else own(x, sv);
+      if (ad) U.flock(x, 'pick', U.dimK()); else { U.flock(x, 'pick'); U.dimmer(x, U.dimK()); }   // v1.3 art dims its own scene
+      mute(x); cal(x);
       const g = GO, k2 = Math.max(0, 1 - (now - popT) / 500);
       L().moons.forEach(o => { if (o.m !== sv.lastMins) return;   // picked moon: a dim ring that pops once when chosen
         x.globalAlpha = 0.55 + 0.35 * k2; x.strokeStyle = '#3a3e70'; x.lineWidth = 1; x.beginPath(); x.arc(o.x, o.y, o.r + 5 + 3 * k2, 0, 7); x.stroke(); x.globalAlpha = 1; });
@@ -87,11 +128,13 @@
       jar(x, sv, 1);
       if (news(sv).length) { const j = J(), k = 0.5 - 0.5 * Math.cos((now - t0) / 2400 * 2 * Math.PI);   // tour: a new thing in the jar
         x.globalAlpha = 0.35 * k; x.strokeStyle = '#2e3260'; x.beginPath(); x.arc(j.x, j.y, 8 + 3 * k, 0, 7); x.stroke(); x.globalAlpha = 1; }
+      comfort(x, sv, now);
       U.fadeIn(x, t0, now);
     },
     tap(p, now) {
       const l = L(), m = l.mute, sv = B.save.get(), j = J();
       if (sky) { sky = 0; return; }
+      if (cfTap(p, now)) return;
       if (Math.hypot(p.x - j.x, p.y - j.y) < j.r) { const n = news(sv); if (n.length) B.save.set({toursSeen: sv.toursSeen.concat(n)}); sky = now; return; }
       if (Math.hypot(p.x - m.x, p.y - m.y) < m.r) {
         const on = !(B.sound && B.sound.mute ? B.sound.mute() : sv.mute);

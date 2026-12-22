@@ -48,6 +48,18 @@
 // Jar (shared by night and pick): BB.jarAdd(n, gold) adds n stars (gold true = golden), capped at jar.cap;
 //   BB.jarRoll() at night start: if the jar is full, empties it and adds the next constellation (or one extra plain star) -> id | 'plain' | null.
 // Save v2 adds: jar 0..cap, jarGold (golden stars now in the jar), consts [ids in order found], extraStars, gold, caps, toursSeen [kinds].
+//
+// ---- v1.3 comfort, flock, moon calendar, breathing hops (spec 9.4-9.7) ----
+// Save adds comfort {dim, night, breath, vol 0 soft | 1 normal | 2 loud} and cal {n 0..6 filled moons, day 'YYYY-MM-DD' local}.
+// BB.comfort() -> save.comfort   BB.setComfort(partial) merges, saves, emits 'comfort' {comfort}
+// BB.flock() -> [{cap: 'plain' | 'striped' | 'gold' | 'star'}] one per finished night, max TUNE.flock.max (12). Index i is stable:
+//   nights past 12 upgrade caps from the front (i < u striped, i < u - 12 star; u = nights - 12); golden sheep caught give gold caps
+//   from the back (i >= len - save.gold), gold wins.
+// BB.cal() -> {n, max: 7}   BB.calMark(now) at a finished night: a new local day fills the next moon; the 7th adds one extra star
+//   (capped at play.extraMax), resets n to 0 and emits 'calFull'. Returns true when a moon was filled. Missed days take nothing.
+// TUNE.comfort {dimmer: 0.8, vol: [0.6, 1, 1.35]}   TUNE.breath {p0, p1, in0, out0, in1, out1} ms; night.js locks the hop cycle
+//   to in + out from p0 (never faster than the curve), the hop (rise) on the in-breath, the landing tok at the start of the out-breath.
+// view adds: dimmer (1, or TUNE.comfort.dimmer when comfort.dim), breath {ph: 'in' | 'out', k 0..1} | null.
 window.BB = window.BB || {};
 (function (B) {
   B.W = 130; B.H = 267;                       // logical canvas
@@ -88,6 +100,9 @@ window.BB = window.BB || {};
       moon: {x0: 112, y0: 128, x1: 100, y1: 42, upTo: 0.5, a0: 0.3, a1: 1, aTo: 0.45}, // shallow arc, whole px
       starIn: {p0: 0.20, p1: 0.50, ms: 6000, a: 0.8} // 12 stars one by one, highest (smallest y) first, fade in over ms
     },
+    comfort: {dimmer: 0.8, vol: [0.6, 1, 1.35]},
+    breath: {p0: 0.3, p1: 0.8, in0: 5000, out0: 5000, in1: 6000, out1: 6000}, // 9.4: eased from p0 to p1 by smooth()
+    flock: {max: 12}, cal: {max: 7},
     play: {                                    // 8.2; nothing interactive at or after endP; at most one thing on screen
       endP: 0.55, lateP: 0.35, hitR: 12, hitRLate: 16, // tap order: dream star, current sheep, field (field tap always counts)
       dream: {n: {10: 4, 20: 6, 30: 8, 45: 10}, p0: 0.10, p1: 0.55, jit: 0.2, fallMs: 12000, fallMsLate: 16000,
@@ -127,7 +142,8 @@ window.BB = window.BB || {};
     fences: [{id: 'picket', cost: 0}, {id: 'stone', cost: null}, {id: 'hedge', cost: null}]
   };
   B.SAVE_DEF = () => ({v: 2, nights: 0, lastMins: 20, punIdx: 0, slipIdx: 0, mute: false, sel: {field: 'meadow', fence: 'picket'},
-    unlocked: {fields: ['meadow'], fences: ['picket']}, jar: 0, jarGold: 0, consts: [], extraStars: 0, gold: 0, caps: 0, toursSeen: []});
+    unlocked: {fields: ['meadow'], fences: ['picket']}, jar: 0, jarGold: 0, consts: [], extraStars: 0, gold: 0, caps: 0, toursSeen: [],
+    comfort: {dim: false, night: false, breath: false, vol: 1}, cal: {n: 0, day: ''}});
   const KEY = 'bb_save'; let cur = null;
   const ls = () => { try { return window.localStorage; } catch (e) { return null; } };
   B.save = {
@@ -138,6 +154,7 @@ window.BB = window.BB || {};
       cur.sel = Object.assign(d.sel, o.sel); cur.unlocked = Object.assign(B.SAVE_DEF().unlocked, o.unlocked);
       if (!(cur.v >= 2)) cur.v = 2;            // v1 -> v2: new fields come from SAVE_DEF (0 / empty)
       ['consts', 'toursSeen'].forEach(k => { if (!Array.isArray(cur[k])) cur[k] = []; });
+      cur.comfort = Object.assign(d.comfort, o.comfort); cur.cal = Object.assign(B.SAVE_DEF().cal, o.cal);   // v1.3 fields
       return cur;
     },
     set(o) { Object.assign(B.save.get(), o); try { ls() && ls().setItem(KEY, JSON.stringify(cur)); } catch (e) {} return cur; }
@@ -149,6 +166,19 @@ window.BB = window.BB || {};
     if (id) B.save.set({jar: 0, jarGold: 0, consts: s.consts.concat(id)});
     else B.save.set({jar: 0, jarGold: 0, extraStars: Math.min(P.extraMax, s.extraStars + 1)});
     const r = id || 'plain'; B.emit('const', {id: r}); return r; };
+  B.comfort = () => B.save.get().comfort;
+  B.setComfort = o => { const c = Object.assign({}, B.comfort(), o); B.save.set({comfort: c}); B.emit('comfort', {comfort: c}); return c; };
+  B.flock = () => { const s = B.save.get(), M = B.TUNE.flock.max, n = Math.min(M, s.nights), u = Math.max(0, s.nights - M), g = Math.min(n, s.gold);
+    const a = []; for (let i = 0; i < n; i++) a.push({cap: i >= n - g ? 'gold' : i < u - M ? 'star' : i < u ? 'striped' : 'plain'}); return a; };
+  const day = now => { const d = new Date(now == null ? Date.now() : now), z = v => String(v).padStart(2, '0');
+    return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
+  B.dayOf = day;
+  B.cal = () => ({n: B.save.get().cal.n, max: B.TUNE.cal.max});
+  B.calMark = now => { const s = B.save.get(), d = day(now); if (s.cal.day === d) return false;
+    const n = s.cal.n + 1;
+    if (n >= B.TUNE.cal.max) { B.save.set({cal: {n: 0, day: d}, extraStars: Math.min(B.TUNE.play.extraMax, s.extraStars + 1)}); B.emit('calFull', {}); }
+    else B.save.set({cal: {n, day: d}});
+    return true; };
   B.unlocks = {
     list: k => (B.save.get().unlocked[k] || []).slice(),
     has: (k, id) => B.unlocks.list(k).indexOf(id) >= 0

@@ -5,6 +5,7 @@ Gus (Game Designer), 21 Dec 2026. Built on `docs/pitch.md` and the decisions in 
 ## Roadmap
 - **v1 Sleep Mode** (this doc): one field (meadow), one fence (picket), four moon timers, optional tap, drifting count, curled-sheep ending, black-screen lock. Unlock slots stubbed. Black-screen lock is built and proven first.
 - **v1.1 Sunset and gentle play** (section 8): sunset, dream-star jar, golden sheep and constellations shipped in Build 6; capless and stubborn sheep not built yet.
+- **v1.3 Comfort and a growing flock** (sections 9.4–9.7): comfort gear (dimmer, always-night, breathing hops, sound level), growing flock, moon calendar and cream dusk numbers shipped in Build 9.
 - **v1.2 Improvements** (section 9, menu of 22 Dec 2026, waits on the Director's picks).
 - **v2 Career Mode, Sleepy Sheep Farm**: daytime cookie-clicker idle that unlocks fields and fences for Sleep Mode (outline in section 5).
 

@@ -9,6 +9,8 @@
 //   Nothing is tappable at or after play.endP. A caught star lands in the jar (saved) when its glide ends; at night's end any star
 //   still gliding is saved and a full jar rolls into the next constellation (BB.jarRoll), so the pick screen shows it at once.
 //   Capless and stubborn sheep (8.2.3-4): sheep.capDrop / sheep.sit; neither starts beside a dream star, dream stars wait for them.
+//   v1.3 (9.4, 9.7): S.cf = comfort at start. night: skyAt(max(p, duskEnd)), no sun, stars in, moon up, setDusk(1), view.night true.
+//   breath: cycle = max(curve, in + out) from breath.p0; view.breath. dim: view.dimmer. A finished night calls BB.calMark(now).
 //   N.CONST {id: [[dx, dy]]} constellation shapes, N.SLOTS [[x, y]] their sky spots in the order found (pick.js reuses both).
 (function (B) {
   const T = B.TUNE, N = B.night = {}, KINDS = ['repeat', 'skip', 'back', 'trail', 'stretch'];
@@ -51,6 +53,7 @@
     const sv = B.save.get(), ts = Math.min(1, len / 600000), mins = o.mins || len / 60000;   // ts squeezes play times on test nights
     S.order = S.stars.map((s, i) => i).sort((a, b) => S.stars[a].y - S.stars[b].y || a - b);
     S.rank = []; S.order.forEach((i, r) => { S.rank[i] = r; });
+    S.cf = Object.assign({}, B.comfort ? B.comfort() : {});   // v1.3 comfort, fixed for the night
     S.extra = mkExtra(sv); S.ts = ts; S.skyT = -1e9; S.sky = null; S.kind = 'plain'; S.gcyc = 0; S.ringT = -1e9;
     S.dr = null; S.caught = {dream: 0, gold: 0, cap: 0, stubborn: 0}; S.spawned = {dream: 0, gold: 0, capless: 0, stubborn: 0}; S.stubN = 0; S.prevStub = false;
     const n = dreamN(mins), endT = PL.endP * len - (DR.fallMsLate + DR.fadeMs) * ts, a = DR.p0 * len, sp = (endT - a) / n;
@@ -60,7 +63,12 @@
     go('run');
   };
 
-  const cyc = p => Math.min(T.cycMax, (T.cyc0 + T.cycK * Math.pow(p, T.cycE)) * (1 + T.tapK * S.taps)) * 1000;
+  const BR = T.breath, brIn = p => BR.in0 + (BR.in1 - BR.in0) * B.smooth(BR.p0, BR.p1, p), brOut = p => BR.out0 + (BR.out1 - BR.out0) * B.smooth(BR.p0, BR.p1, p);
+  const breathOn = p => S.cf.breath && p >= BR.p0;
+  const cyc = p => { const c = Math.min(T.cycMax, (T.cyc0 + T.cycK * Math.pow(p, T.cycE)) * (1 + T.tapK * S.taps)) * 1000;
+    if (!breathOn(p)) return c; const b = (brIn(p) + brOut(p)) * S.ts;   // 9.4: one sheep per breath, never faster than the curve;
+    return S.ts < 1 ? b : Math.max(c, b); };   // test nights (?t=) scale the breath by ts like the other play times and lock to it alone
+  N.breathMs = p => ({in: brIn(p) * S.ts, out: brOut(p) * S.ts});
   const sc = () => N.endMs() / T.endMs;               // ending time scale (1 on real nights)
   const landC = T.split[0] + T.split[1];
   const hopH = p => T.hop0 + (T.hop1 - T.hop0) * B.smooth(0, 1, p);
@@ -134,8 +142,8 @@
         if (c >= 1) {                     // next sheep walks in; the last loop cycles stretch to meet the ending exactly
           c -= 1; const R = endS - t, k = R / cyc(p);
           const was = S.kind; S.kind = 'plain'; S.gcyc = 0;
-          if (R <= 0) { S.last = true; S.lastT = t; c = 0; }
-          else if (k < 2.5) S.fixed = R / Math.max(1, Math.round(k));
+          if (R <= 0 || (S.fixed && R < S.fixed / 2)) { S.last = true; S.lastT = t; c = 0; }   // a step's leftover is no extra sheep
+          else if (k < 2.5) S.fixed = R / Math.max(1, Math.floor(k));   // stretch only: the last cycles never run faster
           else if (S.goldT >= 0 && t >= S.goldT && !S.dr) {   // the golden sheep walks in (one per night, never beside a dream star)
             const gc = Math.max(GD.minMs, cyc(p) * GD.cyc);
             if (t <= GD.p1 * len && t + gc <= PL.endP * len) { S.kind = 'gold'; S.gcyc = gc; S.gT = t; S.gHit = false;
@@ -191,7 +199,7 @@
     return {x: d.x0, y: d.y1, a: 0.9 * (1 - clamp((t - d.t - d.fall) / (DR.fadeMs * S.ts))), glide: 0, live: false};
   }
   const idle = () => ({p: st === 'black' ? 1 : 0, dim: B.dim(st === 'black' ? 1 : 0), stage: st, sheep: null, nums: [], ripples: [],
-    stars: [], line: {text: '', a: 0}, fade: st === 'black' ? 1 : 0, sky: null, sun: null, moon: null, dream: [], jar: jarV()});
+    stars: [], line: {text: '', a: 0}, fade: st === 'black' ? 1 : 0, dimmer: B.comfort && B.comfort().dim ? T.comfort.dimmer : 1, night: false, breath: null, sky: null, sun: null, moon: null, dream: [], jar: jarV()});
   const PALF = {sky: '#0b0d1e', skyLo: '#0d1024', ground: '#141834'};   // meadow, used when art.js is not loaded (sims)
   function jarV() { const s = B.save.get(); return {fill: s.jar / JR.cap, gold: Math.min(s.jar, s.jarGold) / JR.cap}; }
   N.jarV = jarV;
@@ -202,6 +210,7 @@
     if (now == null) now = Date.now(); const el = Math.min(len, now - t0); step(el, el - S.el > 1000);
     if (el >= len) {
       finish(); go('black'); const s = B.save.get(); B.save.set({nights: s.nights + 1, punIdx: s.punIdx + 1, slipIdx: s.slipIdx + 1});
+      B.calMark && B.calMark(now);
       B.emit('black', {night: true}); B.lock && B.lock.black && B.lock.black(now);
       return idle();
     }
@@ -219,18 +228,22 @@
     if (S.rip) { const k = (el - S.rip.t) / T.ripMs; if (k >= 1) S.rip = null;
       else ripples = [{x: S.rip.x, y: S.rip.y, r: T.rip0 + (T.rip1 - T.rip0) * (1 - Math.pow(1 - k, 2)), a: T.ripA * (1 - k)}]; }
     const nf = T.stars - 1, ls = len - T.lastStarAt * E;   // 11 fade one by one from starA to starB; the last one in the ending
-    const SI = SK.starIn, sim = Math.min(SI.ms, len * 0.02), inA = pin => SI.a * clamp((el - pin * len) / sim);
+    const NT = !!S.cf.night;                 // always-night: no sunset, no sun, every star in, moon up from the start
+    const SI = SK.starIn, sim = Math.min(SI.ms, len * 0.02), inA = pin => NT ? SI.a : SI.a * clamp((el - pin * len) / sim);
     const stars = S.stars.map((s, i) => ({x: s.x, y: s.y, k: i, a: inA(SI.p0 + (SI.p1 - SI.p0) * S.rank[i] / (T.stars - 1)) * (i < nf   // all 12 listed (k fixed)
       ? 1 - clamp((el - (T.starA + (T.starB - T.starA) * i / Math.max(1, nf - 1)) * len) / T.starMs)
       : 1 - clamp((el - ls) / (T.lastStarMs * E)))}));   // highest first fade in from starIn.p0 to p1, then fade out as in 2.4
     S.extra.forEach((s, j) => stars.push({x: s.x, y: s.y, k: T.stars + j, c: s.c,
       a: inA(s.pin) * (1 - clamp((el - (T.starA + (T.starB - T.starA) * s.out) * len) / T.starMs))}));
     if (el - S.skyT >= SK.recalcMs || !S.sky) { S.skyT = el;
-      S.sky = B.skyAt(p, (B.PAL && (B.PAL[S.field] || B.PAL.meadow)) || PALF); B.sound && B.sound.setDusk && B.sound.setDusk(p); }
-    const SU = SK.sun, MO = SK.moon, mt = clamp(p / MO.upTo);
-    const sun = p < SU.gone ? {x: SU.x, y: SU.y + Math.floor((SU.r + 1) * p / SU.gone)} : null;
+      S.sky = B.skyAt(NT ? Math.max(p, SK.duskEnd) : p, (B.PAL && (B.PAL[S.field] || B.PAL.meadow)) || PALF);
+      B.sound && B.sound.setDusk && B.sound.setDusk(NT ? 1 : p); }
+    const SU = SK.sun, MO = SK.moon, mt = NT ? 1 : clamp(p / MO.upTo);
+    const sun = !NT && p < SU.gone ? {x: SU.x, y: SU.y + Math.floor((SU.r + 1) * p / SU.gone)} : null;
     const moon = {x: Math.round(MO.x0 + (MO.x1 - MO.x0) * (1 - (1 - mt) * (1 - mt))), y: Math.round(MO.y0 + (MO.y1 - MO.y0) * mt),   // shallow arc
-      a: MO.a0 + (MO.a1 - MO.a0) * clamp(p / MO.aTo)};
+      a: NT ? MO.a1 : MO.a0 + (MO.a1 - MO.a0) * clamp(p / MO.aTo)};
+    const A0 = T.split[0] + T.split[1] / 2;  // breath: in-breath up to the hop's top, out-breath from there (the landing tok is in it)
+    const breath = breathOn(p) && !S.last ? (S.c < A0 ? {ph: 'in', k: S.c / A0} : {ph: 'out', k: (S.c - A0) / (1 - A0)}) : null;
     const dream = []; if (S.dr) { const q = dpos(S.dr, el); if (q.a > 0) dream.push({x: Math.round(q.x), y: Math.round(q.y), a: q.a, gold: S.dr.gold, glide: q.glide}); }
     const ST = S.kind === 'stubborn' && S.sitT != null && S.goT == null ? (el - S.sitT < SB.plopMs * S.ts ? 1 : 2) : 0;
     const cd = S.kind !== 'capless' ? 1 : S.capT == null ? 0 : Math.max(0.01, clamp((el - S.capT) / (CL.dropMs * S.ts)));
@@ -239,7 +252,8 @@
     let line = {text: '', a: 0}; const lt = el - (len - T.lineAt * E);
     if (lt >= 0) { const P = B.TEXT && B.TEXT.puns && B.TEXT.puns.length ? B.TEXT.puns.concat(B.TEXT.duskPuns || []) : ['Goodnight, little shee...'],
       pun = P[B.save.get().punIdx % P.length]; line = {text: pun.slice(0, 1 + Math.floor(lt / T.lineMs)), a: T.lineA}; }
-    return {p, dim: B.dim(p), stage: st, sheep, nums, ripples, stars, line, fade, sky: S.sky, sun, moon, dream, jar: jarV()};
+    return {p, dim: B.dim(p), stage: st, sheep, nums, ripples, stars, line, fade, sky: S.sky, sun, moon, dream, jar: jarV(),
+      dimmer: S.cf.dim ? T.comfort.dimmer : 1, night: NT, breath};
   };
   function hit(x, y, el, p) {
     const d = S.dr, R = p >= PL.lateP ? PL.hitRLate : PL.hitR;

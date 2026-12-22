@@ -22,6 +22,33 @@ window.BB = window.BB || {};
     x.globalAlpha = a; x.fillStyle = '#3a3e58'; x.fillRect(sx - 5, sy - 4, 10, 4); x.fillRect(sx - 4, sy - 5, 8, 6);
     x.fillStyle = '#22253c'; x.fillRect(sx + 3, sy - 3, 2, 2); x.globalAlpha = 1;
   };
+  // v1.3 shared: comfort (fallback until core has it), art icon present?, the sleeping flock, the dimmer overlay
+  U.comfort = () => (typeof B.comfort === 'function' && B.comfort()) || B.save.get().comfort || {dim: false, night: false, breath: false, vol: 1};
+  U.setComfort = o => { if (typeof B.setComfort === 'function') return B.setComfort(o);
+    const c = Object.assign({}, U.comfort(), o); B.save.set({comfort: c}); B.emit('comfort', {comfort: c}); return c; };
+  const IC = {};
+  U.hasIcon = n => { if (IC[n] != null) return IC[n]; if (!(B.art && B.art.icon)) return false;
+    try { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); B.art.icon(n, g, 16, 16, 1, 1);
+      const d = g.getImageData(0, 0, 32, 32).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return (IC[n] = s > 0); }
+    catch (e) { return (IC[n] = false); } };
+  U.FLOCK = [[14, 206], [40, 210], [90, 210], [24, 222], [56, 224], [84, 226], [112, 222], [12, 240], [42, 242], [72, 240], [102, 244], [60, 256]];
+  const CAPC = {plain: '#2e2048', striped: '#2a2e4e', gold: '#46341f', star: '#2e2048'};
+  U.art13 = () => !!(B.art && (B.art.v13 || typeof B.art.flock === 'function'));   // v1.3 art: draw/drawPick apply the comfort dimmer
+  let fc = null;
+  U.flock = (x, where, k) => {   // k < 1: the flock alone multiplied by k (drawn offscreen, darkened source-atop)
+    const l = typeof B.flock === 'function' ? B.flock() : []; if (!l.length) return;
+    if (k < 1) { fc = fc || document.createElement('canvas'); fc.width = B.W; fc.height = B.H; const g = fc.getContext('2d');
+      U.flock(g, where); g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 1 - k; g.fillStyle = '#000'; g.fillRect(0, 0, B.W, B.H);
+      x.globalAlpha = 1; x.drawImage(fc, 0, 0); return; }
+    if (B.art && typeof B.art.flock === 'function') { try { B.art.flock(x, l, where); return; } catch (e) {} }
+    l.forEach((s, i) => { const o = U.FLOCK[i % 12]; U.blob(x, o[0], o[1], 0.7);
+      x.globalAlpha = 0.7; x.fillStyle = CAPC[s.cap] || CAPC.plain; x.fillRect(o[0] + 2, o[1] - 6, 3, 2);
+      if (s.cap === 'striped') { x.fillStyle = '#1c2040'; x.fillRect(o[0] + 3, o[1] - 6, 1, 2); }
+      if (s.cap === 'star') { x.fillStyle = '#3a3e68'; x.fillRect(o[0] + 5, o[1] - 7, 1, 1); }
+      x.globalAlpha = 1; });
+  };
+  U.dimmer = (x, k) => { if (!(k < 1)) return; x.globalAlpha = 1 - k; x.fillStyle = '#000'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; };
+  U.dimK = () => U.comfort().dim ? ((B.TUNE.comfort && B.TUNE.comfort.dimmer) || 0.8) : 1;
   const DG = {0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [7, 1, 7, 4, 7], 3: [7, 1, 3, 1, 7], 4: [5, 5, 7, 1, 1], 5: [7, 4, 7, 1, 7],
     6: [7, 4, 7, 5, 7], 7: [7, 1, 1, 2, 2], 8: [7, 5, 7, 5, 7], 9: [7, 5, 7, 1, 7], '.': [0, 0, 0, 0, 2]};
   U.digits = (x, s, px, py) => String(s).split('').forEach((d, k) => { const g = DG[d]; if (!g) return;
@@ -71,9 +98,10 @@ window.BB = window.BB || {};
       if (out && now - out > 500) { B.night.go('pick'); return; }
       if (B.art && B.art.draw) {
         try { B.art.draw(x, {p: 0, dim: 1, stage: 'title', sheep: {x: SHEEP.x, y: SHEEP.y, frame: 0, curl: 1, wobble: 0},
-          nums: [], ripples: [], stars: U.STARS.map(s => ({x: s[0], y: s[1], a: 1})), line: {text: '', a: 0}, fade: 0}); }
+          nums: [], ripples: [], stars: U.STARS.map(s => ({x: s[0], y: s[1], a: 1})), line: {text: '', a: 0}, fade: 0, dimmer: 1}); }
         catch (e) { U.bg(x, 1); }
       } else { U.bg(x, 1); U.moon(x, 100, 40, 7, 4, '#0b0d1e'); U.blob(x, SHEEP.x, SHEEP.y, 1); }
+      U.flock(x, 'title'); U.dimmer(x, U.dimK());   // the flock sits in the scene, so the dimmer covers both
       const s = (B.TEXT && B.TEXT.title) || 'Baa-ck to Bed';
       x.globalAlpha = 0.55 * B.smooth(0, T.titleIn, el); x.fillStyle = '#4a4e7a';
       U.word(x, s, TI.x, TI.y, 2, wide(el, s)); x.globalAlpha = 1;

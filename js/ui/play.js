@@ -37,7 +37,9 @@
     draw(x, now) {
       const v = B.night.tick(now);
       if (v.stage === 'black') return v;
+      if (v.dimmer == null) v.dimmer = U.dimK();   // comfort dim (9.7): art multiplies the scene by view.dimmer; older art, a black overlay
       if (B.art && B.art.draw) { try { B.art.draw(x, v); } catch (e) { own(x, v); } } else own(x, v);
+      if (!U.art13()) U.dimmer(x, v.dimmer);
       if (!(B.art && B.art.v11)) extra(x, v);
       if (sp) { const o = sp.kind === 'dream' ? v.dream && v.dream[0] : v.sheep && v.sheep.kind === sp.kind ? {x: v.sheep.x, y: v.sheep.y - 6} : null;
         const sh = v.sheep || {}, sub = sp.kind === 'stubborn';   // the stubborn pulse waits until it sits; caught or capped ends it
