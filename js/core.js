@@ -96,7 +96,7 @@ window.BB = window.BB || {};
       duskEnd: 0.55, recalcMs: 1000,           // dusk darkness exception ends; sky recomputed at most once per second
       mix: {hill: 0.6, grass: 0.4, groundLo: 1, fence: 0.3}, // share mixed toward the ground tint
       rimA: 0.6, rimTo: 0.35, woolK: 0.15, woolTo: 0.35, // rim alpha / wool-to-ground mix at p 0, easing to 0 at *To
-      sun: {r: 8, x: 24, y: 150, gone: 0.12, core: '#80401c', rim: '#6a3020', streaks: 3}, // sinks 1 px steps, under the ground by gone
+      sun: {r: 8, x: 24, y: 182, gone: 0.12, core: '#80401c', rim: '#6a3020', streaks: 3}, // half behind the hills (below the pick moon row), sinks 1 px steps, under the hills by gone
       moon: {x0: 112, y0: 128, x1: 100, y1: 42, upTo: 0.5, a0: 0.3, a1: 1, aTo: 0.45}, // shallow arc, whole px
       starIn: {p0: 0.20, p1: 0.50, ms: 6000, a: 0.8} // 12 stars one by one, highest (smallest y) first, fade in over ms
     },
@@ -107,8 +107,8 @@ window.BB = window.BB || {};
       endP: 0.55, lateP: 0.35, hitR: 12, hitRLate: 16, // tap order: dream star, current sheep, field (field tap always counts)
       dream: {n: {10: 4, 20: 6, 30: 8, 45: 10}, p0: 0.10, p1: 0.55, jit: 0.2, fallMs: 12000, fallMsLate: 16000,
         zig: 6, size: 3, glideMs: 2000, fadeMs: 4000},
-      jar: {cap: 24, x: 84, y: 190, w: 8, h: 10}, // x, y = bottom-left on the ground, right of the fence
-      consts: ['sheep', 'nightcap', 'crook', 'moonCap', 'fence', 'pillow'], constStars: [4, 6], extraMax: 12,
+      jar: {cap: 24, x: 110, y: 190, w: 8, h: 10}, // x, y = bottom-left on the ground, right of the fence, clear of the curl spot (x ~90-104)
+      consts: ['sheep', 'nightcap', 'crook', 'moonCap', 'fence', 'pillow', 'lamb', 'bell', 'hay', 'star', 'slipper', 'candle'], constStars: [4, 6], extraMax: 12,
       gold: {on: true, chance: 0.7, p0: 0.10, p1: 0.45, cyc: 1.6, minMs: 4800, hitW: 24, hitH: 20, worth: 3, ringMs: 1200,
         wool: '#5a4428', woolHi: '#664a2c', woolSh: '#46341f'},
       capless: {on: true, ch0: 0.085, p0: 0.25, p1: 0.50, dropMs: 800}, // chance ch0 until p0, linear to 0 at p1

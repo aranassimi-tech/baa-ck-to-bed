@@ -268,7 +268,13 @@ window.BB = window.BB || {};
     crook: [[0, 1], [1, 2], [2, 3], [3, 4]],
     moonCap: [[4, 0], [0, 1], [1, 2], [2, 3]],
     fence: [[0, 1], [2, 3], [4, 5], [1, 3], [3, 5]],            // three posts, one rail
-    pillow: [[0, 1], [1, 2], [2, 3], [3, 0]]
+    pillow: [[0, 1], [1, 2], [2, 3], [3, 0]],
+    lamb: [[0, 1], [1, 2], [2, 3], [1, 4]],                     // back, head, one leg
+    bell: [[0, 1], [0, 2], [1, 3], [2, 4], [3, 4]],             // dome and rim; the clapper hangs free
+    hay: [[0, 1], [1, 2], [2, 3], [3, 0], [2, 4]],              // low wide stack, flat top, a pitchfork handle
+    star: [[0, 2], [2, 4], [4, 1], [1, 3], [3, 0]],             // five-point star drawn as one stroke
+    slipper: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 0]],
+    candle: [[1, 2], [2, 3], [3, 4], [4, 1]]                    // the wax; the flame floats above
   };
   function constLines(pts, lines, a) {       // every other pixel along each line, very faint
     if (!(a > 0)) return; lines = lines || pts.slice(1).map((q, i) => [i, i + 1]); X.globalAlpha = Math.min(1, a) * 0.22;

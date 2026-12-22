@@ -7,6 +7,7 @@ Gus (Game Designer), 21 Dec 2026. Built on `docs/pitch.md` and the decisions in 
 - **v1.1 Sunset and gentle play** (section 8): sunset, dream-star jar, golden sheep and constellations shipped in Build 6; capless and stubborn sheep shipped in Build 8 (v1.2).
 - **v1.2 Readable dusk, capless and stubborn sheep** (9.1, 9.3): shipped in Build 8. 9.2 bigger sheep dropped (the Director kept the size); 9.8 content pack not picked yet.
 - **v1.3 Comfort and a growing flock** (sections 9.4–9.7): comfort gear (dimmer, always-night, breathing hops, sound level), growing flock, moon calendar and cream dusk numbers shipped in Build 9.
+- **v1.4 Polish for Beta** (9.8): content pack (6 constellations, 10 goodnight lines, 10 count-slips) and pre-Beta fixes shipped in Build 12.
 - **v2 Career Mode, Sleepy Sheep Farm**: daytime cookie-clicker idle that unlocks fields and fences for Sleep Mode. Outline in section 5; full spec in section 10 (22 Dec 2026). The Director's order is that v1 polish reaches Beta first, then v2 is built.
 
 ## 1. The night, screen by screen

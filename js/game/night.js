@@ -29,8 +29,11 @@
   const PL = T.play, SK = T.sky, DR = PL.dream, GD = PL.gold, JR = PL.jar, CL = PL.capless, SB = PL.stubborn, SHAKE = 400;
   N.CONST = {sheep: [[0, 4], [4, 1], [9, 1], [13, 3], [3, 8], [11, 8]], nightcap: [[0, 10], [6, 9], [12, 10], [8, 4], [14, 0]],
     crook: [[0, 12], [0, 6], [1, 2], [4, 0], [7, 2]], moonCap: [[0, 5], [3, 1], [7, 0], [5, 6], [1, 9]],
-    fence: [[0, 8], [0, 2], [6, 8], [6, 2], [12, 8], [12, 2]], pillow: [[0, 2], [12, 0], [13, 8], [1, 9]]};
-  N.SLOTS = [[8, 14], [44, 8], [12, 52], [62, 30], [30, 84], [70, 96]];
+    fence: [[0, 8], [0, 2], [6, 8], [6, 2], [12, 8], [12, 2]], pillow: [[0, 2], [12, 0], [13, 8], [1, 9]],
+    lamb: [[0, 4], [5, 3], [9, 4], [12, 1], [6, 8]], bell: [[5, 0], [2, 4], [8, 4], [0, 9], [10, 9], [5, 11]],   // 9.8 content pack (Mira)
+    hay: [[0, 6], [4, 2], [10, 2], [14, 6], [12, -2]], star: [[6, 0], [12, 5], [10, 11], [2, 11], [0, 5]],
+    slipper: [[0, 6], [3, 3], [8, 4], [12, 6], [6, 8]], candle: [[3, 0], [1, 4], [5, 4], [5, 11], [1, 11]]};
+  N.SLOTS = [[8, 14], [44, 8], [12, 52], [62, 30], [30, 84], [70, 96], [76, 4], [30, 30], [74, 50], [44, 62], [4, 100], [112, 6]];
   N.JAR = () => ({x: JR.x + JR.w / 2, y: JR.y - JR.h});        // jar mouth, where caught stars glide to
   function mkExtra(sv) {                  // constellation stars (in found order) then the plain extra stars, after index 11
     const a = [], nc = Math.max(1, sv.consts.length);

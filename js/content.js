@@ -34,7 +34,13 @@
       'Softly now, fluffba...',
       'It can all wait till mor...',
       'Zzz you tomorr...',
-      'I wool miss yo...'
+      'I wool miss yo...',
+      'Off to dreamland, ewe g...',
+      'The fence can rest too...',
+      'Ewe counted beauti...',
+      'Tuck in your tired tro...',
+      'Hush, the flock is asl...',
+      'Baa-rely awake, are ew...'
     ],
     duskPuns: [                           // nights that started at sunset (spec 8)
       'The sun has baa-d goodni...',
@@ -42,7 +48,11 @@
       'What a wool-d sunse...',
       'Dusk till ewe dreee...',
       'The sky tucked ewe i...',
-      'Sun down, lambs dow...'
+      'Sun down, lambs dow...',
+      'Pink skies, sleepy ey...',
+      'The day has wandered of...',
+      'Last light on the past...',
+      'Ewe outlasted the su...'
     ],
     consts: {                             // constellation names, by id, in the order found
       sheep: 'The Woolly Ram',
@@ -50,7 +60,13 @@
       crook: 'The Old Crook',
       moonCap: 'Sleepy Moon',
       fence: 'The Low Fence',
-      pillow: 'Soft Pillow'
+      pillow: 'Soft Pillow',
+      lamb: 'Little Lamb',
+      bell: 'The Quiet Bell',
+      hay: 'The Hay Bale',
+      star: 'The Lost Star',
+      slipper: 'The Slipper',
+      candle: 'The Low Candle'
     },
     slips: [                              // numbers only (spec 1: the only words are the title and the goodnight line)
       {kind: 'skip', shown: '{n+2}'},
@@ -72,7 +88,17 @@
       {kind: 'trail', shown: '{d}{d}...'},
       {kind: 'stretch', shown: '99 9'},
       {kind: 'skip', shown: '{n+7}'},
-      {kind: 'trail', shown: '{n}..'}
+      {kind: 'trail', shown: '{n}..'},
+      {kind: 'skip', shown: '{n+5}'},
+      {kind: 'back', shown: '{n-7}'},
+      {kind: 'repeat', shown: '{n} {n} {n}'},
+      {kind: 'stretch', shown: '{n}. . .'},
+      {kind: 'back', shown: '{n-1}.. {n-2}'},
+      {kind: 'skip', shown: '{n+1}.. {n+4}'},
+      {kind: 'trail', shown: '40...'},
+      {kind: 'stretch', shown: '{d} {d} {d}..'},
+      {kind: 'back', shown: '3.. 2..'},
+      {kind: 'repeat', shown: '{n}.. {n}..'}
     ]
   };
 })(window.BB);
