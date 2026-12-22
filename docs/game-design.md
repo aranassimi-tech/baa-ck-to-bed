@@ -7,7 +7,7 @@ Gus (Game Designer), 21 Dec 2026. Built on `docs/pitch.md` and the decisions in 
 - **v1.1 Sunset and gentle play** (section 8): sunset, dream-star jar, golden sheep and constellations shipped in Build 6; capless and stubborn sheep shipped in Build 8 (v1.2).
 - **v1.2 Readable dusk, capless and stubborn sheep** (9.1, 9.3): shipped in Build 8. 9.2 bigger sheep dropped (the Director kept the size); 9.8 content pack not picked yet.
 - **v1.3 Comfort and a growing flock** (sections 9.4–9.7): comfort gear (dimmer, always-night, breathing hops, sound level), growing flock, moon calendar and cream dusk numbers shipped in Build 9.
-- **v2 Career Mode, Sleepy Sheep Farm**: daytime cookie-clicker idle that unlocks fields and fences for Sleep Mode (outline in section 5).
+- **v2 Career Mode, Sleepy Sheep Farm**: daytime cookie-clicker idle that unlocks fields and fences for Sleep Mode. Outline in section 5; full spec in section 10 (22 Dec 2026). The Director's order is that v1 polish reaches Beta first, then v2 is built.
 
 ## 1. The night, screen by screen
 
@@ -122,7 +122,7 @@ localStorage key `bb_save`:
 - `BB.unlocks.has(kind, id)` and `BB.unlocks.list(kind)` are the only things Sleep Mode asks. Career Mode will later write `unlocked`; Sleep Mode never shows wool, costs or progress.
 
 ## 5. Career Mode: Sleepy Sheep Farm (v2, outline only)
-Daytime only: reached from the title, never from the night. Tap the flock for wool; idle gains build while away (capped); wool unlocks fields and fences, which then appear in Sleep Mode's scene row. No shop or currency ever appears in Sleep Mode. To spec in v2: economy curve, idle cap, offline gains, and a "don't open the farm after the moon is picked" rule.
+Daytime only: reached from the title, never from the night. Tap the flock for wool; idle gains build while away (capped); wool unlocks fields and fences, which then appear in Sleep Mode's scene row. No shop or currency ever appears in Sleep Mode. Full spec: section 10.
 
 ## 6. Build plan
 
@@ -279,3 +279,113 @@ Gus (Game Designer), 22 Dec 2026, after Build 7. The Director's order: "Let's di
 **First batch recommended: 9.1, 9.2 and 9.3.** They answer the three open notes (faint stars and jar, weak dusk numbers, sheep size) and finish section 8. 9.1 and 9.2 both touch `js/art.js`, so one artist and programmer pair does them together. 9.3 touches `js/game/night.js` plus new frames, so it runs alongside, with its art added after 9.2's resize. Next after that: 9.7 (comfort) and 9.5 (flock).
 
 What can go wrong: the outline in 9.1 must not add a lighter pixel (it uses `out`, darker than any background). The bigger sheep in 9.2 crowds the 130 px wide field: the hop must still clear the fence with the fence at 1.5× height, and the jar moves 4 px right. In 9.4, the breath lock must never speed the sheep up (the cycle only takes the longer of the curve and the breath). Each comfort toggle in 9.7 is one icon, with no words.
+
+## 10. Career Mode: Sleepy Sheep Farm (v2 spec)
+
+Gus (Game Designer), 22 Dec 2026. The Director's order is "First 1. Then 2!": v1 polish ships to Beta first, then this. It builds on section 5, the pitch and the room decisions, which are final. Career Mode is a cookie-clicker idle game, played in the daytime only. Wool unlocks fields and fences for Sleep Mode, and Sleep Mode never shows wool, prices or progress. Open points are marked **[Q]**. Build on the recommended option (listed first) until the Director picks.
+
+### 10.1 The loop
+Tap the flock for wool. Spend wool on helpers that make wool on their own. Save up for a field or fence, which then appears in Sleep Mode's scene row. Close the app, sleep, and the flock keeps working (capped). A finished night makes the next morning's harvest bigger.
+
+### 10.2 Screens (390×800, canvas 130×267, icon-only, tours teach)
+- **Door:** a small barn icon top-left on the pick screen. The pick screen stays the hub; the title still auto-advances to it. When the farm is shut (10.6), the barn shows closed doors and a Zz; a tap only wobbles it.
+- **Farm screen:**
+  - Top: a wool-ball icon with the wool count in the 3×5 pixel digits (short form: 950, 12.4k, 3.1M), and wool per second smaller under it.
+  - Middle (y 30-200): a calm daytime meadow. The barn sits left. The helpers are sprites you can see:
+    - lambs wander (one sprite per lamb owned);
+    - the dog naps by the barn;
+    - the spinning wheel turns slowly by the barn door;
+    - the windmill (the mill) stands on the hill;
+    - the cloud loom floats in the sky.
+  - The flock's dream sheep (from Sleep Mode, 10.5) graze in front, wearing their caps.
+  - Tapping anywhere on the grass pops a soft wool tuft at the touch point, and a "+n" floats up and fades (1.5 s).
+  - Bottom: three icon tabs, each opening a drill-down sheet:
+    - **Helpers:** five rows, each with a sprite, owned pips (0-10) and a price with a wool icon. Tap a row to buy. A row you can't afford is dimmed.
+    - **Fields and fences:** the `BB.CATALOG` tiles with prices. Locked ones are silhouettes. Buying plays a 1.5 s preview of the night scene with it, then the tile joins Sleep Mode's scene row.
+    - **Flock:** the dream sheep, the golden fleece and the knitted caps, as icons with pips, no words.
+  - Top-left: a moon icon goes back to the pick screen.
+- **Morning card:** shown on opening the farm after time away. It is a wool ball with the amount gathered. If a night was finished since the last visit, a small moon with a nightcap shows the rested bonus. Tap to collect: the tufts drift into the wool count over 1 s.
+- **Tours:** on the first visit, three dim pulses: the grass, the Helpers tab, the Fields and fences tab. On the first affordable unlock, one pulse on that tab.
+- **Look [Q2]:** a soft, overcast day under house rules: no white, nothing above max channel 0x90, luma ≤ 0x70, low contrast, no flashes. From 19:00 local the farm uses the dusk stops of 8.1.2, and from 21:00 the 0.35 stop (purple). So a player who opens it at bedtime is never lit up.
+
+### 10.3 Wool economy (tested with a sim, numbers below)
+| Item | Value |
+|---|---|
+| Tap | 1 wool + 2% of wool/s per tap; no cap, no combo, no crit |
+| Helper price | `base × 1.15^owned`; **max 10 of each** (the farm is small: every helper is a sprite you can see) |
+| Lamb | base 15, 0.1 wool/s |
+| Sheepdog (napping) | base 120, 0.5 wool/s |
+| Spinning wheel | base 900, 2 wool/s |
+| Windmill | base 6,000, 8 wool/s |
+| Cloud loom | base 40,000, 30 wool/s |
+| All helpers maxed | 406 wool/s before bonuses (893 wool/s with a full flock of 12) |
+
+Unlock order and prices (alternating fence and field, see [Q3]):
+| # | Unlock | Kind | Price | Day reached (2 sessions of 5 min a day, sleeps every night) | Not sleeping | Veteran (12-sheep flock already) |
+|---|---|---|---|---|---|---|
+| 1 | Stone wall | fence | 300 | day 1 | day 1 | day 1 |
+| 2 | Hilltop | field | 5,000 | day 1 | day 1 | day 1 |
+| 3 | Hedge | fence | 80,000 | day 2 | day 2 | day 2 |
+| 4 | Pond | field | 12M | day 4-5 | day 5-6 | day 3 |
+| 5 | Log fence (new) | fence | 40M | day 8 | day 13 | day 6 |
+| 6 | Moon gate (new) | fence | 100M | day 15-16 | after day 30 | day 12-13 |
+
+How the sim works: the player plays 2 sessions a day, taps 40% of the time at 1.5 taps/s and buys the best-value helper. Overnight is 16 h away and the afternoon gap is 6 h. Results: 2-min sessions run within a day of the 5-min ones, and 15-min sessions are about a day ahead. Pace target **[Q4]**: about two weeks to everything for a player who sleeps with the game. Playing longer barely helps, which is on purpose: offline gains cap at 8 h and helpers cap at 10. The farm rewards coming back after sleep, not grinding. The sim script is at `/tmp/claude-0/s/216071447072/scratchpad/farm.js` and should become `tools/sim/farmsim.js` (10.8).
+
+### 10.4 Idle cap and offline gains
+- Offline rate: **25%** of wool/s, counted from the last farm visit.
+- Cap: **8 h** of offline time (one night's sleep). There are no barn upgrades.
+- Rested bonus: if a Sleep Mode night reached the black screen since the last farm visit, the offline gain is ×1.5. **[Q5]**
+- Time is wall-clock. If the clock went backwards (`now < last`), the gain is 0 and `last` resets. Gains are worked out once, when the farm opens; nothing runs in the background.
+- Other screens of the app count as away time; only the farm screen earns at the full rate.
+
+### 10.5 How v1.x ties in
+- **Flock (one dream sheep per finished night, max 12):** the sheep graze on the farm, and each one gives +10% wool/s (up to +120%). They cannot be bought; only sleeping brings them.
+- **Golden sheep caught (`gold`):** golden fleece, +10% tap value each, up to 20. The fleece shows as a gold shimmer on the dream sheep's wool.
+- **Caps given (`caps`):** every 10 caps knits a scarf on one helper sprite. This is cosmetic only, with no wool effect, so the night's capless sheep never feel like a chore.
+- **Constellations and the jar:** none on the farm. They stay a Sleep Mode collection.
+- **No arrows back the other way:** Sleep Mode only asks `BB.unlocks.list(kind)`. A new field or fence simply appears in its scene row (section 7 hides locked ones).
+
+### 10.6 The farm never fights sleep
+- The farm opens only from the pick screen, never from the night, the ending or the black screen. Waking from black still goes to the pick screen.
+- **Once a moon is picked and the night starts, the farm shuts until 05:00 local the next morning [Q1].** The barn shows its sleeping face, and a tap only wobbles it. If the player leaves the night early (wakes and goes back to the pick screen), the farm stays shut anyway. The lock is the save field `farm.lockUntil`.
+- Evening palette (10.2): from 19:00 the farm is dusk-coloured, and from 21:00 purple.
+- No notifications, no "your barn is full" nudges, no badges on the barn icon. The morning card is the only welcome.
+- Sleep Mode never shows wool, prices or the farm's numbers. The test in 10.8 checks this.
+
+### 10.7 Saved data (`bb_save`, v: 3)
+`farm: {wool, total, own: {lamb, dog, wheel, mill, loom}, last, lockUntil, seenNight (the nights count at the last visit, for the rested bonus), tours: []}`. `BB.CATALOG` gets real `cost` values for the six unlocks above. The log fence and moon gate are new entries. A v2 save loads with `farm` empty and `last` = now, so there is no free first-day windfall.
+
+### 10.8 Build plan
+Theo (Programmer, lead) writes the shared interface first, in `js/core.js`:
+- `BB.TUNE.farm`: every number in 10.3 and 10.4.
+- `BB.CATALOG` costs.
+- The save v3 migration.
+- `BB.farm`, with:
+  - `rate()`, `tapValue()`;
+  - `tap(now)`, `buy(helperId)`, `unlock(kind, id)`;
+  - `open(now) → {gain, rested}`, `collect()`;
+  - `shut(now) → bool`, `lockFromNight(now)`.
+- Events: `wool`, `buy`, `unlock`.
+
+Then in parallel (separate files):
+| Who | Files | Work |
+|---|---|---|
+| Programmer A | `js/game/farm.js` (new), `tools/sim/farmsim.js` (new) | economy, offline gains and cap, rested bonus, flock and gold bonuses, the 05:00 lock (night.js calls `lockFromNight` when a night starts: one line) |
+| Programmer B | `js/ui/farm.js` (new), `js/ui/pick.js` (barn door), `js/main.js` (routing), `index.html` (script order) | farm screen, tap, three sheets, morning card, tours |
+| Mira (Pixel Artist) + Programmer C | `js/farmart.js` (new), `js/art.js` (night sprites only) | day and evening farm palettes, barn, five helpers, grazing dream sheep, tuft, icons; in `art.js` the hilltop and pond scenes with sunset tints, and the stone, hedge, log and moon-gate fences |
+| Kai (Animator) | `js/farmart.js` after Mira | lamb wander, dog breathing, wheel and mill turns, loom drift: all slow, 2-4 frames |
+| Sol (Sound) | `js/sound.js` | soft daytime ambience (far birds, rare bleat), tuft pop, buy and unlock chimes, all under the night's loudness |
+| Wren (Writer) | `js/changes.js` lines for Penny | the farm has no words; Wren names the helpers and fences for the changelog only |
+| Bea (QA) | `tools/tests/` | farm at 390×800, the lock rule (pick a moon, then the barn is shut until 05:00), offline cap, clock-back case, a scan that no wool or price is drawn in the night |
+
+Order: core.js (Theo) → farm logic, farm UI, art, sound in parallel → animation → tests → Bea play-tests. The night logic needs only the one-line `lockFromNight` call, so Sleep Mode stays untouched.
+
+What can go wrong: the farm becomes the thing you open in bed (shut after a moon, purple after 21:00, no nudges); exponential runaway (helpers cap at 10, offline at 8 h); veterans blitz it (a full flock still needs about 12 days); a bright day palette at night (the evening palettes and luma cap); a clock change gives free wool (clock-back gives 0, forward is capped at 8 h).
+
+**[Q] summary** (options, recommended first):
+1. Farm lock after a moon: shut until 05:00 next morning / shut 6 h after the night / shut only while the night runs.
+2. Farm look: soft overcast day that turns dusk at 19:00 and purple at 21:00 / always the dusk palette / full bright daylight.
+3. Unlocks: the 4 stubbed plus log fence and moon gate (6) / the 4 stubbed only / 4 plus two more fields (8).
+4. Pace to unlock everything: about 2 weeks / about 1 week / about 1 month.
+5. Sleep feeds the farm: rested ×1.5 plus flock +10% each / flock only / no link.
