@@ -7,9 +7,9 @@
 (function (B) {
   const T = B.TUNE, U = B.ui;
   U.PICK = {moons: T.mins.map((m, i) => ({m, x: 20 + i * 30, y: 150, r: 7})), tiles: {y: 84, w: 36, h: 26, gap: 6}, mute: {x: 118, y: 14, r: 10},
-    jar: {x: 112, y: 195, r: 14}, comfort: {x: 12, y: 14, r: 10}, cal: {x: 38, y: 14, gap: 9}};
+    jar: {x: 112, y: 195, r: 14}, comfort: {x: 12, y: 14, r: 10}, cal: {x: 38, y: 14, gap: 9}, barn: {x: 34, y: 14, r: 10}, fences: {y: 116, w: 20, h: 18, gap: 4}};
   const L = () => (B.art && B.art.PICK) || U.PICK, CUT = [5, 9, 12, 99];
-  let t0 = 0, qt = 0, popT = 0, sky = 0, cf = 0;   // sky / cf: drill-down (constellations / comfort) open since (ms), 0 = closed
+  let t0 = 0, qt = 0, popT = 0, sky = 0, cf = 0, wob = 0;   // wob: the shut barn's wobble start   // sky / cf: drill-down (constellations / comfort) open since (ms), 0 = closed
   const J = () => L().jar || U.PICK.jar, JR = T.play.jar;
   const news = sv => sv.consts.map(c => 'c:' + c).concat(sv.jar > 0 || sv.consts.length ? ['jar'] : []).filter(k => sv.toursSeen.indexOf(k) < 0);
   function jar(x, sv, a) {
@@ -77,8 +77,20 @@
   }
   const GO = {x: 65, y: 194, w: 40, h: 15};   // the sleep button under the moons: tap a moon to pick, tap this to start
   U.qt = v => { qt = v; };
-  const tiles = () => { const t = L().tiles, f = B.unlocks.list('fields'), w = f.length * t.w + (f.length - 1) * t.gap;
-    return f.map((id, i) => ({id, x: (B.W - w) / 2 + i * (t.w + t.gap), y: t.y, w: t.w, h: t.h})); };
+  const row = (kind, t) => { const f = B.unlocks.list(kind), w = f.length * t.w + (f.length - 1) * t.gap;
+    return f.map((id, i) => ({kind, id, x: (B.W - w) / 2 + i * (t.w + t.gap), y: t.y, w: t.w, h: t.h})); };
+  const tiles = () => row('fields', L().tiles), fences = () => row('fences', L().fences || U.PICK.fences);   // fences: a 2nd row once one is bought
+  const selF = sv => B.unlocks.has('fences', sv.sel.fence) ? sv.sel.fence : 'picket';
+  function ptile(x, o, sel) {   // art hook BB.art.pickTile(ctx, kind, id, x, y, sel), else a dim tile (fences: the art fence, clipped)
+    const f = B.art && B.art.pickTile, T0 = (B.art && B.art.PICK && B.art.PICK.tiles) || o;   // art tiles are PICK.tiles sized: centred and clipped into o
+    if (typeof f === 'function') { x.save(); try { x.beginPath(); x.rect(o.x, o.y, o.w, o.h); x.clip(); f(x, o.kind.slice(0, -1), o.id, o.x + Math.round((o.w - T0.w) / 2), o.y + o.h - T0.h, sel); x.restore();
+      x.globalAlpha = 1; x.strokeStyle = sel ? '#2e3256' : '#191c34'; x.lineWidth = 1; x.strokeRect(o.x - 0.5, o.y - 0.5, o.w + 1, o.h + 1); return; } catch (e) { x.restore(); } }
+    if (o.kind === 'fields') { tile(x, o, sel); return; }
+    x.globalAlpha = 1; x.fillStyle = '#0b0d1e'; x.fillRect(o.x, o.y, o.w, o.h); x.fillStyle = '#141834'; x.fillRect(o.x, o.y + o.h - 5, o.w, 5);
+    let ok = false; if (B.art && B.art.fence && B.PAL) { x.save(); try { x.beginPath(); x.rect(o.x, o.y, o.w, o.h); x.clip(); B.art.fence(x, o.id, o.x + o.w / 2, o.y + o.h - 4, B.PAL.meadow); ok = true; } catch (e) {} x.restore(); }
+    if (!ok) { x.fillStyle = '#2a2e48'; for (let i = 3; i < o.w; i += 4) x.fillRect(o.x + i, o.y + o.h - 10, 1, 6); x.fillRect(o.x + 2, o.y + o.h - 8, o.w - 4, 1); }
+    x.globalAlpha = 1; x.strokeStyle = sel ? '#2e3256' : '#191c34'; x.lineWidth = 1; x.strokeRect(o.x - 0.5, o.y - 0.5, o.w + 1, o.h + 1);
+  }
   function tile(x, o, on) {
     x.fillStyle = '#0b0d1e'; x.fillRect(o.x, o.y, o.w, o.h);
     x.fillStyle = '#141834'; x.fillRect(o.x, o.y + o.h - 8, o.w, 8);
@@ -106,7 +118,7 @@
     });
   }
   U.pick = {
-    enter(now) { t0 = now; sky = 0; cf = 0; },
+    enter(now) { t0 = now; sky = 0; cf = 0; wob = 0; },
     open: () => !!sky,
     cfOpen: () => !!cf, toggles: () => TG(),
     draw(x, now) {
@@ -114,8 +126,10 @@
       if (sky) { drawSky(x, sv, now); return; }
       const dk = !U.comfort().night;   // always-night: the pick scene skips the sunset too
       let ad = 0; if (B.art && B.art.drawPick) { try { B.art.drawPick(x, sv.sel, sv.lastMins, {dusk: dk}); ad = U.art13(); } catch (e) { own(x, sv); } } else own(x, sv);
+      { const fl = fences(), sf = selF(sv); if (fl.length > 1) fl.forEach(o => ptile(x, o, o.id === sf)); }
       if (ad) U.flock(x, 'pick', U.dimK()); else { U.flock(x, 'pick'); U.dimmer(x, U.dimK()); }   // v1.3 art dims its own scene
       mute(x); cal(x);
+      const bn = L().barn || U.PICK.barn; U.barn && U.barn(x, bn, !!(B.farm && B.farm.shut(now)), now, wob);   // v2 farm door (10.2)
       const g = GO, k2 = Math.max(0, 1 - (now - popT) / 500);
       L().moons.forEach(o => { if (o.m !== sv.lastMins) return;   // picked moon: a dim ring that pops once when chosen
         x.globalAlpha = 0.55 + 0.35 * k2; x.strokeStyle = '#3a3e70'; x.lineWidth = 1; x.beginPath(); x.arc(o.x, o.y, o.r + 5 + 3 * k2, 0, 7); x.stroke(); x.globalAlpha = 1; });
@@ -135,6 +149,9 @@
       const l = L(), m = l.mute, sv = B.save.get(), j = J();
       if (sky) { sky = 0; return; }
       if (cfTap(p, now)) return;
+      const bn = l.barn || U.PICK.barn;   // v2: the barn door opens the farm, unless shut after a night (10.6): then it only wobbles
+      if (U.farm && Math.hypot(p.x - bn.x, p.y - bn.y) < bn.r) { if (B.farm.shut(now)) wob = now;
+        else { B.sound && B.sound.farm && B.sound.farm(true); B.night.go('farm'); } return; }
       if (Math.hypot(p.x - j.x, p.y - j.y) < j.r) { const n = news(sv); if (n.length) B.save.set({toursSeen: sv.toursSeen.concat(n)}); sky = now; return; }
       if (Math.hypot(p.x - m.x, p.y - m.y) < m.r) {
         const on = !(B.sound && B.sound.mute ? B.sound.mute() : sv.mute);
@@ -142,6 +159,8 @@
       }
       const t = tiles().find(o => p.x >= o.x - 3 && p.x <= o.x + o.w + 3 && p.y >= o.y - 3 && p.y <= o.y + o.h + 3);
       if (t) { B.save.set({sel: Object.assign({}, sv.sel, {field: t.id})}); return; }
+      const fl = fences(), q = fl.length > 1 && fl.find(o => p.x >= o.x - 2 && p.x <= o.x + o.w + 2 && p.y >= o.y - 3 && p.y <= o.y + o.h + 3);
+      if (q) { B.save.set({sel: Object.assign({}, sv.sel, {fence: q.id})}); return; }
       const o = l.moons.find(o => Math.abs(o.x - p.x) < 15 && Math.abs(o.y + 4 - p.y) < 20);
       if (o) { B.save.set({lastMins: o.m}); popT = now; return; }
       const g = GO; if (Math.abs(p.x - g.x) > g.w / 2 + 6 || Math.abs(p.y - g.y) > g.h / 2 + 6) return;
@@ -149,7 +168,7 @@
       B.lock.full(); B.lock.wakeOn(); B.sound && B.sound.start && B.sound.start();
       B.save.set({lastMins: mins});
       document.body.classList.add('run');
-      B.night.start({mins, ms: qt ? qt * 1000 : 0, field: sv.sel.field, fence: sv.sel.fence, now});
+      B.night.start({mins, ms: qt ? qt * 1000 : 0, field: B.unlocks.has('fields', sv.sel.field) ? sv.sel.field : 'meadow', fence: selF(sv), now});
     }
   };
 })(window.BB);

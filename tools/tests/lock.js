@@ -42,6 +42,22 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await sleep(1100); await pg.mouse.up(); await sleep(200);
     ok(await stage() === 'pick', '2 s hold wakes to the pick screen');
     ok(!(await allBlack()), 'pick screen drawn again');
+    // resume after reload: mid-night comes back running (no title or pick); after the end it goes straight to black.
+    // A 20 s night so a slow reload still lands mid-night (a 10 s night enters its ending at 5 s); waits are on conditions, not delays.
+    await pg.goto(`http://localhost:${PORT}/index.html?t=20`); await pg.waitForFunction(() => __bb.night.stage() === 'pick');
+    { const m = await at(20, 150); await pg.mouse.click(m.x, m.y); const g = await at(65, 194); await pg.mouse.click(g.x, g.y); }
+    await pg.waitForFunction(() => __bb.night.state() && __bb.night.state().el > 3500 && JSON.parse(localStorage.bb_save).run.p > 0.1);
+    await pg.reload(); await pg.waitForFunction(() => window.__bb && __bb.night.state());
+    ok(/run|end/.test(await stage()) && await pg.evaluate(() => __bb.night.state().el) > 3000, 'reload mid-night resumes the night');
+    await pg.evaluate(() => { const s = JSON.parse(localStorage.bb_save); s.run.t0 += 60000; localStorage.bb_save = JSON.stringify(s); });   // clock set back
+    const saved = await pg.evaluate(() => { const r = JSON.parse(localStorage.bb_save).run; return r.p * r.ms; });
+    await pg.reload(); await pg.waitForFunction(() => window.__bb && __bb.night.state());
+    ok(/run|end/.test(await stage()) && Math.abs(await pg.evaluate(() => __bb.night.state().el) - saved) < 1500, 'clock set back: resumes at the saved moment');
+    const endAt = await pg.evaluate(() => { const r = JSON.parse(localStorage.bb_save).run; return r.t0 + r.ms; });
+    await pg.goto('about:blank'); await sleep(Math.max(0, endAt - Date.now()) + 500);
+    await pg.goto(`http://localhost:${PORT}/index.html?t=20`); await pg.waitForFunction(() => window.__bb && __bb.night.stage() === 'black', null, {timeout: 5000});
+    ok(await allBlack(), 'reload after the night ended goes straight to black');
+    ok(await pg.evaluate(() => JSON.parse(localStorage.bb_save).nights) === 2 && await pg.evaluate(() => !JSON.parse(localStorage.bb_save).run), 'resumed night counted once');
     ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   } catch (e) { ok(false, e.message); }
   await br.close(); srv.kill();

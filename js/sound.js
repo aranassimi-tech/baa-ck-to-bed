@@ -3,6 +3,8 @@
 // Dusk (8.1.8): a low distant bird coos every 20-40 s; it crossfades into the crickets from p 0.15 to 0.35.
 // One-shots: hop(i), a muffled wooden tok as a sheep passes the fence, softer at night;
 // catch(gold), a soft low note (two for gold) when something is caught.
+// Farm (10, daytime): farm(true/false) from a tap: light breeze, far birds, a rare bleat. It replaces the night graph.
+//   Farm one-shots follow core events: 'wool' (tap: tuft pop; collect: three pops), 'buy' and 'unlock' chimes.
 // BB.sound: start() (call from a tap), setLevel(0..1), stop(), pause() (hidden page: fade, then suspend), resume(),
 //   setDusk(p 0..1 = share of the timer; night until called), hop(i), catch(gold),
 //   setVol(0 soft | 1 normal | 2 loud; follows save.comfort.vol),
@@ -11,6 +13,7 @@ window.BB = window.BB || {};
 (function (B) {
   const VOL = 0.24, VOLS = [0.6, 1, 1.35], FADE_IN = 6, FADE_OUT = 0.3, CRICKETS = 0.012;
   let ac = null, master = null, sources = [], vol = 1, level = 1, born = 0, hush = 0;
+  let farmOn = false, popped = 0;
   let dusk = 0, birds = null, crickets = null, call = 0; // dusk: 1 = birds only, 0 = night (crickets only)
   const muted = () => !!B.save.get().mute;
   const target = () => muted() ? 0 : VOL * VOLS[vol] * level * level; // squared: the dim 1 -> 0.55 is clearly heard
@@ -58,6 +61,61 @@ window.BB = window.BB || {};
       bird(20 + Math.random() * 20);
     }, wait * 1000);
   }
+  // far-off birds: two or three short high-ish chirps (under 1.9 kHz), very quiet
+  function farBird() {
+    const t = ac.currentTime + 0.05, base = 1300 + Math.random() * 350;
+    for (let i = 0, n = 2 + (Math.random() < 0.5); i < n; i++) note(t + i * 0.22, base, base * (i % 2 ? 0.86 : 1.1), 0.12, 0.022, master);
+  }
+  // one distant sheep: a triangle hum with a slow wobble behind a low-pass
+  function bleat() {
+    const t = ac.currentTime + 0.05, soft = lowpass(800, master), o = ac.createOscillator(), w = ac.createOscillator(), d = ac.createGain(), g = ac.createGain();
+    o.type = 'triangle'; o.frequency.setValueAtTime(290, t); o.frequency.linearRampToValueAtTime(250, t + 0.8);
+    w.frequency.value = 9; d.gain.value = 12; w.connect(d); d.connect(o.frequency);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.15); g.gain.linearRampToValueAtTime(0.05, t + 0.55);
+    g.gain.linearRampToValueAtTime(0, t + 0.85); o.connect(g); g.connect(soft);
+    o.onended = () => soft.disconnect(); o.start(t); w.start(t); o.stop(t + 0.9); w.stop(t + 0.9);
+  }
+  function day(wait, toBleat) {
+    call = setTimeout(() => {
+      const next = 6 + Math.random() * 8;
+      if (live()) { if (toBleat <= 0) bleat(); else farBird(); }
+      day(next, toBleat <= 0 ? 35 + Math.random() * 35 : toBleat - next);
+    }, wait * 1000);
+  }
+  function buildFarm() {
+    master = gain(0, ac.destination);
+    const wind = gain(0.06, master);
+    loop(4, 8000, () => Math.random() * 2 - 1, lowpass(500, wind));
+    osc('sine', 0.09, gain(0.025, wind.gain));               // 11 s breeze
+    day(2, 12);
+  }
+  function open(make, fade) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    level = 1;
+    B.sound.setVol((B.save.get().comfort || {}).vol);
+    try {
+      if (!ac) { ac = new AC(); make(); born = ac.currentTime; }
+      const p = ac.resume(); p && p.catch(() => {});
+      ramp(fade);
+    } catch (e) { B.sound.stop(); }
+  }
+  // farm one-shots: [delay, from Hz, to Hz, secs, peak]; silent off the farm
+  function play(notes) {
+    if (!farmOn || !live() || !master) return;
+    const t = ac.currentTime + 0.01;
+    for (const [at, hz, end, secs, peak] of notes) note(t + at, hz, end, secs, peak, master);
+  }
+  const pop = at => [at, 300, 470, 0.09, 0.09];
+  function wool(e) {
+    if (e.src === 'collect') return play([pop(0), pop(0.14), pop(0.28)]);
+    if (e.src !== 'tap' || !ac || ac.currentTime - popped < 0.08) return; // idle wool is silent
+    popped = ac.currentTime; const k = 0.92 + Math.random() * 0.16;
+    play([[0, 300 * k, 470 * k, 0.09, 0.1]]);
+  }
+  const buyChime = () => play([[0, 392, 392, 0.35, 0.07], [0.12, 523.25, 523.25, 0.5, 0.06]]);
+  const unlockChime = () => play([[0, 261.63, 261.63, 0.6, 0.065], [0.18, 392, 392, 0.6, 0.06],
+    [0.36, 440, 440, 0.6, 0.05], [0.6, 523.25, 523.25, 1.1, 0.055]]);
   function build() {
     master = gain(0, ac.destination);
     const pad = gain(0.08, master), soft = lowpass(600, pad);
@@ -74,15 +132,13 @@ window.BB = window.BB || {};
 
   B.sound = {
     start() {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (!AC) return;
-      level = 1;
-      B.sound.setVol((B.save.get().comfort || {}).vol);
-      try {
-        if (!ac) { ac = new AC(); build(); born = ac.currentTime; }
-        const p = ac.resume(); p && p.catch(() => {});
-        ramp(FADE_IN);
-      } catch (e) { B.sound.stop(); }
+      if (farmOn) B.sound.stop();
+      open(build, FADE_IN);
+    },
+    farm(on) { // entering (call from the tap) and leaving the farm screen
+      if (!on) { if (farmOn) B.sound.stop(); return; }
+      if (!farmOn) B.sound.stop();
+      farmOn = true; popped = -1; open(buildFarm, 1.5);
     },
     setLevel(x) { // called every frame: only reschedules on a real change
       x = Math.max(0, Math.min(1, +x || 0));
@@ -116,7 +172,7 @@ window.BB = window.BB || {};
       if (gold) note(t + 0.22, 329.6, 329.6, 0.9, 0.045, master);
     },
     stop() {
-      clearTimeout(hush); clearTimeout(call); dusk = 0; if (!ac) return;
+      clearTimeout(hush); clearTimeout(call); dusk = 0; farmOn = false; if (!ac) return;
       const c = ac, src = sources, close = () => { if (c.state !== 'closed') c.close().catch(() => {}); };
       ac = null; sources = []; birds = crickets = null;
       if (c.state !== 'running' || !master) return close();
@@ -143,4 +199,5 @@ window.BB = window.BB || {};
     }
   };
   B.on && B.on('comfort', e => B.sound.setVol(e.comfort.vol));
+  if (B.on) { B.on('wool', wool); B.on('buy', buyChime); B.on('unlock', unlockChime); }
 })(window.BB);

@@ -5,7 +5,7 @@ function load(lsData) {
   const store = Object.assign({}, lsData || {});
   const win = {localStorage: {getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); }}};
   const ctx = vm.createContext({window: win, console, Math, Date, JSON, Object, String, Number, Array, parseInt});
-  for (const f of ['js/core.js', 'js/content.js', 'js/art.js', 'js/game/night.js']) {
+  for (const f of ['js/core.js', 'js/content.js', 'js/art.js', 'js/game/farm.js', 'js/game/night.js']) {
     const p = path.join(root, f); if (!fs.existsSync(p)) continue;
     try { vm.runInContext(fs.readFileSync(p, 'utf8'), ctx, {filename: f}); } catch (e) { if (f === 'js/art.js') console.log('art.js skipped: ' + e.message); else bad(f + ': ' + e.message); }
   }
@@ -124,6 +124,9 @@ for (const m of [10, 20, 30, 45]) { let a = 0, b = 0, c = 0, d = 0, w = 0; const
 // full jar -> constellation at night's end; next night shows its stars; after all six a plain star
 { let r = playNight(10, 2, true, {jar: 23}); if (!(r.save.consts.length === 1 && r.save.consts[0] === 'sheep' && r.save.jar === 0)) bad('constellation roll ' + JSON.stringify(r.save));
   if (!r.ev.some(e => e.e === 'const' && e.id === 'sheep')) bad('no const event');
+  { const {B} = load({bb_save: JSON.stringify({jar: 24})}), N = B.night; N.start({mins: 10, now: 0, seed: 1}); B.save.set({jar: 24}); let ln = '';
+    for (let t = 0; t <= 600500; t += 500) { const v = N.tick(t); if (v.line && v.line.text) ln = v.line.text; }
+    if (B.TEXT && B.TEXT.consts && ln !== B.TEXT.consts[B.save.get().consts.slice(-1)[0]]) bad('constellation night line ' + ln + ' ' + B.save.get().consts); }
   const {B} = load({bb_save: JSON.stringify(r.save)}); B.night.start({mins: 10, now: 0, seed: 1}); const v = B.night.tick(330000);
   const cs = v.stars.filter(s => s.c === 'sheep'); if (cs.length !== B.night.CONST.sheep.length || !cs.every(s => s.a > 0)) bad('constellation stars ' + cs.length);
   r = playNight(10, 2, true, {jar: 23, consts: B0.TUNE.play.consts.slice()}); if (r.save.extraStars !== 1 || r.save.jar !== 0) bad('plain extra star ' + JSON.stringify(r.save));
@@ -162,4 +165,22 @@ for (const m of [1, 10, 20, 45]) { const {B} = load({bb_save: JSON.stringify({co
   const f = (B.save.set({nights: 27, gold: 2}), B.flock()); if (f.length !== 12 || f[11].cap !== 'gold' || f[2].cap !== 'star' || f[3].cap !== 'striped' || f[9].cap !== 'striped') bad('flock ' + f.map(o => o.cap));
   const {B: b3} = load({bb_save: JSON.stringify({v: 2, nights: 3})}); const c = b3.comfort();
   if (c.vol !== 1 || c.dim || b3.save.get().cal.n !== 0) bad('old save defaults'); }
+// resume after reload: save.run brings back the same night (same sheep count) at the same moment; one already over goes to black
+{ const ref = load().B; ref.night.start({mins: 20, now: 0, seed: 9}); for (let t = 0; t <= 450000; t += 100) ref.night.tick(t);
+  const a = load(); a.B.night.start({mins: 20, now: 0, seed: 9}); for (let t = 0; t <= 400000; t += 100) a.B.night.tick(t);
+  const run = JSON.parse(a.store.bb_save).run; if (!run || Math.abs(run.p - 400000 / 1200000) > 0.01) bad('run not saved ' + JSON.stringify(run));
+  const b = load({bb_save: a.store.bb_save}); let sp = 0; b.B.on('special', () => sp++);
+  if (b.B.night.resume(b.B.save.get().run, 450000) !== 'run') bad('resume stage'); else if (b.B.night.state().n !== ref.night.state().n) bad('resume count ' + b.B.night.state().n + ' vs ' + ref.night.state().n);
+  if (sp) bad('resume catch-up raised tours');
+  const c = load({bb_save: a.store.bb_save}); if (c.B.night.resume(c.B.save.get().run, 2000000) !== 'black') bad('resume after the end not black');
+  const sv = JSON.parse(c.store.bb_save); if (sv.nights !== 1 || sv.run) bad('ended night not counted or run kept'); }
+// resume with a full jar: no early roll, the night ends on the constellation's name and rolls once; a clock set back resumes at the saved p
+{ const a = load(); a.B.night.start({mins: 10, now: 0, seed: 3}); for (let t = 0; t <= 200000; t += 100) a.B.night.tick(t);
+  a.B.save.set({jar: 24}); for (let t = 200100; t <= 204000; t += 100) a.B.night.tick(t);
+  const b = load({bb_save: a.store.bb_save}), N = b.B.night; let rolls = 0, ln = ''; b.B.on('const', () => rolls++);
+  N.resume(b.B.save.get().run, 205000); if (b.B.save.get().consts.length || b.B.save.get().jar !== 24) bad('resume rolled the jar early');
+  for (let t = 205000; t <= 600500; t += 500) { const v = N.tick(t); if (v.line && v.line.text) ln = v.line.text; }
+  const sv = b.B.save.get(); if (rolls !== 1 || sv.consts.length !== 1 || (b.B.TEXT && b.B.TEXT.consts && ln !== b.B.TEXT.consts[sv.consts[0]])) bad('resumed full-jar night ' + rolls + ' ' + ln);
+  const c = load({bb_save: a.store.bb_save}), r = c.B.save.get().run; c.B.night.resume(r, 1000);   // the clock reads 1 s after a night saved at 204 s
+  if (c.B.night.stage() !== 'run' || Math.abs(c.B.night.state().el - r.p * r.ms) > 300) bad('clock back: resume at ' + c.B.night.state().el + ' want ' + r.p * r.ms); }
 console.log('errs ' + errs); process.exit(errs ? 1 : 0);

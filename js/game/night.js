@@ -49,10 +49,11 @@
 
   N.start = o => {
     t0 = o.now != null ? o.now : Date.now(); len = o.ms || o.mins * 60000;
-    rnd = rng(o.seed != null ? o.seed : t0 & 0x7fffffff);
+    const seed = o.seed != null ? o.seed : t0 & 0x7fffffff; rnd = rng(seed);
     S = {el: 0, c: 0, n: 0, sh: 0, taps: 0, lastTap: -1e9, fixed: 0, last: false, lastT: 0, stop: false,
       nums: [], rip: null, wobT: -1e9, sig: false, sigShown: null, stars: mkStars(rng(7)), field: o.field, fence: o.fence};
-    B.jarRoll && B.jarRoll();             // safety: a full jar left by an unfinished night rolls now
+    B.farm && B.farm.lockFromNight && B.farm.lockFromNight(t0);   // v2: the farm shuts once a night starts (10.6)
+    if (!o.resume) B.jarRoll && B.jarRoll();   // safety: a full jar left by an unfinished night rolls now (a resumed night keeps it for its end)
     const sv = B.save.get(), ts = Math.min(1, len / 600000), mins = o.mins || len / 60000;   // ts squeezes play times on test nights
     S.order = S.stars.map((s, i) => i).sort((a, b) => S.stars[a].y - S.stars[b].y || a - b);
     S.rank = []; S.order.forEach((i, r) => { S.rank[i] = r; });
@@ -63,8 +64,18 @@
     S.dq = []; for (let i = 0; i < n; i++) S.dq.push(Math.max(a, Math.min(endT, a + sp * (i + 0.5 + (rnd() * 2 - 1) * DR.jit))));
     S.dEnd = endT;
     S.goldT = GD.on && rnd() < GD.chance ? (GD.p0 + (GD.p1 - GD.p0) * rnd()) * len : -1;
+    S.run = {t0, ms: len, mins: o.mins || 0, seed, field: o.field, fence: o.fence}; S.runT = -1e9;
     go('run');
   };
+  // resume after a reload (save.run, written at start and every RUN_MS): the same night from the same seed, caught up quietly
+  const RUN_MS = 3000;
+  function keep(el, p) { if (el - S.runT < RUN_MS) return; S.runT = el; B.save.set({run: Object.assign({}, S.run, {taps: S.taps, p})}); }
+  const fixT0 = (r, now) => { const at = (r.p || 0) * r.ms; return now - r.t0 < at ? now - at : r.t0; };   // clock went back: no time passed
+  { const r = B.save && B.save.get().run, now = Date.now();   // on load, before main.js reads save.run: undo a clock set back mid-night
+    if (r && r.ms > 0 && fixT0(r, now) !== r.t0) B.save.set({run: Object.assign({}, r, {t0: fixT0(r, now)})}); }
+  N.resume = (r, now) => { if (!r || !(r.ms > 0)) return st; if (now == null) now = Date.now();
+    N.start({mins: r.mins, ms: r.ms, now: fixT0(r, now), seed: r.seed, field: r.field, fence: r.fence, resume: true}); S.taps = Math.min(T.tapCap, r.taps || 0);
+    N.tick(now); return st; };
 
   const BR = T.breath, brIn = p => BR.in0 + (BR.in1 - BR.in0) * B.smooth(BR.p0, BR.p1, p), brOut = p => BR.out0 + (BR.out1 - BR.out0) * B.smooth(BR.p0, BR.p1, p);
   const breathOn = p => S.cf.breath && p >= BR.p0;
@@ -131,7 +142,7 @@
     addNum(st === 'run' ? shown(p, true) : null, FX + HW, GY - 16, false, t, p);
   }
   function step(el, quiet) {              // move the world from S.el to el
-    const endS = len - N.endMs();
+    const endS = len - N.endMs(); S.q = !!quiet;   // quiet catch-up (hidden tab, reload): no 'special' events, so no tours for unseen things
     while (S.el < el) {
       const dt = Math.min(250, el - S.el), t = S.el + dt, p = clamp(t / len);
       if (!S.last) {
@@ -150,7 +161,7 @@
           else if (S.goldT >= 0 && t >= S.goldT && !S.dr) {   // the golden sheep walks in (one per night, never beside a dream star)
             const gc = Math.max(GD.minMs, cyc(p) * GD.cyc);
             if (t <= GD.p1 * len && t + gc <= PL.endP * len) { S.kind = 'gold'; S.gcyc = gc; S.gT = t; S.gHit = false;
-              S.spawned.gold++; B.emit('special', {kind: 'gold'}); }
+              S.spawned.gold++; !S.q && B.emit('special', {kind: 'gold'}); }
             S.goldT = -1;
           }
           if (S.kind === 'plain' && !S.last && !S.dr && k >= 2.5) special(t, p, was);
@@ -174,7 +185,7 @@
       S.cStop = T.split[0] * clamp((FX - 6 - SB.stopPx - 8 - X0) / (FX - HW - X0));   // front of the sheep stopPx before the fence
     } else if (CL.on && t + walk <= e && rnd() < capCh(p)) { S.kind = 'capless'; S.capT = null; }
     else return;
-    S.spawned[S.kind]++; B.emit('special', {kind: S.kind});
+    S.spawned[S.kind]++; !S.q && B.emit('special', {kind: S.kind});
   }
   const live = () => S.kind === 'gold' || (S.kind === 'capless' && S.capT == null && S.c < T.split[0]) || (S.kind === 'stubborn' && S.goT == null);
   function play(t) {                      // dream-star spawns, falls, settles and glides into the jar
@@ -189,7 +200,7 @@
       const fall = (late ? DR.fallMsLate : DR.fallMs) * ts;
       if (t - at > fall) return;            // missed while hidden: it fell and faded unseen
       S.dr = {t, fall, x0: 20 + Math.floor(rnd() * 90), y0: 12 + Math.floor(rnd() * 30), y1: GY + 6 + Math.floor(rnd() * 30), gold: false};
-      S.spawned.dream++; B.emit('special', {kind: 'dream'});
+      S.spawned.dream++; !S.q && B.emit('special', {kind: 'dream'});
     }
   }
   function land(d) { S.dr = null; B.jarAdd(d.n, d.gold); if (d.gold) B.save.set({gold: B.save.get().gold + 1}); }
@@ -212,12 +223,13 @@
     if (!S || (st !== 'run' && st !== 'end')) return idle();
     if (now == null) now = Date.now(); const el = Math.min(len, now - t0); step(el, el - S.el > 1000);
     if (el >= len) {
-      finish(); go('black'); const s = B.save.get(); B.save.set({nights: s.nights + 1, punIdx: s.punIdx + 1, slipIdx: s.slipIdx + 1});
+      finish(); go('black'); const s = B.save.get(); B.save.set({nights: s.nights + 1, punIdx: s.punIdx + 1, slipIdx: s.slipIdx + 1, run: null});
       B.calMark && B.calMark(now);
       B.emit('black', {night: true}); B.lock && B.lock.black && B.lock.black(now);
       return idle();
     }
     const p = clamp(el / len), left = len - el, E = sc();
+    keep(el, p);
     const ps = pos(S.c, hopH(p)), curl = clamp((el - (len - T.curlAt * E)) / (T.curlMs * E));
     const wk = (el - S.wobT) / T.wobMs, wob = wk >= 0 && wk < 1 ? T.wob * Math.sin(wk * Math.PI * 2 * T.wobSwings) * (1 - wk) : 0;
     const sheep = ps.x >= X1 || ps.x <= X0 ? null : {x: Math.round(ps.x), y: Math.round(ps.y),
@@ -254,7 +266,10 @@
     const fe = T.fadeAt * E, fade = left < fe ? Math.pow(1 - left / fe, 2) : 0;
     let line = {text: '', a: 0}; const lt = el - (len - T.lineAt * E);
     if (lt >= 0) { const P = B.TEXT && B.TEXT.puns && B.TEXT.puns.length ? B.TEXT.puns.concat(B.TEXT.duskPuns || []) : ['Goodnight, little shee...'],
-      pun = P[B.save.get().punIdx % P.length]; line = {text: pun.slice(0, 1 + Math.floor(lt / T.lineMs)), a: T.lineA}; }
+      pun = P[B.save.get().punIdx % P.length];
+      if (S.lineTxt == null) { const sv = B.save.get(), id = sv.jar >= JR.cap && PL.consts.find(c => sv.consts.indexOf(c) < 0), nm = B.TEXT && B.TEXT.consts;
+        S.lineTxt = id && nm && nm[id] ? nm[id] : pun; }   // a full jar tonight: the new constellation's name instead of the pun
+      line = {text: S.lineTxt.slice(0, 1 + Math.floor(lt / T.lineMs)), a: T.lineA}; }
     return {p, dim: B.dim(p), stage: st, sheep, nums, ripples, stars, line, fade, sky: S.sky, sun, moon, dream, jar: jarV(),
       dimmer: S.cf.dim ? T.comfort.dimmer : 1, night: NT, breath};
   };

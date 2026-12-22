@@ -138,12 +138,13 @@ window.BB = window.BB || {};
   B.emit = (n, d) => (ev[n] || []).slice().forEach(f => f(d));
 
   B.CATALOG = {
-    fields: [{id: 'meadow', pal: 'meadow', cost: 0}, {id: 'hilltop', pal: 'hilltop', cost: null}, {id: 'pond', pal: 'pond', cost: null}],
-    fences: [{id: 'picket', cost: 0}, {id: 'stone', cost: null}, {id: 'hedge', cost: null}]
-  };
+    fields: [{id: 'meadow', pal: 'meadow', cost: 0}, {id: 'hilltop', pal: 'hilltop', cost: 5000}, {id: 'pond', pal: 'pond', cost: 12e6}],
+    fences: [{id: 'picket', cost: 0}, {id: 'stone', cost: 300}, {id: 'hedge', cost: 80000}, {id: 'log', cost: 40e6}, {id: 'moongate', cost: 1e8}]
+  };                                           // costs in wool (spec 10.3); bought in TUNE.farm.order
   B.SAVE_DEF = () => ({v: 2, nights: 0, lastMins: 20, punIdx: 0, slipIdx: 0, mute: false, sel: {field: 'meadow', fence: 'picket'},
     unlocked: {fields: ['meadow'], fences: ['picket']}, jar: 0, jarGold: 0, consts: [], extraStars: 0, gold: 0, caps: 0, toursSeen: [],
-    comfort: {dim: false, night: false, breath: false, vol: 1}, cal: {n: 0, day: ''}});
+    comfort: {dim: false, night: false, breath: false, vol: 1}, cal: {n: 0, day: ''},
+    farm: {wool: 0, total: 0, own: {lamb: 0, dog: 0, wheel: 0, mill: 0, loom: 0}, last: 0, lockUntil: 0, seenNight: 0, tours: [], pend: 0}, run: null});   // run: the night in progress {t0, ms, mins, seed, field, fence, taps, p} (resume after reload)
   const KEY = 'bb_save'; let cur = null;
   const ls = () => { try { return window.localStorage; } catch (e) { return null; } };
   B.save = {
@@ -153,6 +154,10 @@ window.BB = window.BB || {};
       const d = B.SAVE_DEF(); cur = Object.assign(d, o);
       cur.sel = Object.assign(d.sel, o.sel); cur.unlocked = Object.assign(B.SAVE_DEF().unlocked, o.unlocked);
       if (!(cur.v >= 2)) cur.v = 2;            // v1 -> v2: new fields come from SAVE_DEF (0 / empty)
+      if (!o.farm) { cur.farm.last = Date.now(); cur.farm.seenNight = cur.nights; }   // v2 -> v3: empty farm, no first-day windfall
+      else { cur.farm = Object.assign(d.farm, o.farm); cur.farm.own = Object.assign(B.SAVE_DEF().farm.own, o.farm.own);
+        if (!Array.isArray(cur.farm.tours)) cur.farm.tours = []; }
+      cur.v = 3;
       ['consts', 'toursSeen'].forEach(k => { if (!Array.isArray(cur[k])) cur[k] = []; });
       cur.comfort = Object.assign(d.comfort, o.comfort); cur.cal = Object.assign(B.SAVE_DEF().cal, o.cal);   // v1.3 fields
       return cur;
@@ -179,6 +184,45 @@ window.BB = window.BB || {};
     if (n >= B.TUNE.cal.max) { B.save.set({cal: {n: 0, day: d}, extraStars: Math.min(B.TUNE.play.extraMax, s.extraStars + 1)}); B.emit('calFull', {}); }
     else B.save.set({cal: {n, day: d}});
     return true; };
+  // ---- v2 Career Mode: Sleepy Sheep Farm (spec 10). Interface by Theo; js/game/farm.js (Programmer A) replaces the stubs. ----
+  // TUNE.farm: tap {base, rateK} (tap = base + rateK x wool/s, then x (1 + goldK x min(gold, goldMax))); helpers [{id, base, rate}] in order;
+  //   priceK, helperMax; offline {share, capS, rested}; flockK, flockMax (+10% wool/s per dream sheep = BB.flock().length);
+  //   goldK, goldMax; scarfCaps (every 10 caps a scarf, cosmetic); lockHour (05:00 local); eve {dusk: 19, purple: 21} local hours;
+  //   look {maxCh, luma} day palette caps; order [[kind, id]] unlock order (each needs the ones before it); ms {num, collect, preview}.
+  // save.farm {wool, total (all wool ever made), own {lamb, dog, wheel, mill, loom}, last (ms, last farm visit or tick), lockUntil (ms),
+  //   seenNight (save.nights at the last visit, for the rested bonus), tours [ids], pend (offline wool waiting for collect())}
+  // BB.farm:
+  //   rate() -> wool/s on the farm screen (helpers x flock bonus)    tapValue() -> wool per tap
+  //   tap(now) -> wool added                     tick(now) -> wool added at the full rate since farm.last (call each frame on the farm)
+  //   price(id) -> next price of helper id (ceil(base x priceK^owned)); Infinity at helperMax
+  //   buy(id) -> true if bought                  canUnlock(kind, id) -> true if it is next in order, not owned and affordable
+  //   unlock(kind, id) -> true if bought; adds id to save.unlocked[kind] so Sleep Mode's scene row shows it
+  //   open(now) -> {gain, rested, away}: offline wool (share x rate x min(away, capS), x rested if a night finished since seenNight),
+  //     held until collect(); away in s; the clock going back gives 0 and resets last      collect() -> wool added
+  //   shut(now) -> true while now < farm.lockUntil      lockFromNight(now): night.js calls it when a night starts; lockUntil = next lockHour
+  //   fmt(n) -> short text: 950, 12.4k, 3.1M (3x5 digits plus k and M)
+  // events: 'wool' {n, wool, src: 'tap' | 'idle' | 'collect'}  'buy' {id, own, cost}  'unlock' {kind, id, cost}
+  B.TUNE.farm = {
+    tap: {base: 1, rateK: 0.02},
+    helpers: [{id: 'lamb', base: 15, rate: 0.1}, {id: 'dog', base: 120, rate: 0.5}, {id: 'wheel', base: 900, rate: 2},
+      {id: 'mill', base: 6000, rate: 8}, {id: 'loom', base: 40000, rate: 30}],
+    priceK: 1.15, helperMax: 10,
+    offline: {share: 0.25, capS: 8 * 3600, rested: 1.5},
+    flockK: 0.10, flockMax: 12, goldK: 0.10, goldMax: 20, scarfCaps: 10,
+    lockHour: 5, eve: {dusk: 19, purple: 21}, look: {maxCh: 0x90, luma: 0x70},
+    order: [['fences', 'stone'], ['fields', 'hilltop'], ['fences', 'hedge'], ['fields', 'pond'], ['fences', 'log'], ['fences', 'moongate']],
+    ms: {num: 1500, collect: 1000, preview: 1500}
+  };
+  const FT = B.TUNE.farm, fs = () => B.save.get().farm;
+  B.farm = {
+    rate: () => 0, tapValue: () => FT.tap.base, tap: now => 0, tick: now => 0,
+    price: id => { const h = FT.helpers.find(o => o.id === id), n = fs().own[id] || 0; return !h || n >= FT.helperMax ? Infinity : Math.ceil(h.base * Math.pow(FT.priceK, n)); },
+    buy: id => false, canUnlock: (kind, id) => false, unlock: (kind, id) => false,
+    open: now => ({gain: 0, rested: false, away: 0}), collect: () => 0,
+    shut: now => false, lockFromNight: now => {},
+    fmt: n => { n = Math.floor(n || 0); const k = (v, u) => (v >= 100 ? String(Math.floor(v)) : String(Math.floor(v * 10) / 10)) + u;
+      return n < 1000 ? String(n) : n < 1e6 ? k(n / 1e3, 'k') : n < 1e9 ? k(n / 1e6, 'M') : k(n / 1e9, 'B'); }
+  };
   B.unlocks = {
     list: k => (B.save.get().unlocked[k] || []).slice(),
     has: (k, id) => B.unlocks.list(k).indexOf(id) >= 0

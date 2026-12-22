@@ -189,7 +189,23 @@ window.BB = window.BB || {};
       'oFffFffffFfo.',
       'offfffFffffo.',
       'osffsfffsffo.',
-      'osssssssssso.']
+      'osssssssssso.'],
+    log: [               // two split-log rails through round-topped posts
+      '.ooo.....ooo.',
+      'oFfso...oFfso',
+      'offFFFFFFFfso',
+      'ofssssssssfso',
+      'oFfso...oFfso',
+      'offFFFFFFFfso',
+      'osso.....osso'],
+    moongate: [          // a low wall with a round moon gate; the gap shows the sky behind
+      '.ooooooooooo.',
+      'oFFFFoooFFFso',
+      'oFfFo...ofsso',
+      'oFfo.....osso',
+      'oFfo.....osso',
+      'oFfFo...ofsso',
+      'osssoooooosso']
   };
   A.fence = function (ctx, id, x, y, pal) {   // x centre, y ground line
     X = ctx; if (pal) P = pal; const f = FENCES[id] || FENCES.picket;
@@ -236,12 +252,18 @@ window.BB = window.BB || {};
       const h = field === 'hilltop' ? Math.round(16 + 10 * Math.sin(i / 21 + 0.4) + 3 * Math.sin(i / 7)) : Math.round(6 + 4 * Math.sin(i / 17 + 1) + 2 * Math.sin(i / 6));
       px(i, g - h, P.hill, 1, h);
     }
+    if (field === 'hilltop') {                // one lone tree on the far crest
+      const tx = 34, ty = g - Math.round(16 + 10 * Math.sin(tx / 21 + 0.4) + 3 * Math.sin(tx / 7));
+      px(tx, ty - 4, P.hill, 1, 4); [[-1, -12, 3, 1], [-3, -11, 7, 1], [-4, -10, 9, 4], [-3, -6, 7, 1], [-1, -5, 3, 1]].forEach(q => px(tx + q[0], ty + q[1], P.hill, q[2], q[3]));   // round crown
+    }
     px(0, g, P.ground, B.W, B.H - g);
     px(0, g + 30, P.groundLo, B.W, B.H - g - 30);
     for (let i = 0; i < B.W; i += 2) px(i + (i >> 1 & 1), g + 29, P.groundLo);
     const pond = field === 'pond';
     if (pond) {
-      px(16, g + 40, P.water, 98, 22); px(20, g + 38, P.water, 90, 26);
+      const wc = sk && B.mix ? B.mix(P.water, sk.mid, 0.35 * (1 - B.smooth(TS.duskEnd || 0.55, 0.8, o.p || 0))) : P.water;   // the pond holds the sky's tint
+      px(16, g + 40, wc, 98, 22); px(20, g + 38, wc, 90, 26);
+      for (let k = 0; k < 7; k++) { const rx = 18 + Math.floor(hash(k, 21) * 92); px(rx, g + 35 - (k & 1), P.grass, 1, 4); px(rx + 1, g + 36, P.grass, 1, 3); }   // reeds
       if (o.sun) for (let k = 0; k < (TS.sun.streaks || 3); k++) px(o.sun.x - 3 + (k & 1) * 2, g + 41 + k * 4, TS.sun.rim, 5 - k, 1);   // sun streaks
       for (let k = 0; k < 6; k++) px(98 - (k & 1) + (k % 3), g + 43 + k * 3, P.waterHi, 3 - (k & 1), 1);   // moon glint
     }
@@ -345,14 +367,20 @@ window.BB = window.BB || {};
     y: [0, 5, 5, 3, 1, 6], z: [0, 7, 1, 2, 7],
     0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [6, 1, 2, 4, 7], 3: [6, 1, 2, 1, 6], 4: [5, 5, 7, 1, 1], 5: [7, 4, 6, 1, 6],
     6: [3, 4, 6, 5, 2], 7: [7, 1, 2, 2, 2], 8: [2, 5, 2, 5, 2], 9: [2, 5, 3, 1, 6],
-    '?': [6, 1, 2, 0, 2], '-': [0, 0, 7, 0, 0],
+    '?': [6, 1, 2, 0, 2], '-': [0, 0, 7, 0, 0], '+': [0, 2, 7, 2, 0],
     '.': [0, 0, 0, 0, 4], ',': [0, 0, 0, 0, 4, 4], '!': [4, 4, 4, 0, 4], "'": [4, 4], ':': [0, 4, 0, 4, 0]   // 1 px wide (left column)
   };
   const W1 = {'.': 1, ',': 1, '!': 1, "'": 1, ':': 1}, W2 = {i: 1, l: 1};
   const gw = c => c === ' ' ? 2 : W1[c] ? 1 : W2[c] ? 2 : 3;
   A.textW = (s, k) => { let w = 0; for (const c of String(s)) w += gw(c) + 1; return Math.max(0, w - 1) * (k || 1); };
+  // the sleepy 'Zz': a 5x5 Z with a real diagonal and a small 3x3 z raised beside it, so it never reads as '2'
+  const ZZ = ['11111.....', '...1..1111', '..1.....1.', '.1.....1..', '11111.1111'];
   A.text = function (ctx, s, x, y, o) {
     o = o || {}; s = String(s); const k = o.k || 1;
+    if (s === 'Zz' || s === 'zz') { const w = 10 * k, x0 = Math.round(o.align === 'left' ? x : x - w / 2), y0 = Math.round(y);
+      ctx.globalAlpha = o.a == null ? 1 : Math.min(1, o.a); ctx.fillStyle = o.col || P.digit;
+      ZZ.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '1') ctx.fillRect(x0 + i * k, y0 + j * k - (i > 5 ? k : 0), k, k); });
+      ctx.globalAlpha = 1; return; }
     let cx = Math.round(o.align === 'left' ? x : x - A.textW(s, k) / 2); y = Math.round(y);
     ctx.globalAlpha = o.a == null ? 1 : Math.min(1, o.a);
     if (o.out && !o.inner) {                  // 1 px dark outline: the glyphs shifted 1 px each way, under the letters
@@ -465,7 +493,7 @@ window.BB = window.BB || {};
     P = PAL[((B.CATALOG.fields.find(o => o.id === field) || {}).pal) || field] || PAL.meadow;
     const sk = v.sky || null, nt = !!(v.night || (v.night == null && B.comfort && B.comfort().night && v.stage !== 'title')),
       p = nt ? Math.max(v.p || 0, TS.duskEnd || 0.55) : v.p || 0; P = tinted(sk, p);   // always-night: the night side of every dusk mix
-    scene(field, true, {sky: sk, sun: sk && v.sun, moon: v.moon});
+    scene(field, true, {sky: sk, sun: sk && v.sun, moon: v.moon, p});
     const st = v.stars || [];
     st.forEach((s, i) => { if (!s.c) star(s.x, s.y, s.k == null ? i : s.k, s.a); });   // k keeps each star's cross
     skyExtras(st.filter(s => s.c));            // constellations and plain extra stars (after index 11)
@@ -498,6 +526,34 @@ window.BB = window.BB || {};
     if (v.fade > 0) { ctx.globalAlpha = Math.min(1, v.fade); px(0, 0, '#000', B.W, B.H); ctx.globalAlpha = 1; }
   };
 
+  // mini tile for a field or fence choice (pick screen, farm sheet): kind 'field' | 'fence', id, x, y top-left (PICK.tiles w x h),
+  //   sel true = selected frame, 'locked' = silhouette. Night palette of the field (fences on the meadow).
+  A.pickTile = function (ctx, kind, id, x, y, sel) {
+    X = ctx; const t = A.PICK.tiles, tp = P, fid = kind === 'field' ? id : 'meadow';
+    let q = PAL[((B.CATALOG.fields.find(o => o.id === fid) || {}).pal) || fid] || PAL.meadow;
+    if (sel === 'locked') { q = Object.assign({}, q); for (const k in q) if (k !== 'sky' && k !== 'tile') q[k] = '#141630'; }
+    P = q; x = Math.round(x); y = Math.round(y); const gb = y + t.h - 7;
+    px(x, y, q.sky, t.w, t.h); px(x, gb, q.ground, t.w, 7);
+    if (kind === 'field') {
+      if (id === 'hilltop') { for (let i = 0; i < t.w; i++) { const h = Math.round(9 - Math.abs(i - 14) * 0.55); if (h > 0) px(x + i, gb - h, q.hill, 1, h); }
+        px(x + 14, gb - 12, q.hill, 1, 4); px(x + 12, gb - 15, q.hill, 5, 3); px(x + 13, gb - 16, q.hill, 3, 1); }   // tall hill and its tree
+      else if (id === 'pond') { px(x + 3, gb + 1, q.out, t.w - 6, 5); px(x + 4, gb, q.out, t.w - 8, 7); px(x + 4, gb + 1, q.waterHi, t.w - 8, 5);
+        px(x + 5, gb, q.waterHi, t.w - 10, 7); for (let i = 6; i < t.w - 6; i += 4) px(x + i, gb + 3, q.water, 2, 1);
+        px(x + t.w - 9, gb + 2, q.moonSh, 3, 1); px(x + t.w - 8, gb + 4, q.moonSh, 2, 1); [3, 7, 30].forEach(d => px(x + d, gb - 3, q.grass, 1, 4)); }   // pond with a rim, moon glint, reeds
+      else { for (let i = 0; i < t.w; i++) { const h = Math.round(2 + 1.5 * Math.sin(i / 5 + 1)); px(x + i, gb - h, q.hill, 1, h); } }   // soft meadow swell
+      moon(x + t.w - 7, y + 6, 3, 0.35, q.moonSh);
+      px(x + 5, y + 4, q.star); px(x + 14, y + 8, q.star); px(x + 21, y + 3, q.star);
+      px(x + 5, gb - 4, q.out, 7, 1); px(x + 4, gb - 3, q.wool, 8, 3); px(x + 5, gb - 4, q.woolHi, 5, 1);   // a tiny sheep
+      px(x + 11, gb - 4, q.face, 2, 2); px(x + 11, gb - 5, q.cap, 2, 1); px(x + 9, gb - 5, q.pom); px(x + 5, gb, q.face); px(x + 10, gb, q.face);
+    } else {
+      A.fence(ctx, id, x + (t.w >> 1), gb, q);   // the fence itself, full size, on a strip of night grass
+      px(x + 3, y + 5, q.star); px(x + t.w - 6, y + 4, q.star);
+    }
+    const c = sel === true ? q.tileOn : PAL.meadow.tile;
+    px(x - 1, y - 1, c, t.w + 2, 1); px(x - 1, y + t.h, c, t.w + 2, 1); px(x - 1, y, c, 1, t.h); px(x + t.w, y, c, 1, t.h);
+    P = tp;
+  };
+
   A.drawPick = function (ctx, sel, lastMins, o) {   // o.dusk: the p = 0 sky (sun on the horizon, faint low moon, no stars)
     X = ctx; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; sel = sel || {}; o = o || {};
     const pal = id => PAL[((B.CATALOG.fields.find(o => o.id === id) || {}).pal) || id] || PAL.meadow;
@@ -507,19 +563,7 @@ window.BB = window.BB || {};
       scene(sel.field, true, {sky: sk, sun: {x: TS.sun.x, y: TS.sun.y}, moon: {x: m.x0, y: m.y0, a: m.a0}}); }
     else { scene(sel.field, false); G.stars.forEach((s, i) => star(s[0], s[1], i, 0.8)); }
     const t = A.PICK.tiles, f = B.unlocks ? B.unlocks.list('fields') : ['meadow'], w = f.length * t.w + (f.length - 1) * t.gap;
-    f.forEach((id, i) => {                 // a tiny framed night of each unlocked field: moon, stars, fence, sheep
-      const tp = P, q = P = pal(id), ox = Math.round((B.W - w) / 2 + i * (t.w + t.gap)), oy = t.y, gb = oy + t.h - 8;
-      px(ox, oy, q.sky, t.w, t.h); px(ox, gb, q.ground, t.w, 8);
-      moon(ox + t.w - 7, oy + 6, 3, 0.35, q.moonSh);
-      px(ox + 5, oy + 4, q.star); px(ox + 14, oy + 9, q.star); px(ox + 21, oy + 3, q.star);
-      const fx = ox + 22; [-2, 0, 2].forEach(d => px(fx + d, gb - 4, q.fence, 1, 4)); px(fx - 3, gb - 3, q.fence, 7, 1);
-      px(ox + 7, gb - 5, q.out, 7, 1); px(ox + 6, gb - 4, q.wool, 8, 3); px(ox + 7, gb - 5, q.woolHi, 5, 1);
-      px(ox + 13, gb - 5, q.face, 2, 2); px(ox + 13, gb - 6, q.cap, 2, 1); px(ox + 11, gb - 6, q.pom);
-      px(ox + 7, gb - 1, q.face); px(ox + 12, gb - 1, q.face);
-      const c = sel.field === id ? q.tileOn : q.tile;
-      px(ox - 1, oy - 1, c, t.w + 2, 1); px(ox - 1, oy + t.h, c, t.w + 2, 1); px(ox - 1, oy, c, 1, t.h); px(ox + t.w, oy, c, 1, t.h);
-      P = tp;
-    });
+    f.forEach((id, i) => A.pickTile(ctx, 'field', id, Math.round((B.W - w) / 2 + i * (t.w + t.gap)), t.y, sel.field === id));
     A.PICK.moons.forEach(o => {
       if (o.m === lastMins) A.icon('halo', ctx, o.x, o.y);
       else if (dk) moon(o.x, o.y, 9, -1, P.halo);   // dusk: each moon sits in a small dark disc, so the sun reads as behind it
