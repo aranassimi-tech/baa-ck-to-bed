@@ -24,6 +24,30 @@
 // BB.CATALOG {fields: [{id, pal, cost}], fences: [{id, cost}]}; cost null = stubbed. BB.unlocks.has(kind, id), list(kind).
 //   Section 7: locked slots are hidden in v1; the pick screen shows only BB.unlocks.list(kind).
 // Darkness (section 3): every colour max channel <= 0x70 (moon only; scene <= 0x50), blue channel largest. BB.darkOk(hex).
+//
+// ---- v1.1 sunset and gentle play (spec section 8) ----
+// BB.TUNE.sky  (8.1) keys [{p, zen, mid, hor, ground, rim}]; ground/zen/mid/hor null = the field palette (sky, skyLo, skyLo, ground);
+//   rim null = no rim. sun, moon, stars, rimA, wool, mix: see below. BB.TUNE.play (8.2): dream, jar, gold, capless, stubborn.
+// BB.skyAt(p, pal) -> {zen, mid, hor, ground, rim, rimA}   pal = BB.PAL[field]; hex strings, rim null when rimA is 0.
+//   Pure; night.js calls it at most once per TUNE.sky.recalcMs and puts the result in view.sky. BB.mix(hexA, hexB, t) -> hex.
+// BB.darkOk(hex, cap, dusk): dusk true = the 8.1.3 limits (max channel <= cap || 0x7a, blue <= 0x48, green <= 0x4a,
+//   luma709 <= 0x50); pass cap 0x80 for sunCore only. dusk keys: sky*, sun*, ground tint, rim, gold*. BB.luma(hex) -> 0..255.
+// view adds (all logical px, alphas 0..1, before dim(p) is applied by art):
+//   sky  {zen, mid, hor, ground, rim, rimA}   BB.skyAt result; rimA = rim light alpha on the sheep/cap/fence left edge
+//   sun  {x, y} | null                         disc centre; null once fully under the ground (p >= sky.sun.gone)
+//   moon {x, y, a}                             whole pixels; replaces the fixed art moon spot
+//   dream [{x, y, a, gold, glide}]             falling dream stars (at most 1 on screen); gold = golden star, glide 0..1 into the jar
+//   jar  {fill, gold}                          fill 0..1 of TUNE.play.jar.cap (save.jar), gold 0..1 golden share at the bottom
+//   sheep.kind 'plain' | 'gold' | 'capless' | 'stubborn'
+//   sheep.sit  0 standing | 1 plop frame | 2 sitting (stubborn)
+//   sheep.capDrop  1 = cap on head (default), 0 = no cap (capless, untapped), 0<x<1 = cap floating down (x = progress)
+//   sheep.ring 0..1 amber stardust ring after a golden catch (0 = none)
+//   stars (unchanged shape) also carry extra constellation/plain stars after index 11: {x, y, a, k, c} c = constellation id or 'plain'
+// events: 'catch' {kind: 'dream' | 'gold' | 'cap' | 'stubborn', n: stars added to the jar (0 for cap/stubborn)}
+//         'special' {kind: 'dream' | 'gold' | 'capless' | 'stubborn'} when one appears (tours, sound); 'const' {id} new constellation
+// Jar (shared by night and pick): BB.jarAdd(n, gold) adds n stars (gold true = golden), capped at jar.cap;
+//   BB.jarRoll() at night start: if the jar is full, empties it and adds the next constellation (or one extra plain star) -> id | 'plain' | null.
+// Save v2 adds: jar 0..cap, jarGold (golden stars now in the jar), consts [ids in order found], extraStars, gold, caps, toursSeen [kinds].
 window.BB = window.BB || {};
 (function (B) {
   B.W = 130; B.H = 267;                       // logical canvas
@@ -46,12 +70,52 @@ window.BB = window.BB || {};
     endMs: 30000, curlAt: 24000, curlMs: 2000, lastStarAt: 18000, lastStarMs: 6000,
     lineAt: 12000, lineMs: 250, lineA: 0.35, fadeAt: 4000, // all "ms before T"
     titleIn: 2000, titleYawn: 1500, titleWait: 4000,
-    lockIgnore: 10000, lockHold: 2000          // black: taps ignored 10 s, then hold 2 s to wake
+    lockIgnore: 10000, lockHold: 2000,         // black: taps ignored 10 s, then hold 2 s to wake
+    sky: {                                     // 8.1; between keys: linear RGB mix eased by smooth(p_i, p_i+1, p)
+      keys: [
+        {p: 0.00, zen: '#3a2448', mid: '#5a2e40', hor: '#7a3c28', ground: '#2a1c2c', rim: '#6a3a30'},
+        {p: 0.15, zen: '#2a1c40', mid: '#48243c', hor: '#6a3028', ground: '#241a2e', rim: '#5a3030'},
+        {p: 0.35, zen: '#1a1634', mid: '#2a1a3c', hor: '#3e2034', ground: '#1c1834', rim: null},
+        {p: 0.55, zen: '#0e0f24', mid: '#12122a', hor: '#1a142c', ground: '#161834', rim: null},
+        {p: 0.80, zen: '#0b0d1e', mid: '#0d1024', hor: '#0d1024', ground: null, rim: null},
+        {p: 1.00, zen: null, mid: null, hor: null, ground: null, rim: null}
+      ],
+      bands: [0, 60, 110, 150], dith: 2,        // band tops (zen, mid, hor) and haze line y; dither rows at band edges
+      duskEnd: 0.55, recalcMs: 1000,           // dusk darkness exception ends; sky recomputed at most once per second
+      mix: {hill: 0.6, grass: 0.4, groundLo: 1, fence: 0.3}, // share mixed toward the ground tint
+      rimA: 0.6, rimTo: 0.35, woolK: 0.15, woolTo: 0.35, // rim alpha / wool-to-ground mix at p 0, easing to 0 at *To
+      sun: {r: 8, x: 24, y: 150, gone: 0.12, core: '#80401c', rim: '#6a3020', streaks: 3}, // sinks 1 px steps, under the ground by gone
+      moon: {x0: 112, y0: 128, x1: 100, y1: 42, upTo: 0.5, a0: 0.3, a1: 1, aTo: 0.45}, // shallow arc, whole px
+      starIn: {p0: 0.20, p1: 0.50, ms: 6000, a: 0.8} // 12 stars one by one, highest (smallest y) first, fade in over ms
+    },
+    play: {                                    // 8.2; nothing interactive at or after endP; at most one thing on screen
+      endP: 0.55, lateP: 0.35, hitR: 12, hitRLate: 16, // tap order: dream star, current sheep, field (field tap always counts)
+      dream: {n: {10: 4, 20: 6, 30: 8, 45: 10}, p0: 0.10, p1: 0.55, jit: 0.2, fallMs: 12000, fallMsLate: 16000,
+        zig: 6, size: 3, glideMs: 2000, fadeMs: 4000},
+      jar: {cap: 24, x: 84, y: 190, w: 8, h: 10}, // x, y = bottom-left on the ground, right of the fence
+      consts: ['sheep', 'nightcap', 'crook', 'moonCap', 'fence', 'pillow'], constStars: [4, 6], extraMax: 12,
+      gold: {on: true, chance: 0.7, p0: 0.10, p1: 0.45, cyc: 1.6, minMs: 4800, hitW: 24, hitH: 20, worth: 3, ringMs: 1200,
+        wool: '#5a4428', woolHi: '#664a2c', woolSh: '#46341f'},
+      capless: {on: false, ch0: 0.12, p0: 0.25, p1: 0.50, dropMs: 800}, // chance ch0 until p0, linear to 0 at p1
+      stubborn: {on: false, odds: 1 / 30, pMax: 0.45, max: 3, stopPx: 6, waitMs: 10000, plopMs: 300}
+    }
   };
   B.smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   B.dim = p => 1 - B.TUNE.dimK * B.smooth(B.TUNE.dimA, B.TUNE.dimB, p);
-  B.darkOk = (h, cap) => { const n = parseInt(h.slice(1), 16), r = n >> 16, g = n >> 8 & 255, b = n & 255;
+  const rgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255]; };
+  B.luma = h => { const [r, g, b] = rgb(h); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  B.darkOk = (h, cap, dusk) => { const [r, g, b] = rgb(h);
+    if (dusk) return Math.max(r, g, b) <= (cap || 0x7a) && b <= 0x48 && g <= 0x4a && B.luma(h) <= 0x50;
     return Math.max(r, g, b) <= (cap || 0x70) && b >= r && b >= g; };
+  B.mix = (a, b, t) => { const x = rgb(a), y = rgb(b);
+    return '#' + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join(''); };
+  B.skyAt = (p, pal) => { const S = B.TUNE.sky, K = S.keys, f = {zen: 'sky', mid: 'skyLo', hor: 'skyLo', ground: 'ground'};
+    const c = (k, key) => k[key] || (key === 'rim' ? null : pal[f[key]]);
+    let i = 0; while (i < K.length - 2 && p >= K[i + 1].p) i++;
+    const a = K[i], z = K[i + 1], t = B.smooth(a.p, z.p, p), o = {};
+    ['zen', 'mid', 'hor', 'ground'].forEach(k => { o[k] = B.mix(c(a, k), c(z, k), t); });
+    o.rimA = S.rimA * (1 - B.smooth(0, S.rimTo, p)); o.rim = o.rimA > 0 ? (a.rim && z.rim ? B.mix(a.rim, z.rim, t) : a.rim) : null;
+    return o; };
 
   const ev = {};
   B.on = (n, f) => (ev[n] = ev[n] || []).push(f);
@@ -62,8 +126,8 @@ window.BB = window.BB || {};
     fields: [{id: 'meadow', pal: 'meadow', cost: 0}, {id: 'hilltop', pal: 'hilltop', cost: null}, {id: 'pond', pal: 'pond', cost: null}],
     fences: [{id: 'picket', cost: 0}, {id: 'stone', cost: null}, {id: 'hedge', cost: null}]
   };
-  B.SAVE_DEF = () => ({v: 1, nights: 0, lastMins: 20, punIdx: 0, slipIdx: 0, mute: false, sel: {field: 'meadow', fence: 'picket'},
-    unlocked: {fields: ['meadow'], fences: ['picket']}});
+  B.SAVE_DEF = () => ({v: 2, nights: 0, lastMins: 20, punIdx: 0, slipIdx: 0, mute: false, sel: {field: 'meadow', fence: 'picket'},
+    unlocked: {fields: ['meadow'], fences: ['picket']}, jar: 0, jarGold: 0, consts: [], extraStars: 0, gold: 0, caps: 0, toursSeen: []});
   const KEY = 'bb_save'; let cur = null;
   const ls = () => { try { return window.localStorage; } catch (e) { return null; } };
   B.save = {
@@ -72,10 +136,19 @@ window.BB = window.BB || {};
       let o = {}; try { o = JSON.parse((ls() && ls().getItem(KEY)) || '{}') || {}; } catch (e) { o = {}; }
       const d = B.SAVE_DEF(); cur = Object.assign(d, o);
       cur.sel = Object.assign(d.sel, o.sel); cur.unlocked = Object.assign(B.SAVE_DEF().unlocked, o.unlocked);
+      if (!(cur.v >= 2)) cur.v = 2;            // v1 -> v2: new fields come from SAVE_DEF (0 / empty)
+      ['consts', 'toursSeen'].forEach(k => { if (!Array.isArray(cur[k])) cur[k] = []; });
       return cur;
     },
     set(o) { Object.assign(B.save.get(), o); try { ls() && ls().setItem(KEY, JSON.stringify(cur)); } catch (e) {} return cur; }
   };
+  B.jarAdd = (n, gold) => { const s = B.save.get(), cap = B.TUNE.play.jar.cap, k = Math.max(0, Math.min(n, cap - s.jar));
+    return B.save.set({jar: s.jar + k, jarGold: Math.min(s.jar + k, s.jarGold + (gold ? k : 0))}); };
+  B.jarRoll = () => { const s = B.save.get(), P = B.TUNE.play; if (s.jar < P.jar.cap) return null;
+    const id = P.consts.find(c => s.consts.indexOf(c) < 0);
+    if (id) B.save.set({jar: 0, jarGold: 0, consts: s.consts.concat(id)});
+    else B.save.set({jar: 0, jarGold: 0, extraStars: Math.min(P.extraMax, s.extraStars + 1)});
+    const r = id || 'plain'; B.emit('const', {id: r}); return r; };
   B.unlocks = {
     list: k => (B.save.get().unlocked[k] || []).slice(),
     has: (k, id) => B.unlocks.list(k).indexOf(id) >= 0

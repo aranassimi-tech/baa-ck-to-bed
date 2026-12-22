@@ -4,6 +4,7 @@ Gus (Game Designer), 21 Dec 2026. Built on `docs/pitch.md` and the decisions in 
 
 ## Roadmap
 - **v1 Sleep Mode** (this doc): one field (meadow), one fence (picket), four moon timers, optional tap, drifting count, curled-sheep ending, black-screen lock. Unlock slots stubbed. Black-screen lock is built and proven first.
+- **v1.1 Sunset and gentle play** (section 8, spec 21 Dec 2026, waits on the Director's picks): the night starts as a dim dusk and slides to full night; two small sleepy interactions (default: dream-star jar and golden sheep).
 - **v2 Career Mode, Sleepy Sheep Farm**: daytime cookie-clicker idle that unlocks fields and fences for Sleep Mode (outline in section 5).
 
 ## 1. The night, screen by screen
@@ -107,7 +108,8 @@ Slip kinds (weights): repeat the last number 30; skip ahead +2 or +3 25; step ba
 - Text and digits: indigo-grey `#4a4e7a` at most, always drawn with opacity ≤ 0.55 (numbers) or ≤ 0.35 (goodnight line).
 - Background is `#0b0d1e`; the ground `#141834`. Black lock is `#000`.
 - **No flashes**: no pixel's brightness may rise faster than 20% of the ceiling per 100 ms; nothing full-screen ever brightens. Fades in are always ≥ 0.5 s.
-- **Few things move**: at most one sheep, 3 numbers, 1 ripple and the nightcap at a time. Stars do not twinkle; they only fade out.
+- **Dusk exception** (section 8.1): from p = 0 to 0.55 the sky, sun, ground tint and golden sheep may break the two rules above, inside the limits in 8.1.3. From p = 0.55 to the end every colour obeys this section again.
+- **Few things move**: at most one sheep, 3 numbers, 1 ripple and the nightcap at a time (section 8 adds at most 1 dream star and 1 falling nightcap). Stars do not twinkle; they only fade out.
 - Each future field (meadow, hilltop, pond) has its own palette inside these limits. The palette check is a test (a sim reads `BB.PAL` and fails any colour over the ceiling).
 
 ## 4. Saved data and v2 stubs
@@ -146,3 +148,113 @@ Risks: Wake Lock missing or dropped (handled: wall clock, re-request); iPhone ha
 - Sound: a soft ambient loop that fades out with the timer, with a mute icon.
 - Locked field and fence slots: hidden until Career Mode exists.
 - Waking the black screen: press and hold for 2 s.
+
+## 8. Sunset and gentle play (v1.1)
+
+Gus (Game Designer), 21 Dec 2026. The Director's order: "Instead of it always being night, it should be a slow sunset! Also add more gamified interaction or something." Sections 1-7 stay true except where this section says so. Default picks are marked; they wait on the Director's questions.
+
+### 8.1 A slow sunset
+
+**8.1.1 What the player sees.** The pick screen already shows the dusk sky (the p = 0 stop), so starting a night is seamless. The sun sits half below the left horizon, the sky is a warm dim band of orange under purple, the moon is a faint pale disc low on the right. Over the timer the sun sinks, the orange drains into purple, the stars come out one by one, the moon climbs to its usual spot, and the field turns into the indigo night of build 4. Then the existing wind-down runs unchanged: stars fade (0.6-0.95), the ending (last 30 s) and the black lock.
+
+**8.1.2 Keyframes** (p = share of the timer; colours are palette values before `dim(p)`, which still applies as in 2.4). The sky is three bands: zenith (y 0-60), middle (60-110), horizon (110-150, plus the existing dithered haze down to the ground). Each band is a flat colour with a 2-row checker dither at its edges (pixel art, no smooth gradient).
+
+| p | Stage | Zenith | Middle | Horizon | Ground tint | Rim light | Luma max |
+|---|---|---|---|---|---|---|---|
+| 0.00 | Dusk | `#3a2448` | `#5a2e40` | `#7a3c28` | `#2a1c2c` | `#6a3a30` | 0x48 |
+| 0.15 | Afterglow | `#2a1c40` | `#48243c` | `#6a3028` | `#241a2e` | `#5a3030` | 0x3c |
+| 0.35 | Blue hour (purple) | `#1a1634` | `#2a1a3c` | `#3e2034` | `#1c1834` | none | 0x28 |
+| 0.55 | Night | `#0e0f24` | `#12122a` | `#1a142c` | `#161834` | none | 0x19 |
+| 0.80 | Deep night | `#0b0d1e` | `#0d1024` | `#0d1024` | meadow `ground` | none | 0x19 |
+| 0.80-1 | as build 4 | meadow `sky` | meadow `skyLo` | meadow `skyLo` | meadow palette | none | |
+
+- Between stops: linear RGB mix with `smooth(a, b, p)` easing. The art recomputes the sky colours at most once per second (no visible stepping: the fastest channel change, 10-min night, is about 0.3 per second).
+- "Ground tint" replaces `ground`; `groundLo`, `grass`, `hill` and `fence*` are mixed toward it by the same share (hill 60%, grass 40%, fence 30%) so the field reads as a dark silhouette against the warm sky.
+- Luma is Rec. 709 (`0.2126 R + 0.7152 G + 0.0722 B`). For scale: build 4's moon `#5a5c6e` has luma 0x5d. **Nothing in the dusk is brighter than today's moon.**
+
+**8.1.3 Darkness-rule exceptions (explicit).** Only while p < 0.55, and only for these keys: `sky*`, `sun*`, the ground tint, `rim`, `gold*` (8.2.2).
+
+| Rule | Build 4 (section 3) | Dusk exception |
+|---|---|---|
+| Max channel | 0x70 (moon), 0x50 (scene) | **0x80** for `sunCore` only; 0x7a for every other key |
+| Blue largest | always | not needed; instead **blue ≤ 0x48** for every key |
+| Green | no limit | **green ≤ 0x4a** (stops orange drifting to yellow) |
+| Luma | none | **≤ 0x50** for every key (sun core 0x4b, horizon 0x48) |
+| Over time | | luma of every key never rises between stops; one channel may rise only while luma falls (the orange-to-purple turn, horizon blue 0x28 to 0x34) |
+| p ≥ 0.55 | | every colour back under section 3; the palette test checks both sets |
+
+The brightest point of the whole night is the first frame of dusk. Starting from the pick screen at dusk, nothing ever gets brighter.
+
+**8.1.4 The sun.** Disc r = 8, `sunCore #80401c` with a 1 px rim `sunRim #6a3020`; no rays, no glow halo. At p = 0 its centre is at (24, 150), half under the horizon line. It sinks straight down 1 px at a time and is gone by p = 0.12 (fully under the ground). From then the afterglow is only the horizon band. The pond field (later) reflects it as 3 short dim `sunRim` streaks, gone by p = 0.12.
+
+**8.1.5 The moon.** Starts at (112, 128), alpha 0.3, colour as today. Climbs on a shallow arc to its build-4 spot (100, 42) by p = 0.5 (moves in whole pixels, about every 3 s on a 10-min night); alpha rises 0.3 to 1.0 by p = 0.45. Never brighter than today's moon.
+
+**8.1.6 The stars.** None at p = 0. The 12 stars appear one by one from p = 0.20 to 0.50 in a fixed order (high zenith ones first), each fading in over 6 s to alpha 0.8 (no flash: well under the 20%-per-100 ms limit). They then fade out from 0.6 as in 2.4. Stars still never twinkle.
+
+**8.1.7 The sheep.** Same wool palette all night. While p < 0.35 the sheep, cap and fence get a 1 px `rim` light on their left (sun) edge, alpha 0.6 at p = 0 easing to 0 at 0.35. After that they are moonlit as in build 4. The sheep's wool is mixed 15% toward the ground tint at p = 0 (warm dusk shade), 0% from 0.35.
+
+**8.1.8 Sound** (Sol). A dusk layer: the build-4 wind and a very soft, low distant bird call (under 2 kHz, one call every 20-40 s), fading out from p = 0.15 to 0.35, while the crickets fade in over the same span. `setLevel(dim)` as today.
+
+**What can go wrong.** Orange reads as "awake" if too bright: the luma cap and the luma-never-rises rule prevent it. A 10-min night sets fast (the sun is gone in 72 s): fine, the order is the same. Saved screenshots of dusk will look brighter than build 4: that is the planned exception, checked by the test.
+
+### 8.2 Gentle play
+
+Rules for every interaction:
+- No fail state, no timer to beat, no score shown at night, no sound louder than the hop. Missing something just means it drifts away; nothing says so.
+- Generous targets: at least 12 logical px radius (36 CSS px at 390 wide), growing later in the night.
+- Every tap is still the field tap of 1.4 (ripple, number, slowdown, cooldown). An interaction only adds to it. Tap routing order: dream star, then the current sheep, then plain field.
+- All of it lives in the warm part of the night and **stops at p = 0.55**. The last 45% is the pure wind-down of build 4: the game hands you less.
+- At most one interactive thing on screen at once (one dream star, or one special sheep).
+- Each is taught by a tour the first time it appears: one dim pulse on it, no words.
+
+**8.2.1 Dream-star jar (recommended, build first).**
+- A small jar sits on the ground right of the fence (8×10 px, `jar` key ≤ 0x50, a faint fill of stars inside).
+- Dream stars: a tiny 3 px star drifts down from the sky on a slow zigzag (±6 px), 12 s to reach the ground (16 s after p = 0.35). Tap it (radius 12 px, 16 px after p = 0.35): it glides into the jar over 2 s and the jar's fill rises one notch. Untapped, it settles on the grass and fades over 4 s.
+- Count per night: 10 min 4, 20 min 6, 30 min 8, 45 min 10; spread evenly from p = 0.10 to 0.55 with ±20% jitter (about one every 1 to 2 minutes). None after 0.55.
+- The jar holds 24 stars (about 4 nights of 20-min play if you catch most). When it fills, at the start of the next night the jar is empty and a new **constellation** is in the sky: 4-6 extra stars in a sheep-world shape (sheep, nightcap, crook, moon-in-cap, fence, pillow). They appear and fade with the other stars (8.1.6, 2.4), never twinkle. After all 6, each full jar adds one plain star to the sky (cap 12 extra).
+- Pick screen: the jar icon next to the moons shows its fill; tap it to drill down to a dim sky with the constellations found so far. No numbers anywhere.
+- Saves: `jar` (0-23), `consts: [ids]`, `extraStars`.
+
+**8.2.2 Golden sheep (recommended, build first).**
+- At most one per night, chance 70%, at a random p from 0.10 to 0.45 (the last light of the sun; its wool is the sun's colour).
+- Wool `gold #5a4428`, `goldHi #664a2c`, `goldSh #46341f` (luma ≤ 0x4e, dusk exception). Its cap is the normal cap.
+- It walks at 1.6× the current cycle (the slowest sheep of the night, at least 4.8 s on screen). Tap it anywhere on its body (hit box 24×20 px) at any point of its crossing: a soft amber stardust ring, its cap wobbles, and one golden dream star floats from it into the jar worth **3** stars. Untapped, it hops and walks off like any sheep.
+- Saves: `gold` (total caught; not shown) and golden stars sit at the bottom of the jar.
+
+**8.2.3 Capless sheep (third).**
+- Some sheep walk in without a nightcap: 12% of sheep while p < 0.25, falling linearly to 0% at p = 0.50 (about 8-10 on a 20-min night).
+- Tap it before it reaches the fence: a cap floats down onto its head over 0.8 s and wobbles (counts as the one falling nightcap). Untapped: it walks on capless, nothing more.
+- Saves: `caps` (total given). No reward in v1.1; held for Career Mode (for example, caps given unlock a fence style).
+
+**8.2.4 Stubborn sheep (fourth).**
+- 1 sheep in 30 while p < 0.45, at most 3 per night, never two in a row. It stops 6 px before the fence and sits down (2-frame plop).
+- Tap it: it shakes its head and hops. Untapped: after 10 s it yawns and hops on its own. The pause is part of the slowdown; the count just waits.
+- Saves: nothing. It is a moment, not a collection.
+
+**Not proposed: a streak of nights.** A streak punishes a missed night, and missing a night's sleep game must never feel like losing. If the Director wants it, a gentle version is a moon calendar: each finished night adds a moon phase to a strip, missed days add nothing and remove nothing.
+
+**Save shape (v: 2).** Adds `jar, consts, extraStars, gold, caps, toursSeen: []` to `bb_save`; a v1 save loads with all of them at 0 / empty.
+
+**Recommendation:** build the **dream-star jar** and the **golden sheep** first. They share one system (stars into the jar), give the Director's "rewarding" collection with no numbers at night, and both live only in the sunset part, so the sunset and the play ship as one idea. Capless and stubborn sheep are small follow-ups.
+
+**What can go wrong.** A player chases stars and stays awake: few of them, slow, none after 0.55. Fat-finger taps in bed: big targets, and a miss is still a normal field tap. The jar becomes a number to chase: it never shows digits and it lives on the pick screen, not in the night. Tap routing hides the field tap: it never does, every tap also counts as a field tap.
+
+### 8.3 Build plan
+
+Theo (Programmer, lead) first, small (`js/core.js`):
+- `BB.TUNE.sky`: the keyframe table of 8.1.2 (`[{p, zen, mid, hor, ground, rim}]`), sun and moon paths, star-in times; `BB.TUNE.play`: every number in 8.2.
+- `BB.darkOk(hex, cap, dusk)`: with `dusk` true, checks the 8.1.3 limits.
+- `view` adds: `sky {zen, mid, hor, ground, rim, rimA}`, `sun {x, y}`, `moon {x, y, a}`, `dream [{x, y, a}]`, `jar {fill, gold}`, `sheep.kind ('plain' | 'gold' | 'capless' | 'stubborn')`, `sheep.sit`, `sheep.capDrop`.
+- Events: `catch {kind}`, `special {kind}` (for the tour and sound). Save v2 migration.
+
+Then in parallel (separate files):
+| Who | Files | Work |
+|---|---|---|
+| Programmer A + Mira (Pixel Artist) | `js/art.js` | banded sky from `view.sky`, sun, rising moon, star fade-in, rim light, ground tint mix, golden sheep palette, dream star, jar (field and pick icon), constellation shapes, capless and sitting sheep frames |
+| Programmer B | `js/game/night.js` | sky interpolation per second, sun/moon/star timing, dream-star spawns, golden/capless/stubborn scheduling, hit tests and tap routing, jar and constellation save at night's end |
+| Programmer C (or B after night.js if only two) | `js/ui/play.js`, `js/ui/pick.js` | pass taps to `BB.night.tap`, tours (one pulse per new thing), jar icon and the drill-down constellation sky on the pick screen |
+| Wren (Writer) | `js/content.js` | six goodnight puns for dusk nights (still trailing off), constellation ids in the order found, changes.js lines for Penny |
+| Sol (Sound) | `js/sound.js` | dusk layer and crossfade to crickets (8.1.8); one soft low catch sound for a dream star (quieter than a hop, no high notes) |
+| Bea (QA) / Theo | `tools/sim/nightsim.js`, `tools/tests/` | palette test with the dusk exception (luma, blue, green caps, luma never rising), dream stars and specials per timer, nothing interactive after p 0.55, 390×800 screenshots at p 0, 0.15, 0.35, 0.55 |
+
+Order: core.js (Theo) → art, night, ui, content, sound at once → tests → Bea play-tests (this is a big build). Art and night logic only meet through `view`, so they don't wait on each other.

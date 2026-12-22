@@ -1,6 +1,7 @@
 // Baa-ck to Bed: what's new, shown when you tap the version text. One entry per build (commit count on main once pushed), newest first.
 window.BB = window.BB || {};
 window.BB.CHANGES = [
+  { b: 5, d: '2026-12-22', items: ['Changed: tap a moon to pick how long the night lasts, then tap the sleep button to start', 'Fixed: picking a moon now shows which one is chosen'] },
   { b: 4, d: '2026-12-21', items: ['Added: a full night: sheep hop the fence while the count fades in', 'Added: tap to slow the sheep down; the count slips as you drift off', 'Added: the stars fade, the sheep curls up and says goodnight', 'Added: soft night sounds with a mute button', 'Added: tap the version text to see what is new'] },
   { b: 3, d: '2026-12-21', items: ['Added: pick a moon to start a night (10, 20, 30 or 45 min)', 'Added: the night ends on a black screen that lets the phone lock itself; hold 2 s to wake it', 'Changed: version text is dimmer'] },
   { b: 1, d: '2026-12-21', items: ['Added: a first empty night field'] }
