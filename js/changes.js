@@ -1,6 +1,7 @@
 // Baa-ck to Bed: what's new, shown when you tap the version text. One entry per build (commit count on main once pushed), newest first.
 window.BB = window.BB || {};
 window.BB.CHANGES = [
+  { b: 7, d: '2026-12-22', items: ['Changed: the sheep numbers are twice as big and easier to see'] },
   { b: 6, d: '2026-12-22', items: ['Added: each night starts at a slow, warm sunset and fades into the night', 'Added: tap drifting dream stars into a jar; a full jar adds a constellation to your sky', 'Added: a rare golden sheep worth three stars', 'Added: a soft sound each time a sheep clears the fence', 'Added: evening birds that fade into the crickets', 'Added: six new sleepy goodnight lines'] },
   { b: 5, d: '2026-12-22', items: ['Changed: tap a moon to pick how long the night lasts, then tap the sleep button to start', 'Fixed: picking a moon now shows which one is chosen'] },
   { b: 4, d: '2026-12-21', items: ['Added: a full night: sheep hop the fence while the count fades in', 'Added: tap to slow the sheep down; the count slips as you drift off', 'Added: the stars fade, the sheep curls up and says goodnight', 'Added: soft night sounds with a mute button', 'Added: tap the version text to see what is new'] },

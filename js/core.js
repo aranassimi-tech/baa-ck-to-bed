@@ -58,8 +58,8 @@ window.BB = window.BB || {};
     fenceX: 65, groundY: 190, sheepX0: -12, sheepX1: 142, hopW: 14, // field layout: fence centre, ground line, sheep path, half hop width
     hop0: 14, hop1: 9,                         // hop height px, start -> end
     tapK: 0.03, tapCap: 15, tapCool: 1500,     // tapMul = 1 + tapK * taps
-    numRise: 18, numMs: 3500, numMsLate: 5000, numDrift: 4, numLateP: 0.6, numA: 0.55, numMax: 3, numIn: 600,   // numIn: fade-in ms (>= 500, spec 3)
-    hopNumA: 0.24,                             // faint per-hop number (tap number uses numA); both x dim(p)
+    numRise: 18, numMs: 3500, numMsLate: 5000, numDrift: 4, numLateP: 0.6, numA: 0.8, numMax: 3, numIn: 600,   // numIn: fade-in ms (>= 500, spec 3)
+    hopNumA: 0.45,                             // faint per-hop number (tap number uses numA); both x dim(p)
     rip0: 2, rip1: 12, ripMs: 1200, ripA: 0.35,
     wob: 2, wobSwings: 3, wobMs: 900,
     slip: [[0.4, 0], [0.6, 0.08], [0.8, 0.2], [0.9, 0.35], [1, -1]], // [p upto, chance]; -1 = no numbers

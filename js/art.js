@@ -28,7 +28,7 @@ window.BB = window.BB || {};
       cap: '#2e2048', capSh: '#221838', pom: '#4a4a50', fence: '#26283e', fenceHi: '#2f3148', fenceSh: '#191b30',
       star: '#3a3f50', dust: '#383c50', tile: '#191c34', tileOn: '#2e3250',
       jar: '#161a32', jarHi: '#262a46', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
-      moon: '#5a5c6e', moonSh: '#47495e', moonDk: '#1c1f3a', halo: '#161a38', digit: '#4a4e70', text: '#4a4e70'
+      moon: '#5a5c6e', moonSh: '#47495e', moonDk: '#1c1f3a', halo: '#161a38', digit: '#5a5e70', text: '#4a4e70'
     },
     hilltop: {
       sky: '#0a0b1f', skyLo: '#0d0e26', hill: '#121433', ground: '#151737', groundLo: '#10112d', grass: '#1c1d41',
@@ -36,7 +36,7 @@ window.BB = window.BB || {};
       cap: '#2c2248', capSh: '#201a38', pom: '#4a4a50', fence: '#25263f', fenceHi: '#2e2f49', fenceSh: '#191a31',
       star: '#3b3d50', dust: '#383a50', tile: '#191a36', tileOn: '#2e3050',
       jar: '#161a32', jarHi: '#262a46', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
-      moon: '#5c5c70', moonSh: '#48485f', moonDk: '#1d1d3c', halo: '#17173a', digit: '#4a4a70', text: '#4a4a70'
+      moon: '#5c5c70', moonSh: '#48485f', moonDk: '#1d1d3c', halo: '#17173a', digit: '#5a5a70', text: '#4a4a70'
     },
     pond: {
       sky: '#0a0c1f', skyLo: '#0b0f26', hill: '#0f152c', ground: '#121834', groundLo: '#0d1430', grass: '#18213e',
@@ -44,7 +44,7 @@ window.BB = window.BB || {};
       cap: '#2a2648', capSh: '#1e1c38', pom: '#484c50', fence: '#24293e', fenceHi: '#2d3248', fenceSh: '#181c30',
       star: '#393f50', dust: '#363e50', tile: '#181d34', tileOn: '#2c3450', water: '#0e1530', waterHi: '#1c2540',
       jar: '#161a32', jarHi: '#262a46', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
-      moon: '#5a5e70', moonSh: '#464a5e', moonDk: '#1b203a', halo: '#151b38', digit: '#4a4f70', text: '#4a4f70'
+      moon: '#5a5e70', moonSh: '#464a5e', moonDk: '#1b203a', halo: '#151b38', digit: '#5a5f70', text: '#4a4f70'
     }
   };
   const A = B.art = {v11: true}, T = B.TUNE;   // v11: art draws view.dream, view.jar, sky, sun (night.js skips its own)
@@ -392,8 +392,8 @@ window.BB = window.BB || {};
     const dim = v.dim == null ? 1 : v.dim;
     if (dim < 1) { ctx.globalAlpha = 1 - dim; px(0, 0, '#000', B.W, B.H); ctx.globalAlpha = 1; }
     (v.ripples || []).forEach(r => ripple(r));
-    (v.nums || []).forEach(n => { if (!(n.a > 0)) return; const h = Math.ceil(A.textW(n.text) / 2) + 1;   // keep the whole string on screen
-      A.text(ctx, n.text, h * 2 >= B.W ? B.W / 2 : Math.max(h, Math.min(B.W - h, n.x)), n.y, {a: n.a, col: P.digit}); });
+    (v.nums || []).forEach(n => { if (!(n.a > 0)) return; const k = 2, h = Math.ceil(A.textW(n.text, k) / 2) + 1;   // keep the whole string on screen; numbers at 2x
+      A.text(ctx, n.text, h * 2 >= B.W ? B.W / 2 : Math.max(h, Math.min(B.W - h, n.x)), n.y, {a: n.a, col: P.digit, k}); });
     if (v.line && v.line.text && v.line.a > 0) {        // goodnight line, wrapped under the moon
       const rows = [''];
       String(v.line.text).split(' ').forEach(w => { const t = rows[rows.length - 1] ? rows[rows.length - 1] + ' ' + w : w;
