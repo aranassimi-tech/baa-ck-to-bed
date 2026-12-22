@@ -36,6 +36,22 @@
       'Zzz you tomorr...',
       'I wool miss yo...'
     ],
+    duskPuns: [                           // nights that started at sunset (spec 8)
+      'The sun has baa-d goodni...',
+      'Ewe watched it go dow...',
+      'What a wool-d sunse...',
+      'Dusk till ewe dreee...',
+      'The sky tucked ewe i...',
+      'Sun down, lambs dow...'
+    ],
+    consts: {                             // constellation names, by id, in the order found
+      sheep: 'The Woolly Ram',
+      nightcap: 'The Nightcap',
+      crook: 'The Old Crook',
+      moonCap: 'Sleepy Moon',
+      fence: 'The Low Fence',
+      pillow: 'Soft Pillow'
+    },
     slips: [                              // numbers only (spec 1: the only words are the title and the goodnight line)
       {kind: 'skip', shown: '{n+2}'},
       {kind: 'repeat', shown: '{n} {n}'},

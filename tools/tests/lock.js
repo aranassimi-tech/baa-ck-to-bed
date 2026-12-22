@@ -18,7 +18,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
       for (let i = 0; i < d.length; i += 4) if (d[i] || d[i + 1] || d[i + 2]) return false; return true; });
     const maxCh = await pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
       let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, d[i], d[i + 1], d[i + 2]); return m; });
-    ok(maxCh <= 0x70, 'pick screen darkness ceiling (max channel 0x' + maxCh.toString(16) + ')');
+    ok(maxCh <= 0x80, 'pick screen dusk ceiling (max channel 0x' + maxCh.toString(16) + ')');
     await pg.screenshot({path: path.join(require('os').tmpdir(), 'lock-pick.png')});
     const m = await at(20, 150); await pg.mouse.click(m.x, m.y); const g = await at(65, 194); await pg.mouse.click(g.x, g.y);
     ok(await stage() === 'run', 'moon then sleep button starts the night'); await sleep(100);

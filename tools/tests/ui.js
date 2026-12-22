@@ -9,6 +9,10 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
   const shot = n => pg.screenshot({path: path.join(os.tmpdir(), 'ui-' + n + '.png')});
   const maxCh = () => pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
     let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, d[i], d[i + 1], d[i + 2]); return m; });
+  const lum = () => pg.evaluate(() => { const d = document.getElementById('c').getContext('2d').getImageData(0, 0, 130, 267).data;
+    let m = 0; for (let i = 0; i < d.length; i += 4) m = Math.max(m, 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]); return Math.round(m); });
+  const dusk = async n => { const m = await maxCh(), l = await lum();   // 8.1.3: max channel <= 0x80 (sun core); luma <= the moon's 0x5d
+    ok(m > 0 && m <= 0x80 && l <= 0x5e, n + ' drawn, dusk ceiling (0x' + m.toString(16) + ', luma 0x' + l.toString(16) + ')'); };
   const at = (lx, ly) => pg.evaluate(([lx, ly]) => { const r = document.getElementById('c').getBoundingClientRect();
     return {x: r.left + lx / 130 * r.width, y: r.top + ly / 267 * r.height}; }, [lx, ly]);
   const click = async (lx, ly) => { const p = await at(lx, ly); await pg.mouse.click(p.x, p.y); };
@@ -21,13 +25,19 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await click(65, 60); await sleep(700);
     ok(await stage() === 'pick', 'tap leaves the title');
     await sleep(900); await shot('pick');
-    m = await maxCh(); ok(m > 0 && m <= 0x70, 'pick drawn, darkness ceiling (0x' + m.toString(16) + ')');
+    await dusk('pick');
     const L = await pg.evaluate(() => __bb.ui.PICK);
     const mu0 = await pg.evaluate(() => !!__bb.save.get().mute);
     await click(L.mute.x, L.mute.y); await sleep(100);
     ok(await pg.evaluate(() => !!__bb.save.get().mute) === !mu0, 'mute icon toggles');
     await click(L.mute.x, L.mute.y);
     await click(65, 230); ok(await stage() === 'pick', 'empty tap on pick does nothing');
+    await pg.evaluate(() => __bb.save.set({jar: 9, jarGold: 3, consts: ['sheep', 'nightcap'], toursSeen: []})); await sleep(300); await shot('pick-jar');
+    await click(L.jar.x, L.jar.y); await sleep(700); await shot('pick-sky');
+    ok(await pg.evaluate(() => __bb.ui.pick.open()) && await stage() === 'pick', 'jar opens the constellation sky');
+    ok(await pg.evaluate(() => ['jar', 'c:sheep', 'c:nightcap'].every(k => __bb.save.get().toursSeen.includes(k))), 'jar tour seen once opened');
+    m = await maxCh(); ok(m > 0 && m <= 0x70, 'constellation sky drawn, darkness ceiling (0x' + m.toString(16) + ')');
+    await click(65, 60); await sleep(100); ok(!(await pg.evaluate(() => __bb.ui.pick.open())), 'tap closes the sky');
     await click(L.moons[3].x, L.moons[3].y); await sleep(50);
     ok(await stage() === 'pick', 'tapping a moon picks it, the night waits');
     ok(await pg.evaluate(() => __bb.save.get().lastMins) === 45, 'picked moon saved');
@@ -37,7 +47,24 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await pg.evaluate(() => { window.__taps = 0; __bb.on('tap', () => __taps++); });
     await pg.mouse.click(195, 790); await sleep(1500); await shot('night');
     ok(await pg.evaluate(() => __taps) === 1, 'field tap reaches BB.night.tap');
-    m = await maxCh(); ok(m > 0 && m <= 0x70, 'night drawn, darkness ceiling (0x' + m.toString(16) + ')');
+    await dusk('night at p 0');
+    // a dream star: force the next spawn, tap it, it is caught and its tour is marked seen
+    await pg.evaluate(() => { window.__ev = []; __bb.on('catch', e => __ev.push(e.kind)); __bb.on('special', e => __ev.push('s:' + e.kind));
+      const S = __bb.night.state(); S.dq.unshift(S.el); }); await sleep(1600); await shot('dream');
+    const d = await pg.evaluate(() => __bb.night.tick(Date.now()).dream[0]);
+    ok(!!d, 'dream star on screen');
+    if (d) { await click(d.x, d.y + 1); await sleep(100); }
+    ok(await pg.evaluate(() => __ev.includes('dream')), 'tapping the dream star catches it');
+    ok(await pg.evaluate(() => __bb.save.get().toursSeen.includes('dream')), 'dream tour seen');
+    await sleep(2300); ok(await pg.evaluate(() => __bb.save.get().jar) === 10, 'caught star lands in the jar');
+    for (const p of [0.15, 0.35, 0.55]) {   // 390x800 shots across the sunset
+      await pg.evaluate(p => { const n = Date.now(); __bb.night.start({mins: 20, now: n - p * 1200000, field: 'meadow', fence: 'picket'}); }, p);
+      await sleep(1200); await shot('p' + p);
+      if (p < 0.55) await dusk('night at p ' + p); else { m = await maxCh(); ok(m > 0 && m <= 0x70, 'night at p 0.55 back under 0x70 (0x' + m.toString(16) + ')'); }
+      if (p >= 0.55) { const e0 = await pg.evaluate(() => __ev.length);
+        for (const q of [[60, 120], [65, 185], [30, 200]]) await click(q[0], q[1]);
+        ok(await pg.evaluate(e0 => __ev.slice(e0).every(k => k !== 'dream' && k !== 'gold'), e0), 'no catch at p 0.55'); }
+    }
     ok(errs.length === 0, 'no page errors ' + errs.join('; '));
   } catch (e) { ok(false, e.message); }
   await br.close(); srv.kill();

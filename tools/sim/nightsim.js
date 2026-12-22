@@ -11,6 +11,7 @@ function load(lsData) {
   }
   return {B: win.BB, store};
 }
+const B0 = load().B;
 function night(mins, taps, seed) {
   const {B} = load(), N = B.night, st = [], hops = []; let shownMax = 0, sig = null, nums = 0, lastFade = 0, maxNums = 0;
   B.on('stage', d => st.push(d.to)); B.on('hop', d => hops.push(d.n));
@@ -50,10 +51,65 @@ for (const m of [10, 20, 30, 45]) {
   for (let i = 0; i < L; i++) { const {B: b} = load({bb_save: JSON.stringify({slipIdx: i})}), N = b.night; N.start({mins: 10, now: 0, seed: i});
     for (let t = 0; t <= 600000; t += 250) { N.tick(t); if (t % 2000 === 0) N.tap(60, 150, t); }
     const g = N.state().sigShown; if (!g) bad('slip ' + i + ' never shown'); else if (/[{}]/.test(g.text)) bad('slip ' + i + ' text ' + g.text); } }
-// palette ceiling (spec 3): every colour <= 0x70 and blue largest; scene colours other than moon <= 0x50 (warn)
-{ const {B} = load(); let n = 0, w = 0;
-  const walk = (o, k) => { if (typeof o === 'string') { if (/^#[0-9a-f]{6}$/i.test(o)) { n++;
-        if (!B.darkOk(o)) bad('palette ' + k + ' ' + o); else if (!/moon/i.test(k) && !B.darkOk(o, 0x50)) { w++; console.log('warn ' + k + ' ' + o + ' above 0x50'); } } }
+// palette (spec 3 + 8.1.3): night keys <= 0x70 and blue largest; dusk keys (sun*, rim, gold*, sky keys before duskEnd) under the dusk caps
+{ const {B} = load(); let n = 0, w = 0, nd = 0; const dk = k => /(^|\.)(sun|rim|gold|wool$|woolHi$|woolSh$|core$)/.test(k) && /sun|rim|gold/.test(k);
+  const chk = (h, k) => { n++; if (dk(k)) { nd++; if (!B.darkOk(h, /core/i.test(k) ? 0x80 : 0, true) && !B.darkOk(h)) bad('dusk palette ' + k + ' ' + h); return; }
+    if (!B.darkOk(h)) bad('palette ' + k + ' ' + h); else if (!/moon/i.test(k) && !B.darkOk(h, 0x50)) { w++; console.log('warn ' + k + ' ' + h + ' above 0x50'); } };
+  const walk = (o, k) => { if (typeof o === 'string') { if (/^#[0-9a-f]{6}$/i.test(o)) chk(o, k); }
       else if (o && typeof o === 'object') for (const j in o) walk(o[j], k ? k + '.' + j : j); };
-  if (B.PAL) walk(B.PAL, ''); console.log('palette colours ' + n + (B.PAL ? '' : ' (no BB.PAL yet)') + ', warnings ' + w); }
+  if (B.PAL) walk(B.PAL, '');
+  const SK = B.TUNE.sky; walk({sun: {core: SK.sun.core, rim: SK.sun.rim}, gold: B.TUNE.play.gold}, '');
+  SK.keys.forEach(o => ['zen', 'mid', 'hor', 'ground', 'rim'].forEach(k => { if (!o[k]) return; n++;
+    if (o.p < SK.duskEnd ? !B.darkOk(o[k], 0, true) : !B.darkOk(o[k])) bad('sky key p ' + o.p + ' ' + k + ' ' + o[k]); }));
+  const warned = {};
+  for (const f of B.PAL ? Object.keys(B.PAL) : ['meadow']) {   // sampled sky: limits per side of duskEnd, luma never rises
+    const pal = (B.PAL && B.PAL[f]) || {sky: '#0b0d1e', skyLo: '#0d1024', ground: '#141834'}, last = {};
+    for (let i = 0; i <= 1000; i++) { const p = i / 1000, o = B.skyAt(p, pal);
+      for (const k of ['zen', 'mid', 'hor', 'ground', 'rim']) { const h = o[k]; if (!h) continue;
+        if (p < SK.duskEnd ? !B.darkOk(h, 0, true) : !B.darkOk(h)) { bad(f + ' sky ' + k + ' p ' + p + ' ' + h); break; }
+        const l = B.luma(h); if (last[k] != null && l > last[k] + 0.75) { if (p < SK.duskEnd) bad(f + ' sky ' + k + ' luma rises at p ' + p);
+          else if (!warned[f + k]) { warned[f + k] = 1; console.log('warn ' + f + ' sky ' + k + ' luma rises ' + (l - last[k]).toFixed(1) + ' at p ' + p + ' (night side)'); } }
+        last[k] = l; } } }
+  console.log('palette colours ' + n + ' (dusk ' + nd + ')' + (B.PAL ? '' : ' (no BB.PAL yet)') + ', warnings ' + w); }
+// gentle play (8.2): dream stars and golden sheep per timer with a perfect tapper; nothing interactive at or after endP
+function playNight(mins, seed, tapper, save) {
+  const {B, store} = load(save ? {bb_save: JSON.stringify(save)} : null), N = B.night, P = B.TUNE.play, ev = [];
+  B.on('special', d => ev.push({e: 'special', kind: d.kind, p: N.tick ? null : 0})); B.on('catch', d => ev.push({e: 'catch', kind: d.kind, n: d.n}));
+  B.on('const', d => ev.push({e: 'const', id: d.id}));
+  N.start({mins, field: 'meadow', fence: 'picket', now: 0, seed}); const len = mins * 60000; let gold = 0, gMin = 1e9, late = 0, inter = 0, v;
+  for (let t = 0; t <= len + 100; t += 100) {
+    const k = ev.length; v = N.tick(t); if (v.stage === 'black') break;
+    for (let i = k; i < ev.length; i++) { ev[i].p = t / len; if (ev[i].e === 'special' && t / len >= P.endP) late++; }
+    if (v.sheep && v.sheep.kind === 'gold' && !gold) { gold = 1; gMin = N.state().gcyc; }
+    const dr = N.state().dr; if (t / len >= P.endP && ((dr && dr.cT == null && t - dr.t < dr.fall) || (v.sheep && v.sheep.kind === 'gold' && !N.state().gHit))) inter++;
+    if (!tapper) continue;
+    const e0 = ev.length;
+    if (v.dream.length && v.dream[0].glide === 0 && t % 700 === 0) N.tap(v.dream[0].x, v.dream[0].y, t);
+    if (v.sheep && v.sheep.kind === 'gold' && t % 900 === 0) N.tap(v.sheep.x, v.sheep.y - 6, t);
+    if (t / len >= P.endP && t % 300 === 0) { N.tap(60, 150, t); if (v.sheep) N.tap(v.sheep.x, v.sheep.y - 6, t);
+      for (let i = e0; i < ev.length; i++) if (ev[i].e === 'catch') inter++; }
+  }
+  if (late) bad(mins + 'm special after endP'); if (inter) bad(mins + 'm catch after endP');
+  if (gold && gMin < P.gold.minMs) bad('golden sheep too fast ' + gMin);
+  return {S: N.state(), ev, save: JSON.parse(store.bb_save), B};
+}
+console.log('timer  dream(spec)  caught  gold%  (perfect tapper, 20 seeds)');
+for (const m of [10, 20, 30, 45]) { let d = 0, c = 0, g = 0, gc = 0, mn = 99; const R = 20;
+  for (let s = 1; s <= R; s++) { const r = playNight(m, s, true), S = r.S;
+    d += S.spawned.dream; c += S.caught.dream; g += S.spawned.gold; gc += S.caught.gold; mn = Math.min(mn, S.spawned.dream);
+    if (S.spawned.gold > 1) bad('two golden sheep');
+    const want = S.caught.dream + 3 * S.caught.gold; if (r.save.jar !== Math.min(24, want)) bad(m + 'm jar ' + r.save.jar + ' want ' + want);
+    if (r.save.gold !== S.caught.gold) bad('gold total not saved'); }
+  const n = B0.TUNE.play.dream.n[m];
+  console.log(String(m).padStart(3) + 'm ' + (d / R).toFixed(1).padStart(8) + '(' + n + ')' + (c / R).toFixed(1).padStart(8) + String(Math.round(g / R * 100)).padStart(6) + '%  min ' + mn + '  gold caught ' + gc + '/' + g);
+  if (mn < n - 1) bad(m + 'm dream stars ' + mn + ' < ' + n);
+  if (c !== d || gc !== g) bad(m + 'm perfect tapper missed some'); }
+{ const r = playNight(20, 5, false); if (r.save.jar || r.S.caught.dream) bad('jar filled without taps'); }
+// full jar -> constellation at night's end; next night shows its stars; after all six a plain star
+{ let r = playNight(10, 2, true, {jar: 23}); if (!(r.save.consts.length === 1 && r.save.consts[0] === 'sheep' && r.save.jar === 0)) bad('constellation roll ' + JSON.stringify(r.save));
+  if (!r.ev.some(e => e.e === 'const' && e.id === 'sheep')) bad('no const event');
+  const {B} = load({bb_save: JSON.stringify(r.save)}); B.night.start({mins: 10, now: 0, seed: 1}); const v = B.night.tick(330000);
+  const cs = v.stars.filter(s => s.c === 'sheep'); if (cs.length !== B.night.CONST.sheep.length || !cs.every(s => s.a > 0)) bad('constellation stars ' + cs.length);
+  r = playNight(10, 2, true, {jar: 23, consts: B0.TUNE.play.consts.slice()}); if (r.save.extraStars !== 1 || r.save.jar !== 0) bad('plain extra star ' + JSON.stringify(r.save));
+  for (const id of B0.TUNE.play.consts) if (!B.night.CONST[id]) bad('no shape for ' + id); }
 console.log('errs ' + errs); process.exit(errs ? 1 : 0);

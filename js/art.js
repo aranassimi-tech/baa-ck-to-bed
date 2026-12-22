@@ -15,6 +15,9 @@
 // BB.art.icon(name, ctx, x, y [, a])   centred: moon10 moon20 moon30 moon45 (crescent, half, gibbous, full in a cap),
 //                         halo, mute, sound
 // BB.art.text(ctx, str, x, y, {a, col, k, align})   3x5 pixel font: A-Z a-z (descenders) 0-9 . , ? ! - ' :  centred unless align 'left'
+// v1.1 (spec 8): draw() uses view.sky (bands + ground tint), sun, moon {x, y, a}, dream, jar, sheep.kind 'gold', sheep.ring (1 -> 0),
+//   rim light (sky.rim, rimA). drawPick(ctx, sel, lastMins, {dusk: true}) shows the p = 0 sky. icon('jar'), jar(ctx, x, y, fill, gold, a),
+//   drawSky(ctx, stars) (pick drill-down), CONST_LINES. Dusk colours live in TUNE.sky / TUNE.play.gold, never in BB.PAL.
 // BB.art.textW(str, k)    width in px.  BB.art.sheep(ctx, x, y, frame, curl, wobble, pal, walk)  BB.art.fence(ctx, id, x, y, pal)
 window.BB = window.BB || {};
 (function (B) {
@@ -24,6 +27,7 @@ window.BB = window.BB || {};
       out: '#181a30', wool: '#3a3d50', woolHi: '#45474f', woolSh: '#2a2c44', face: '#22233a', eye: '#0d0e1f',
       cap: '#2e2048', capSh: '#221838', pom: '#4a4a50', fence: '#26283e', fenceHi: '#2f3148', fenceSh: '#191b30',
       star: '#3a3f50', dust: '#383c50', tile: '#191c34', tileOn: '#2e3250',
+      jar: '#161a32', jarHi: '#262a46', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
       moon: '#5a5c6e', moonSh: '#47495e', moonDk: '#1c1f3a', halo: '#161a38', digit: '#4a4e70', text: '#4a4e70'
     },
     hilltop: {
@@ -31,17 +35,19 @@ window.BB = window.BB || {};
       out: '#18182f', wool: '#3a3c50', woolHi: '#45464f', woolSh: '#2a2b44', face: '#22223a', eye: '#0d0d1f',
       cap: '#2c2248', capSh: '#201a38', pom: '#4a4a50', fence: '#25263f', fenceHi: '#2e2f49', fenceSh: '#191a31',
       star: '#3b3d50', dust: '#383a50', tile: '#191a36', tileOn: '#2e3050',
+      jar: '#161a32', jarHi: '#262a46', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
       moon: '#5c5c70', moonSh: '#48485f', moonDk: '#1d1d3c', halo: '#17173a', digit: '#4a4a70', text: '#4a4a70'
     },
     pond: {
-      sky: '#0a0e1f', skyLo: '#0c1226', hill: '#0f152c', ground: '#121a34', groundLo: '#0d1430', grass: '#18213e',
+      sky: '#0a0c1f', skyLo: '#0b0f26', hill: '#0f152c', ground: '#121834', groundLo: '#0d1430', grass: '#18213e',
       out: '#161a2f', wool: '#393e50', woolHi: '#43484f', woolSh: '#292d44', face: '#21243a', eye: '#0c0f1f',
       cap: '#2a2648', capSh: '#1e1c38', pom: '#484c50', fence: '#24293e', fenceHi: '#2d3248', fenceSh: '#181c30',
       star: '#393f50', dust: '#363e50', tile: '#181d34', tileOn: '#2c3450', water: '#0e1530', waterHi: '#1c2540',
+      jar: '#161a32', jarHi: '#262a46', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
       moon: '#5a5e70', moonSh: '#464a5e', moonDk: '#1b203a', halo: '#151b38', digit: '#4a4f70', text: '#4a4f70'
     }
   };
-  const A = B.art = {}, T = B.TUNE;
+  const A = B.art = {v11: true}, T = B.TUNE;   // v11: art draws view.dream, view.jar, sky, sun (night.js skips its own)
   A.sceneKey = k => !/^(moon|digit|text)/.test(k);
   const G = A.G = {ground: T.groundY, fenceX: T.fenceX, fenceH: 7, moon: {x: 100, y: 42, r: 9},
     stars: [[12, 20], [40, 52], [70, 18], [22, 90], [60, 110], [115, 80], [84, 70], [8, 140], [124, 150], [52, 30], [30, 170], [104, 120]]};
@@ -49,7 +55,14 @@ window.BB = window.BB || {};
 
   // ---------- pixel helpers ----------
   let X = null, P = PAL.meadow;
-  const px = (x, y, c, w, h) => { X.fillStyle = c; X.fillRect(Math.round(x), Math.round(y), w || 1, h || 1); };
+  let RIM = null;                            // while set, every painted pixel is recorded so a rim light can find left edges
+  const px = (x, y, c, w, h) => { x = Math.round(x); y = Math.round(y); w = w || 1; h = h || 1; X.fillStyle = c; X.fillRect(x, y, w, h);
+    if (RIM) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) RIM.add((x + i + 512) * 1024 + y + j); };
+  function rimmed(sk, fn) {                 // 8.1.7: 1 px dusk light on the left (sun) edge of whatever fn draws
+    if (!sk || !sk.rim || !(sk.rimA > 0)) return fn();
+    RIM = new Set(); fn(); const s = RIM; RIM = null; X.globalAlpha = Math.min(1, sk.rimA); X.fillStyle = sk.rim;
+    s.forEach(k => { if (!s.has(k - 1024)) X.fillRect((k >> 10) - 512, k & 1023, 1, 1); }); X.globalAlpha = 1;
+  }
   // rows of chars -> pixels; map: char -> palette key; '.' is empty
   function blit(rows, x, y, map) {
     rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) { const k = map[r[i]]; if (k) px(x + i, y + j, P[k]); } });
@@ -159,12 +172,42 @@ window.BB = window.BB || {};
     blit(f, Math.round(x) - 6, Math.round(y) - f.length, FM);
   };
 
+  // ---------- dusk (spec 8.1): the field palette tinted by view.sky ----------
+  const TS = T.sky || {}, GOLD = (T.play && T.play.gold) || {wool: '#5a4428', woolHi: '#664a2c', woolSh: '#46341f'};
+  let tcKey = '', tcPal = null;
+  function tinted(sk, p) {                  // ground tint replaces ground; hill, grass, groundLo, fence* mixed toward it; wool warmed
+    if (!sk || !B.mix) return P;
+    const key = P.sky + sk.ground + (p * 50 | 0); if (key === tcKey) return tcPal;
+    const Q = Object.assign({}, P), M = TS.mix || {}, s = 1 - B.smooth(TS.duskEnd || 0.55, 0.8, p), g = sk.ground;
+    Q.ground = g;
+    [['hill', M.hill], ['grass', M.grass], ['groundLo', M.groundLo], ['fence', M.fence], ['fenceHi', M.fence], ['fenceSh', M.fence]]
+      .forEach(([k, m]) => { Q[k] = B.mix(P[k], g, (m || 0) * s); });
+    const wk = (TS.woolK || 0) * (1 - B.smooth(0, TS.woolTo || 0.35, p));
+    if (wk > 0) ['wool', 'woolHi', 'woolSh'].forEach(k => { Q[k] = B.mix(P[k], g, wk); });
+    tcKey = key; return (tcPal = Q);
+  }
+  const goldPal = q => Object.assign({}, q, {wool: GOLD.wool, woolHi: GOLD.woolHi, woolSh: GOLD.woolSh});
+  // golden stars at the jar's bottom: sun gold in the dusk, a warm grey (night-legal) from duskEnd
+  const goldAt = (p, k) => { const n = k ? P.goldNHi : P.goldN, d = k ? GOLD.woolHi : GOLD.wool;
+    return p >= (TS.duskEnd || 0.55) || !B.mix ? n : B.mix(d, n, B.smooth(0.35, TS.duskEnd || 0.55, p)); };
+
   // ---------- scene ----------
-  function scene(field, withMoon) {
-    const g = G.ground;
-    px(0, 0, P.sky, B.W, B.H);
-    px(0, 150, P.skyLo, B.W, g - 150);
-    for (let j = 128; j < 150; j++) for (let i = (j & 1); i < B.W; i += 2) if (hash(i, j) < (j - 128) / 24) px(i, j, P.skyLo);   // dithered horizon haze
+  // o: {sky, sun, moon: {x, y, a}} (dusk); without o.sky the build-4 night (sky, skyLo, haze)
+  function scene(field, withMoon, o) {
+    o = o || {}; const g = G.ground, sk = o.sky;
+    if (sk) {                                 // three flat bands with a 2-row checker at each edge
+      const b = TS.bands || [0, 60, 110, 150];
+      px(0, 0, sk.zen, B.W, b[1]); px(0, b[1], sk.mid, B.W, b[2] - b[1]); px(0, b[2], sk.hor, B.W, g - b[2]);
+      [[b[1], sk.zen, sk.mid], [b[2], sk.mid, sk.hor]].forEach(([y, up, lo]) => { if (up === lo) return;
+        for (let i = 0; i < B.W; i += 2) { px(i, y - 1, lo); px(i + 1, y, up); } });
+    } else {
+      px(0, 0, P.sky, B.W, B.H);
+      px(0, 150, P.skyLo, B.W, g - 150);
+      for (let j = 128; j < 150; j++) for (let i = (j & 1); i < B.W; i += 2) if (hash(i, j) < (j - 128) / 24) px(i, j, P.skyLo);   // dithered horizon haze
+    }
+    if (o.sun) sun(o.sun.x, o.sun.y);         // behind the hills, so it sets into them
+    if (withMoon) { const m = o.moon || {x: G.moon.x, y: G.moon.y, a: 1};
+      if (m.a > 0) { X.globalAlpha = Math.min(1, m.a); moon(Math.round(m.x), Math.round(m.y), G.moon.r, 0.35, P.moon, null, P.moonSh); X.globalAlpha = 1; } }
     for (let i = 0; i < B.W; i++) {           // far hills
       const h = field === 'hilltop' ? Math.round(16 + 10 * Math.sin(i / 21 + 0.4) + 3 * Math.sin(i / 7)) : Math.round(6 + 4 * Math.sin(i / 17 + 1) + 2 * Math.sin(i / 6));
       px(i, g - h, P.hill, 1, h);
@@ -175,6 +218,7 @@ window.BB = window.BB || {};
     const pond = field === 'pond';
     if (pond) {
       px(16, g + 40, P.water, 98, 22); px(20, g + 38, P.water, 90, 26);
+      if (o.sun) for (let k = 0; k < (TS.sun.streaks || 3); k++) px(o.sun.x - 3 + (k & 1) * 2, g + 41 + k * 4, TS.sun.rim, 5 - k, 1);   // sun streaks
       for (let k = 0; k < 6; k++) px(98 - (k & 1) + (k % 3), g + 43 + k * 3, P.waterHi, 3 - (k & 1), 1);   // moon glint
     }
     for (let k = 0; k < 26; k++) {           // grass tufts
@@ -182,12 +226,73 @@ window.BB = window.BB || {};
       if (pond && ty > g + 34 && ty < g + 67 && tx > 14 && tx < 116) continue;
       px(tx, ty, P.grass); px(tx + 2, ty, P.grass); px(tx + 1, ty - 1, P.grass);
     }
-    if (withMoon) { const m = G.moon; moon(m.x, m.y, m.r, 0.35, P.moon, null, P.moonSh); }
+  }
+  function sun(x, y) {                       // 8.1.4: flat core, 1 px rim, no rays, no glow
+    const S = TS.sun; moon(Math.round(x), Math.round(y), S.r, -1, S.rim); moon(Math.round(x), Math.round(y), S.r - 1, -1, S.core);
   }
   function star(x, y, i, a) {               // stars never twinkle; every 4th has a faint cross
     if (!(a > 0)) return; a = Math.min(1, a); X.globalAlpha = a; px(x, y, P.star);
     if (i % 4 === 0) { X.globalAlpha = a * 0.4; px(x - 1, y, P.star); px(x + 1, y, P.star); px(x, y - 1, P.star); px(x, y + 1, P.star); }
     X.globalAlpha = 1;
+  }
+
+  // ---------- constellations (8.2.1): night.js places the stars (N.CONST, N.SLOTS); art adds faint dotted lines between them ----------
+  // CONST_LINES[id] = [[i, j]] indexes into that constellation's stars in the order given
+  const CONST_LINES = A.CONST_LINES = {
+    sheep: [[0, 1], [1, 2], [2, 3], [1, 4], [2, 5]],            // back to head, two legs
+    nightcap: [[0, 1], [1, 2], [0, 3], [2, 3], [3, 4]],         // brim, cone, tip to pom
+    crook: [[0, 1], [1, 2], [2, 3], [3, 4]],
+    moonCap: [[4, 0], [0, 1], [1, 2], [2, 3]],
+    fence: [[0, 1], [2, 3], [4, 5], [1, 3], [3, 5]],            // three posts, one rail
+    pillow: [[0, 1], [1, 2], [2, 3], [3, 0]]
+  };
+  function constLines(pts, lines, a) {       // every other pixel along each line, very faint
+    if (!(a > 0)) return; lines = lines || pts.slice(1).map((q, i) => [i, i + 1]); X.globalAlpha = Math.min(1, a) * 0.22;
+    lines.forEach(([i, j]) => { const p = pts[i], q = pts[j]; if (!p || !q) return;
+      const n = Math.max(Math.abs(q.x - p.x), Math.abs(q.y - p.y));
+      for (let s = 2; s < n - 1; s += 2) px(p.x + (q.x - p.x) * s / n, p.y + (q.y - p.y) * s / n, P.star); });
+    X.globalAlpha = 1;
+  }
+  function skyExtras(list) {                 // stars with c: lines per constellation, then the stars themselves
+    const by = {}; list.forEach(s => { if (s.c && s.c !== 'plain') (by[s.c] = by[s.c] || []).push(s); });
+    Object.keys(by).forEach(c => constLines(by[c], CONST_LINES[c], by[c][0].a));
+    list.forEach(s => star(s.x, s.y, s.k == null ? 1 : s.k, s.a));
+  }
+  // pick drill-down: a quiet night of the chosen field, the 12 stars faint, the found constellations [{x, y, c}] with their lines
+  A.drawSky = function (ctx, stars, a) {
+    X = ctx; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
+    const f = (B.save ? B.save.get().sel.field : 0) || 'meadow';
+    P = PAL[((B.CATALOG.fields.find(o => o.id === f) || {}).pal) || f] || PAL.meadow;
+    scene(f, true); G.stars.forEach((s, i) => star(s[0], s[1], i, 0.3));
+    a = a == null ? 0.8 : a; skyExtras((stars || []).map((s, i) => Object.assign({}, s, {a: s.a == null ? a : s.a, k: s.k == null ? 12 + i : s.k})));
+  };
+
+  // ---------- dream star (8.2.1): a 3 px moon-pale cross (golden ones sun-gold); shrinks to 1 px as it glides into the jar ----------
+  function dream(d) {
+    if (!(d.a > 0)) return; const a = Math.min(1, d.a), x = Math.round(d.x), y = Math.round(d.y);
+    const c = d.gold ? GOLD.woolHi : P.moon, e = d.gold ? GOLD.wool : P.moonSh;
+    X.globalAlpha = a; px(x, y, c);
+    if (!(d.glide > 0.6)) { X.globalAlpha = a * (d.glide > 0 ? 0.6 * (1 - d.glide / 0.6) : 0.6); px(x - 1, y, e); px(x + 1, y, e); px(x, y - 1, e); px(x, y + 1, e); }
+    X.globalAlpha = 1;
+  }
+
+  // ---------- jar (8.2.1): glass jar with a cork, stars filling it from the bottom, golden ones first ----------
+  // x, yb: bottom-left and ground line (bottom row at yb - 1); w >= 8, h >= 10; fill and gold: shares of jar.cap (gold <= fill)
+  function jar(x, yb, w, h, fill, gold, p) {
+    x = Math.round(x); const y = Math.round(yb) - h, cw = Math.max(2, w - 4), cx = x + ((w - cw) >> 1);
+    px(cx, y, P.out, cw, 1); px(cx - 1, y + 1, P.out); px(cx + cw, y + 1, P.out);
+    px(cx, y + 1, P.jarLid, cw, 1); px(cx + cw - 1, y + 1, P.jarLidSh);                  // square cork
+    px(x + 1, y + 2, P.out, w - 2, 1);                                                     // lip
+    px(x + 1, y + 3, P.out); px(x + w - 2, y + 3, P.out); px(x + 2, y + 3, P.jar, w - 4, 1); // neck
+    const top = y + 4, bot = yb - 2, rows = bot - top + 1, iw = w - 2;
+    for (let j = top; j <= bot; j++) { px(x, j, P.out); px(x + w - 1, j, P.out); px(x + 1, j, P.jar, iw, 1); }
+    px(x + 1, yb - 1, P.out, w - 2, 1);
+    const c1 = v => Math.max(0, Math.min(1, v || 0)), n = Math.round(c1(fill) * rows * iw), ng = Math.min(n, Math.round(c1(gold) * rows * iw));
+    for (let k = 0; k < n; k++) {             // pixel k fills bottom-up, left to right
+      const i = k % iw, j = bot - Math.floor(k / iw), sp = hash(i + 3, j * 7) < 0.5;
+      px(x + 1 + i, j, k < ng ? goldAt(p, sp) : sp ? P.star : P.jarFill);
+    }
+    for (let j = top; j < bot; j++) if ((bot - j) * iw + iw - 1 >= n) px(x + w - 2, j, P.jarHi);   // glass shine on the moon side, above the fill
   }
 
   // ---------- pixel font: 3 wide, rows 0-4, row 5 for descenders ----------
@@ -223,14 +328,14 @@ window.BB = window.BB || {};
   };
 
   // ---------- stardust ripple: a dotted ring of dust with a faint centre ----------
-  function ripple(r) {
-    if (!(r.a > 0)) return; const n = Math.max(6, Math.round(r.r * 1.4)), a = Math.min(1, r.a);
+  function ripple(r, col) {
+    if (!(r.a > 0)) return; const n = Math.max(6, Math.round(r.r * 1.4)), a = Math.min(1, r.a); col = col || P.dust;
     X.globalAlpha = a;
     for (let i = 0; i < n; i++) {
       const t = (i + hash(i, 11) * 0.6) / n * Math.PI * 2, rr = r.r + (hash(i, 5) - 0.5) * 1.5;
-      px(r.x + Math.cos(t) * rr, r.y + Math.sin(t) * rr, P.dust);
+      px(r.x + Math.cos(t) * rr, r.y + Math.sin(t) * rr, col);
     }
-    X.globalAlpha = a * 0.5; px(r.x, r.y, P.dust); X.globalAlpha = 1;
+    X.globalAlpha = a * 0.5; px(r.x, r.y, col); X.globalAlpha = 1;
   }
 
   // ---------- icons ----------
@@ -244,6 +349,10 @@ window.BB = window.BB || {};
       moon(x, y, 7, PH[name], P.moon, P.moonDk, P.moonSh);
       if (name === 'moon45') MCAP.forEach(q => px(x + q[0], y + q[1], P[SM[q[2]]]));
     } else if (name === 'halo') moon(x, y, 11, -1, P.halo);
+    else if (name === 'jar') {                // pick screen: the same jar, a size up, filled from the save
+      const sv = B.save ? B.save.get() : {}, cap = (T.play && T.play.jar.cap) || 24;
+      jar(x - 5, y + 7, 11, 14, (sv.jar || 0) / cap, Math.min(sv.jar || 0, sv.jarGold || 0) / cap, 0);
+    }
     else if (name === 'mute' || name === 'sound') {
       px(x - 5, y - 1, P.digit, 2, 3);
       for (let i = 0; i < 3; i++) px(x - 3 + i, y - 1 - i, P.digit, 1, 3 + 2 * i);
@@ -253,19 +362,36 @@ window.BB = window.BB || {};
     ctx.globalAlpha = 1;
   };
 
+  // pick.js hook: the pick-size jar centred on x, y; fill and gold shares of jar.cap; a alpha
+  A.jar = function (ctx, x, y, fill, gold, a) {
+    X = ctx; ctx.globalAlpha = a == null ? 1 : Math.min(1, a); jar(Math.round(x) - 5, Math.round(y) + 7, 11, 14, fill, gold, 0); ctx.globalAlpha = 1;
+  };
+
   // ---------- full view ----------
   const ns = () => (B.night && B.night.state && B.night.state()) || {}, sv = () => (B.save ? B.save.get().sel : {}) || {};
   A.draw = function (ctx, v) {
     X = ctx; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
     const field = v.field || ns().field || sv().field || 'meadow', fence = v.fence || ns().fence || sv().fence || 'picket';
     P = PAL[((B.CATALOG.fields.find(o => o.id === field) || {}).pal) || field] || PAL.meadow;
-    scene(field, true);
-    (v.stars || []).forEach((s, i) => star(s.x, s.y, s.k == null ? i : s.k, s.a));   // k keeps each star's cross
-    if (v.stage !== 'title') A.fence(ctx, fence, G.fenceX, G.ground, P);   // the title sheep sleeps alone
-    const s = v.sheep; if (s) A.sheep(ctx, s.x, s.y, s.frame, s.curl, s.wobble, P, s.walk);
+    const sk = v.sky || null, p = v.p || 0; P = tinted(sk, p);
+    scene(field, true, {sky: sk, sun: sk && v.sun, moon: v.moon});
+    const st = v.stars || [];
+    st.forEach((s, i) => { if (!s.c) star(s.x, s.y, s.k == null ? i : s.k, s.a); });   // k keeps each star's cross
+    skyExtras(st.filter(s => s.c));            // constellations and plain extra stars (after index 11)
+    const J = T.play && T.play.jar;
+    if (v.stage !== 'title') {                 // the title sheep sleeps alone
+      rimmed(sk, () => A.fence(ctx, fence, G.fenceX, G.ground, P));
+      if (J && v.jar) rimmed(sk, () => jar(J.x, J.y, J.w, J.h, v.jar.fill, v.jar.gold, p));
+    }
+    const s = v.sheep;
+    if (s) { const q = P, gp = s.kind === 'gold' ? goldPal(q) : q;
+      rimmed(sk, () => A.sheep(ctx, s.x, s.y, s.frame, s.curl, s.wobble, gp, s.walk)); P = q;
+      if (s.ring > 0 && s.ring < 1) { const k = 1 - s.ring;   // ring 1 -> 0: an amber dust ring opens out and fades
+        ripple({x: s.x, y: s.y - 6, r: 4 + 10 * k, a: 0.55 * s.ring * Math.min(1, k * 6)}, GOLD.woolHi); } }
+    (v.dream || []).forEach(dream);
     const dim = v.dim == null ? 1 : v.dim;
     if (dim < 1) { ctx.globalAlpha = 1 - dim; px(0, 0, '#000', B.W, B.H); ctx.globalAlpha = 1; }
-    (v.ripples || []).forEach(ripple);
+    (v.ripples || []).forEach(r => ripple(r));
     (v.nums || []).forEach(n => { if (!(n.a > 0)) return; const h = Math.ceil(A.textW(n.text) / 2) + 1;   // keep the whole string on screen
       A.text(ctx, n.text, h * 2 >= B.W ? B.W / 2 : Math.max(h, Math.min(B.W - h, n.x)), n.y, {a: n.a, col: P.digit}); });
     if (v.line && v.line.text && v.line.a > 0) {        // goodnight line, wrapped under the moon
@@ -278,12 +404,14 @@ window.BB = window.BB || {};
     if (v.fade > 0) { ctx.globalAlpha = Math.min(1, v.fade); px(0, 0, '#000', B.W, B.H); ctx.globalAlpha = 1; }
   };
 
-  A.drawPick = function (ctx, sel, lastMins) {
-    X = ctx; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; sel = sel || {};
+  A.drawPick = function (ctx, sel, lastMins, o) {   // o.dusk: the p = 0 sky (sun on the horizon, faint low moon, no stars)
+    X = ctx; ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false; sel = sel || {}; o = o || {};
     const pal = id => PAL[((B.CATALOG.fields.find(o => o.id === id) || {}).pal) || id] || PAL.meadow;
     P = pal(sel.field || 'meadow');
-    scene(sel.field, false);
-    G.stars.forEach((s, i) => star(s[0], s[1], i, 0.8));
+    const dk = !!(o.dusk && B.skyAt && TS.sun);
+    if (dk) { const sk = B.skyAt(0, P), m = TS.moon; P = tinted(sk, 0);
+      scene(sel.field, true, {sky: sk, sun: {x: TS.sun.x, y: TS.sun.y}, moon: {x: m.x0, y: m.y0, a: m.a0}}); }
+    else { scene(sel.field, false); G.stars.forEach((s, i) => star(s[0], s[1], i, 0.8)); }
     const t = A.PICK.tiles, f = B.unlocks ? B.unlocks.list('fields') : ['meadow'], w = f.length * t.w + (f.length - 1) * t.gap;
     f.forEach((id, i) => {                 // a tiny framed night of each unlocked field: moon, stars, fence, sheep
       const tp = P, q = P = pal(id), ox = Math.round((B.W - w) / 2 + i * (t.w + t.gap)), oy = t.y, gb = oy + t.h - 8;
@@ -300,6 +428,7 @@ window.BB = window.BB || {};
     });
     A.PICK.moons.forEach(o => {
       if (o.m === lastMins) A.icon('halo', ctx, o.x, o.y);
+      else if (dk) moon(o.x, o.y, 9, -1, P.halo);   // dusk: each moon sits in a small dark disc, so the sun reads as behind it
       A.icon('moon' + o.m, ctx, o.x, o.y);
       A.text(ctx, o.m, o.x, o.y + 12, {a: 0.5, col: P.digit});
     });

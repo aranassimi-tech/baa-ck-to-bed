@@ -1,11 +1,16 @@
 // Baa-ck to Bed: sound.js (Sol, Sound Designer). Night ambience in Web Audio, no files.
 // Pad (triangle A2, E3, A3, slow swell) + wind (low-passed noise) + faint crickets (3.9 kHz sine pulses).
+// Dusk (8.1.8): a low distant bird coos every 20-40 s; it crossfades into the crickets from p 0.15 to 0.35.
+// One-shots: hop(i), a muffled wooden tok as a sheep passes the fence, softer at night;
+// catch(gold), a soft low note (two for gold) when something is caught.
 // BB.sound: start() (call from a tap), setLevel(0..1), stop(), pause() (hidden page: fade, then suspend), resume(),
+//   setDusk(p 0..1 = share of the timer; night until called), hop(i), catch(gold),
 //   mute(on?) -> muted (saved as save.mute), state() -> 'off' | AudioContext state.
 window.BB = window.BB || {};
 (function (B) {
-  const VOL = 0.4, FADE_IN = 6, FADE_OUT = 0.3;
+  const VOL = 0.32, FADE_IN = 6, FADE_OUT = 0.3, CRICKETS = 0.012;
   let ac = null, master = null, sources = [], level = 1, born = 0, hush = 0;
+  let dusk = 0, birds = null, crickets = null, call = 0; // dusk: 1 = birds only, 0 = night (crickets only)
   const muted = () => !!B.save.get().mute;
   const target = () => muted() ? 0 : VOL * level * level; // squared: the dim 1 -> 0.55 is clearly heard
 
@@ -33,15 +38,37 @@ window.BB = window.BB || {};
     }
     return 0;
   }
+  // one soft sine note: slow attack, long tail, gliding from hz to end; frees itself
+  function note(at, hz, end, secs, peak, to) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(hz, at); o.frequency.exponentialRampToValueAtTime(end, at + secs);
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(peak, at + Math.min(0.06, secs / 3));
+    g.gain.exponentialRampToValueAtTime(0.0005, at + secs); g.gain.linearRampToValueAtTime(0, at + secs + 0.02);
+    o.connect(g); g.connect(to); o.onended = () => g.disconnect(); o.start(at); o.stop(at + secs + 0.03);
+  }
+  const live = () => !!ac && ac.state === 'running' && !muted();
+  // distant wood-pigeon-like coo, three notes under 700 Hz
+  function bird(wait) {
+    call = setTimeout(() => {
+      if (dusk > 0 && live()) {
+        const t = ac.currentTime + 0.05;
+        note(t, 560, 520, 0.35, 0.018, birds); note(t + 0.45, 640, 540, 0.6, 0.024, birds); note(t + 1.2, 520, 470, 0.5, 0.014, birds);
+      }
+      bird(20 + Math.random() * 20);
+    }, wait * 1000);
+  }
   function build() {
     master = gain(0, ac.destination);
-    const pad = gain(0.11, master), soft = lowpass(600, pad);
+    const pad = gain(0.08, master), soft = lowpass(600, pad);
     osc('triangle', 110, soft); osc('triangle', 164.81, soft); osc('triangle', 220.4, gain(0.6, soft));
-    osc('sine', 0.05, gain(0.035, pad.gain));               // 20 s swell
+    osc('sine', 0.05, gain(0.025, pad.gain));               // 20 s swell
     const wind = gain(0.05, master);
     loop(4, 8000, () => Math.random() * 2 - 1, lowpass(350, wind));
     osc('sine', 0.07, gain(0.02, wind.gain));               // 14 s breath
-    loop(5, 12000, cricket, gain(0.012, master));
+    crickets = gain(CRICKETS * (1 - dusk), master);
+    loop(5, 12000, cricket, crickets);
+    birds = gain(dusk, master);
+    bird(5);
   }
 
   B.sound = {
@@ -61,10 +88,29 @@ window.BB = window.BB || {};
       level = x;
       if (ac) ramp(Math.max(0.5, born + FADE_IN - ac.currentTime));
     },
+    setDusk(p) { // may be called every frame, or before start()
+      const x = Math.max(0, Math.min(1, ((+p || 0) - 0.15) / 0.2)), m = 1 - x * x * (3 - 2 * x);
+      if (Math.abs(m - dusk) < 0.01 && !(m !== dusk && (m === 0 || m === 1))) return;
+      dusk = m;
+      if (!ac || !birds) return;
+      birds.gain.setTargetAtTime(m, ac.currentTime, 1);
+      crickets.gain.setTargetAtTime(CRICKETS * (1 - m), ac.currentTime, 1);
+    },
+    hop(i) { // low "tok" around 250 Hz, five pitches by sheep number plus a little chance; softer after dusk
+      if (!live() || !master) return;
+      const hz = [262, 233, 247, 220, 208][Math.abs(i | 0) % 5] * (0.98 + Math.random() * 0.04);
+      note(ac.currentTime + 0.01, hz, hz * 0.7, 0.16, 0.095 + 0.025 * dusk, master);
+    },
+    catch(gold) { // A3; gold adds E4 just after. Follows the night's dim through master.
+      if (!live() || !master) return;
+      const t = ac.currentTime + 0.02;
+      note(t, 233, 220, 0.6, 0.06, master);
+      if (gold) note(t + 0.22, 329.6, 329.6, 0.9, 0.045, master);
+    },
     stop() {
-      clearTimeout(hush); if (!ac) return;
+      clearTimeout(hush); clearTimeout(call); dusk = 0; if (!ac) return;
       const c = ac, src = sources, close = () => { if (c.state !== 'closed') c.close().catch(() => {}); };
-      ac = null; sources = [];
+      ac = null; sources = []; birds = crickets = null;
       if (c.state !== 'running' || !master) return close();
       const g = master.gain, t = c.currentTime, v = g.value;
       g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + FADE_OUT);

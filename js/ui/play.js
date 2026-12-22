@@ -1,9 +1,27 @@
 // Baa-ck to Bed: ui/play.js, the night (spec 1.3-1.6). Programmer B.
 // draw() ticks BB.night and paints the view with BB.art.draw (dim fallback until art lands); returns the view so main.js
-// can stop the loop on black. The whole field is one tap zone -> BB.night.tap.
+// can stop the loop on black. The whole field is one tap zone -> BB.night.tap (it routes dream star, golden sheep, field).
+// Tours (8.2): the first time each special kind appears, one slow dim pulse follows it; the kind goes into save.toursSeen.
+// Until art.js sets BB.art.v11 (it draws view.dream, jar, sun and sheep.kind/ring), a plain fallback draws dream stars and the jar.
 (function (B) {
-  const U = B.ui;
-  let t0 = 0, tour = 0;
+  const U = B.ui, JR = B.TUNE.play.jar;
+  let t0 = 0, tour = 0, sp = null;   // sp = {kind, t}: the tour pulse on a new special
+  B.on('special', e => { const sv = B.save.get(); if (sv.toursSeen.indexOf(e.kind) >= 0) return;
+    sp = {kind: e.kind, t: Date.now()}; B.save.set({toursSeen: sv.toursSeen.concat(e.kind)}); });
+  function extra(x, v) {             // plain fallback for the v1.1 view fields
+    const a = v.dim * (1 - v.fade);
+    x.globalAlpha = a; x.fillStyle = '#2a2e4e'; x.fillRect(JR.x, JR.y - JR.h, 1, JR.h); x.fillRect(JR.x + JR.w - 1, JR.y - JR.h, 1, JR.h);
+    x.fillRect(JR.x, JR.y - 1, JR.w, 1); x.fillRect(JR.x + 1, JR.y - JR.h - 1, JR.w - 2, 1);
+    const j = v.jar || {fill: 0, gold: 0}, ih = JR.h - 2, fh = Math.round(ih * j.fill), gh = Math.round(ih * j.gold);
+    if (fh) { x.fillStyle = '#2e3260'; x.fillRect(JR.x + 1, JR.y - 1 - fh, JR.w - 2, fh); }
+    if (gh) { x.fillStyle = '#46341f'; x.fillRect(JR.x + 1, JR.y - 1 - gh, JR.w - 2, gh); }
+    (v.dream || []).forEach(d => { x.globalAlpha = d.a * a; x.fillStyle = d.gold ? '#5a4428' : '#3a3e68';
+      x.fillRect(d.x - 1, d.y, 3, 1); x.fillRect(d.x, d.y - 1, 1, 3); });
+    const s = v.sheep; if (s && s.kind === 'gold') { x.globalAlpha = 0.35 * a; x.strokeStyle = '#5a4428'; x.beginPath(); x.arc(s.x, s.y - 6, 9, 0, 7); x.stroke(); }
+    if (s && s.ring > 0) { x.globalAlpha = 0.4 * s.ring * a; x.strokeStyle = '#664a2c'; x.beginPath(); x.arc(s.x, s.y - 6, 14 - 6 * s.ring, 0, 7); x.stroke(); }
+    x.globalAlpha = 1;
+  }
+  function pulse(x, cx, cy, k, a) { x.globalAlpha = 0.3 * k * a; x.strokeStyle = '#2e3260'; x.beginPath(); x.arc(cx, cy, 10 + 6 * k, 0, 7); x.stroke(); x.globalAlpha = 1; }
   function own(x, v) {
     U.bg(x, v.dim);
     x.globalAlpha = v.dim; x.fillStyle = '#2a2e48';
@@ -20,9 +38,13 @@
       const v = B.night.tick(now);
       if (v.stage === 'black') return v;
       if (B.art && B.art.draw) { try { B.art.draw(x, v); } catch (e) { own(x, v); } } else own(x, v);
+      if (!(B.art && B.art.v11)) extra(x, v);
+      if (sp) { const o = sp.kind === 'dream' ? v.dream && v.dream[0] : v.sheep && v.sheep.kind === sp.kind ? {x: v.sheep.x, y: v.sheep.y - 6} : null;
+        const u = now - sp.t; if (!o || o.glide > 0 || (v.sheep && v.sheep.ring > 0) || u > 8000 || v.p >= B.TUNE.play.endP) sp = null;
+        else pulse(x, o.x, o.y, 0.5 - 0.5 * Math.cos(u / 2000 * 2 * Math.PI), v.dim); }
       if (tour && now - tour < 12000) {   // first-night tour: one slow dim pulse on the field
         const k = Math.sin(Math.PI * (now - tour) / 12000) * (0.5 - 0.5 * Math.cos((now - tour) / 3000 * 2 * Math.PI));
-        x.globalAlpha = 0.3 * k * v.dim; x.strokeStyle = '#2e3260'; x.beginPath(); x.arc(B.W / 2, U.GROUND + 30, 10 + 6 * k, 0, 7); x.stroke(); x.globalAlpha = 1;
+        pulse(x, B.W / 2, U.GROUND + 30, k, v.dim);
       }
       U.fadeIn(x, t0, now);
       B.sound && B.sound.setLevel && B.sound.setLevel(v.dim * (1 - v.fade));
