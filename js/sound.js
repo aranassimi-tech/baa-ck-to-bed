@@ -3,8 +3,10 @@
 // Dusk (8.1.8): a low distant bird coos every 20-40 s; it crossfades into the crickets from p 0.15 to 0.35.
 // One-shots: hop(i), a muffled wooden tok as a sheep passes the fence, softer at night;
 // catch(gold), a soft low note (two for gold) when something is caught.
-// Farm (10, daytime): farm(true/false) from a tap: light breeze, far birds, a rare bleat. It replaces the night graph.
-//   Farm one-shots follow core events: 'wool' (tap: tuft pop; collect: three pops), 'buy' and 'unlock' chimes.
+// Farm (10, 11): farm(true/false) from a tap. Breeze and a rare bleat; far birds by day, crickets by night ('phase').
+//   One-shots follow core events: wool (tap: poff, higher with the combo; collect, basket: sack burst), crit (sparkle),
+//   buy, milestone, level, quest, ach, prize/unlock (jingles, queued so they never pile up), golden (trot or
+//   shooting-star twinkle, catch chime), small (firefly chirp, butterfly flutter).
 // BB.sound: start() (call from a tap), setLevel(0..1), stop(), pause() (hidden page: fade, then suspend), resume(),
 //   setDusk(p 0..1 = share of the timer; night until called), hop(i), catch(gold),
 //   setVol(0 soft | 1 normal | 2 loud; follows save.comfort.vol),
@@ -13,7 +15,7 @@ window.BB = window.BB || {};
 (function (B) {
   const VOL = 0.24, VOLS = [0.6, 1, 1.35], FADE_IN = 6, FADE_OUT = 0.3, CRICKETS = 0.012;
   let ac = null, master = null, sources = [], vol = 1, level = 1, born = 0, hush = 0;
-  let farmOn = false, popped = 0;
+  let farmOn = false, popped = 0, night = false, busy = 0, bought = 0, puff = null;
   let dusk = 0, birds = null, crickets = null, call = 0; // dusk: 1 = birds only, 0 = night (crickets only)
   const muted = () => !!B.save.get().mute;
   const target = () => muted() ? 0 : VOL * VOLS[vol] * level * level; // squared: the dim 1 -> 0.55 is clearly heard
@@ -78,7 +80,7 @@ window.BB = window.BB || {};
   function day(wait, toBleat) {
     call = setTimeout(() => {
       const next = 6 + Math.random() * 8;
-      if (live()) { if (toBleat <= 0) bleat(); else farBird(); }
+      if (live()) { if (toBleat <= 0) bleat(); else if (!night) farBird(); }
       day(next, toBleat <= 0 ? 35 + Math.random() * 35 : toBleat - next);
     }, wait * 1000);
   }
@@ -87,6 +89,13 @@ window.BB = window.BB || {};
     const wind = gain(0.06, master);
     loop(4, 8000, () => Math.random() * 2 - 1, lowpass(500, wind));
     osc('sine', 0.09, gain(0.025, wind.gain));               // 11 s breeze
+    night = !!(B.farm && B.farm.dayPhase && B.farm.dayPhase(Date.now()).part === 'night');
+    crickets = gain(night ? CRICKETS : 0, master);
+    loop(5, 12000, cricket, crickets);
+    puff = ac.createBuffer(1, 2400, 8000);                   // 0.3 s of decaying noise, reused by the sack burst
+    const d = puff.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.min(1, i / 80) * Math.pow(1 - i / d.length, 2);
+    busy = bought = 0;
     day(2, 12);
   }
   function open(make, fade) {
@@ -101,21 +110,61 @@ window.BB = window.BB || {};
     } catch (e) { B.sound.stop(); }
   }
   // farm one-shots: [delay, from Hz, to Hz, secs, peak]; silent off the farm
-  function play(notes) {
-    if (!farmOn || !live() || !master) return;
-    const t = ac.currentTime + 0.01;
+  const on = () => farmOn && live() && !!master;
+  function play(notes, after) {
+    if (!on()) return;
+    const t = ac.currentTime + 0.01 + (after || 0);
     for (const [at, hz, end, secs, peak] of notes) note(t + at, hz, end, secs, peak, master);
   }
-  const pop = at => [at, 300, 470, 0.09, 0.09];
-  function wool(e) {
-    if (e.src === 'collect') return play([pop(0), pop(0.14), pop(0.28)]);
-    if (e.src !== 'tap' || !ac || ac.currentTime - popped < 0.08) return; // idle wool is silent
-    popped = ac.currentTime; const k = 0.92 + Math.random() * 0.16;
-    play([[0, 300 * k, 470 * k, 0.09, 0.1]]);
+  // big moments often land together: one after another, and dropped if 2 s are already waiting
+  function jingle(notes, len) {
+    if (!on()) return;
+    const wait = Math.max(0, busy - ac.currentTime);
+    if (wait > 2) return;
+    busy = ac.currentTime + wait + len;
+    play(notes, wait);
   }
-  const buyChime = () => play([[0, 392, 392, 0.35, 0.07], [0.12, 523.25, 523.25, 0.5, 0.06]]);
-  const unlockChime = () => play([[0, 261.63, 261.63, 0.6, 0.065], [0.18, 392, 392, 0.6, 0.06],
-    [0.36, 440, 440, 0.6, 0.05], [0.6, 523.25, 523.25, 1.1, 0.055]]);
+  const run = (hzs, gap, secs, peak) => hzs.map((hz, i) => [i * gap, hz, hz, secs, peak]);
+  const pop = at => [at, 300, 470, 0.09, 0.11];
+  function burst() { // sack or basket: a soft whump of wool, then three tufts
+    if (!on()) return;
+    const s = ac.createBufferSource(), soft = lowpass(900, gain(0.2, master));
+    s.buffer = puff; s.connect(soft); s.onended = () => soft.disconnect(); s.start();
+    play([[0, 180, 90, 0.25, 0.1], pop(0.14), pop(0.24), pop(0.34)]);
+  }
+  function wool(e) {
+    if (e.src === 'collect' || e.src === 'basket') return burst();
+    if (e.src !== 'tap' || !ac || ac.currentTime - popped < 0.08) return; // other sources have their own sound
+    popped = ac.currentTime;
+    const c = B.farm && B.farm.combo ? Math.min(50, B.farm.combo().n || 0) : 0;
+    const hz = 260 * (1 + c / 50) * (0.97 + Math.random() * 0.06);
+    play([[0, hz, hz * 1.5, 0.09, 0.12]]);
+  }
+  const crit = () => play(run([1046.5, 1318.5, 1568, 2093], 0.05, 0.25, 0.045), 0.03);
+  function buyChime() {
+    if (!ac || ac.currentTime - bought < 0.1) return;
+    bought = ac.currentTime;
+    play([[0, 392, 392, 0.3, 0.09], [0.1, 523.25, 523.25, 0.45, 0.08]]);
+  }
+  const unlockChime = () => jingle(run([261.63, 392, 440, 523.25], 0.18, 0.7, 0.075), 1.1);
+  const milestone = () => jingle([[0, 196, 392, 0.2, 0.09], ...run([392, 493.88, 587.33], 0.09, 0.5, 0.065).map(n => (n[0] += 0.18, n))], 0.8);
+  const levelUp = () => jingle([...run([329.63, 440, 554.37, 659.25], 0.13, 0.35, 0.075), [0.56, 880, 880, 0.9, 0.065]], 1.4);
+  const quest = () => jingle(run([587.33, 783.99], 0.14, 0.4, 0.075), 0.6);
+  const badge = () => jingle(run([698.46, 1046.5, 880], 0.1, 0.35, 0.055), 0.6);
+  const twinkle = () => play(run([1760, 1397, 1568, 1175], 0.16, 0.5, 0.035));
+  function golden(e) { // 'show' | 'catch' | 'gone'
+    const star = e.ev && e.ev.kind === 'star';
+    if (e.kind === 'show') star ? twinkle() : play([0, 0.14, 0.42, 0.56, 0.84, 0.98].map((at, i) => [at, i % 2 ? 330 : 390, 190, 0.07, 0.09]));
+    else if (e.kind === 'catch') { if (star) twinkle(); jingle(run([523.25, 659.25, 783.99, 1046.5], 0.08, 0.5, 0.07), 0.8); }
+  }
+  function small(e) {
+    if (e.kind === 'firefly') play([[0, 1500, 1800, 0.08, 0.05], [0.11, 1650, 1950, 0.09, 0.04]]);
+    else play(run([660, 780, 720], 0.06, 0.08, 0.05));
+  }
+  function phase(e) { // the farm follows the real clock
+    night = e.part === 'night';
+    if (farmOn && ac && crickets) crickets.gain.setTargetAtTime(night ? CRICKETS : 0, ac.currentTime, 2);
+  }
   function build() {
     master = gain(0, ac.destination);
     const pad = gain(0.08, master), soft = lowpass(600, pad);
@@ -199,5 +248,6 @@ window.BB = window.BB || {};
     }
   };
   B.on && B.on('comfort', e => B.sound.setVol(e.comfort.vol));
-  if (B.on) { B.on('wool', wool); B.on('buy', buyChime); B.on('unlock', unlockChime); }
+  if (B.on) Object.entries({wool, crit, buy: buyChime, unlock: unlockChime, prize: unlockChime, milestone, level: levelUp, quest, ach: badge,
+    golden, small, phase}).forEach(([n, f]) => B.on(n, f));
 })(window.BB);

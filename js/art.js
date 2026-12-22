@@ -27,7 +27,7 @@ window.BB = window.BB || {};
       out: '#181a30', wool: '#3a3d50', woolHi: '#45474f', woolSh: '#2a2c44', face: '#22233a', eye: '#0d0e1f',
       cap: '#2e2048', capSh: '#221838', pom: '#4a4a50', fence: '#26283e', fenceHi: '#2f3148', fenceSh: '#191b30',
       star: '#3a3f50', dust: '#383c50', tile: '#191c34', tileOn: '#2e3250',
-      jar: '#161a32', jarHi: '#343850', jarEdge: '#262a46', capSt: '#3a3252', numOut: '#08091a', goldPom: '#4e4650', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
+      jar: '#161a32', jarHi: '#343850', jarEdge: '#262a46', capSt: '#3a3252', numOut: '#08091a', outK: '#0a0b18', goldPom: '#4e4650', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
       moon: '#5a5c6e', moonSh: '#47495e', moonDk: '#1c1f3a', halo: '#161a38', digit: '#5a5e70', text: '#4a4e70'
     },
     hilltop: {
@@ -35,7 +35,7 @@ window.BB = window.BB || {};
       out: '#18182f', wool: '#3a3c50', woolHi: '#45464f', woolSh: '#2a2b44', face: '#22223a', eye: '#0d0d1f',
       cap: '#2c2248', capSh: '#201a38', pom: '#4a4a50', fence: '#25263f', fenceHi: '#2e2f49', fenceSh: '#191a31',
       star: '#3b3d50', dust: '#383a50', tile: '#191a36', tileOn: '#2e3050',
-      jar: '#161a32', jarHi: '#343850', jarEdge: '#262a46', capSt: '#3a3252', numOut: '#08091a', goldPom: '#4e4650', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
+      jar: '#161a32', jarHi: '#343850', jarEdge: '#262a46', capSt: '#3a3252', numOut: '#08091a', outK: '#0a0b18', goldPom: '#4e4650', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
       moon: '#5c5c70', moonSh: '#48485f', moonDk: '#1d1d3c', halo: '#17173a', digit: '#5a5a70', text: '#4a4a70'
     },
     pond: {
@@ -43,7 +43,7 @@ window.BB = window.BB || {};
       out: '#161a2f', wool: '#393e50', woolHi: '#43484f', woolSh: '#292d44', face: '#21243a', eye: '#0c0f1f',
       cap: '#2a2648', capSh: '#1e1c38', pom: '#484c50', fence: '#24293e', fenceHi: '#2d3248', fenceSh: '#181c30',
       star: '#393f50', dust: '#363e50', tile: '#181d34', tileOn: '#2c3450', water: '#0e1530', waterHi: '#1c2540',
-      jar: '#161a32', jarHi: '#343850', jarEdge: '#262a46', capSt: '#3a3252', numOut: '#08091a', goldPom: '#4e4650', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
+      jar: '#161a32', jarHi: '#343850', jarEdge: '#262a46', capSt: '#3a3252', numOut: '#08091a', outK: '#0a0b18', goldPom: '#4e4650', jarLid: '#2e2640', jarLidSh: '#221c34', jarFill: '#2a2e50', goldN: '#3c3642', goldNHi: '#463e4a',
       moon: '#5a5e70', moonSh: '#464a5e', moonDk: '#1b203a', halo: '#151b38', digit: '#5a5f70', text: '#4a4f70'
     }
   };
@@ -51,9 +51,11 @@ window.BB = window.BB || {};
   A.sceneKey = k => !/^(moon|digit|text)/.test(k);
   const G = A.G = {ground: T.groundY, fenceX: T.fenceX, fenceH: 7, moon: {x: 100, y: 42, r: 9},
     stars: [[12, 20], [40, 52], [70, 18], [22, 90], [60, 110], [115, 80], [84, 70], [8, 140], [124, 150], [52, 30], [30, 170], [104, 120]]};
-  A.PICK = {moons: T.mins.map((m, i) => ({m, x: 20 + i * 30, y: 150, r: 7})), tiles: {y: 84, w: 36, h: 26, gap: 6}, mute: {x: 118, y: 14, r: 10},
-    comfort: {x: 12, y: 14, r: 10},            // v1.3: gear-moon top-left, mirroring the mute icon
-    cal: {x: 29, y: 64, gap: 12, r: 3}};       // 7 moons, first centre x, step gap; between the mute row and the field tiles
+  // v2.1: kept in step with U.PICK at the top of js/ui/pick.js (art keys win there), so both name the same layout
+  A.PICK = {comfort: {x: 11, y: 11, s: 17}, mute: {x: 119, y: 11, s: 17}, cal: {x: 35, y: 11, gap: 10},
+    tiles: {y: 34, w: 34, h: 26, gap: 5}, fences: {y: 66, w: 24, h: 23, gap: 4}, pad: 5,
+    moons: T.mins.map((m, i) => ({m, x: 17 + i * 32, y: 122, r: 9})), hit: {w: 11, up: 11, dn: 21}, go: {x: 65, y: 168, w: 70, h: 22},
+    barn: {x: 18, y: 214, s: 30, k: 2}, jar: {x: 112, y: 214, s: 30, k: 2}, F: {c: '#1e2244', e: '#3a3f70', on: '#5e5880'}};
 
   // ---------- pixel helpers ----------
   let X = null, P = PAL.meadow;
@@ -164,7 +166,7 @@ window.BB = window.BB || {};
   }
 
   // ---------- fences, 7 px tall so the lowest hop still clears; each has a tiny personality ----------
-  const FM = {o: 'out', F: 'fenceHi', f: 'fence', s: 'fenceSh'};
+  const FM = {o: 'out', k: 'outK', F: 'fenceHi', f: 'fence', s: 'fenceSh'};   // k: the night outline (ux-rework 4)
   const FENCES = {
     picket: [            // the last picket leans out, the middle one has a knot
       '.o...o.....o.',
@@ -174,30 +176,30 @@ window.BB = window.BB || {};
       'ofo.ofo..ofo.',
       'offfffffffso.',
       'oso.oso.oso..'],
-    stone: [             // one stone sits proud on top
-      '....oo.......',
-      '.ooFFoooooo..',
-      'oFffsoFFfffo.',
-      'osssooosssso.',
-      'oFfoFFfoFFfo.',
-      'offsoffsoffso',
-      'ooooooooooooo'],
-    hedge: [             // a sprig sticks up
-      '.......o.....',
-      '..oo..oFoo...',
-      '.oFFooFfFFo..',
-      'oFffFffffFfo.',
-      'offfffFffffo.',
-      'osffsfffsffo.',
-      'osssssssssso.'],
-    log: [               // two split-log rails through round-topped posts
-      '.ooo.....ooo.',
-      'oFfso...oFfso',
-      'offFFFFFFFfso',
-      'ofssssssssfso',
-      'oFfso...oFfso',
-      'offFFFFFFFfso',
-      'osso.....osso'],
+    stone: [             // 2 rows of offset blocks with dark mortar; one stone sits proud on top
+      '....kkk......',
+      'kkkkFfskkkkkk',
+      'kFFfkFFFfkFFk',
+      'kfssksffskfsk',
+      'kkkkkkkkkkkkk',
+      'kFfkFFFfkFFfk',
+      'kkkkkkkkkkkkk'],
+    hedge: [             // a dark scalloped top; a sprig sticks up
+      '.......k.....',
+      '.kkk.kkFkkkk.',
+      'kFFfkFFfkFFfk',
+      'kfFfffFfffFfk',
+      'offfffFffffso',
+      'osffsfffsffso',
+      'ossssssssssso'],
+    log: [               // two split-log rails through posts whose sawn tops show dark end rings
+      '.kkk.....kkk.',
+      'kFkFk...kFkFk',
+      'kkkkFFFFFkkkk',
+      'kfssssssssfsk',
+      'kFfsk...kFfsk',
+      'kffFFFFFFFfsk',
+      'kssk.....kssk'],
     moongate: [          // a low wall with a round moon gate; the gap shows the sky behind
       '.ooooooooooo.',
       'oFFFFoooFFFso',
@@ -323,34 +325,32 @@ window.BB = window.BB || {};
   function dream(d) {
     if (!(d.a > 0)) return; const a = Math.min(1, d.a), x = Math.round(d.x), y = Math.round(d.y);
     const c = d.gold ? GOLD.woolHi : P.moon, e = d.gold ? GOLD.wool : P.moonSh;
-    if (!(d.glide > 0.3)) { X.globalAlpha = a * 0.5;   // 9.1: a 1 px dust halo, darker than the dusk sky, so the star reads on it
-      [[-1, -1], [1, -1], [-1, 1], [1, 1], [-2, 0], [2, 0], [0, -2], [0, 2]].forEach(q => px(x + q[0], y + q[1], P.dust)); }
+    if (!(d.glide > 0.3)) { X.globalAlpha = a * 0.8;   // ux-rework 4: a dark 1 px outline around the 3x3 plus (never a lighter pixel)
+      [[-1, -1], [1, -1], [-1, 1], [1, 1], [-2, 0], [2, 0], [0, -2], [0, 2]].forEach(q => px(x + q[0], y + q[1], P.outK)); }
     X.globalAlpha = a; px(x, y, c);
-    if (!(d.glide > 0.6)) { X.globalAlpha = a * (d.glide > 0 ? 0.6 * (1 - d.glide / 0.6) : 0.6); px(x - 1, y, e); px(x + 1, y, e); px(x, y - 1, e); px(x, y + 1, e); }
+    if (!(d.glide > 0.6)) { X.globalAlpha = a * (d.glide > 0 ? 1 - d.glide / 0.6 : 1); px(x - 1, y, e); px(x + 1, y, e); px(x, y - 1, e); px(x, y + 1, e); }
     X.globalAlpha = 1;
   }
 
   // ---------- jar (8.2.1): glass jar with a cork, stars filling it from the bottom, golden ones first ----------
   // x, yb: bottom-left and ground line (bottom row at yb - 1); w >= 8, h >= 10; fill and gold: shares of jar.cap (gold <= fill)
-  function jar(x, yb, w, h, fill, gold, p) {
-    x = Math.round(x); const y = Math.round(yb) - h, cw = Math.max(2, w - 4), cx = x + ((w - cw) >> 1);
-    px(cx, y, P.out, cw, 1); px(cx - 1, y + 1, P.out); px(cx + cw, y + 1, P.out);
+  function jar(x, yb, w, h, fill, gold, p) {   // ux-rework 4: a dark outK glass outline with a full-width rim; the fill as 2x2 star dots
+    x = Math.round(x); const y = Math.round(yb) - h, cw = Math.max(2, w - 6), cx = x + ((w - cw) >> 1), K = P.outK || P.out;
+    px(cx, y, K, cw, 1); px(cx - 1, y + 1, K); px(cx + cw, y + 1, K);
     px(cx, y + 1, P.jarLid, cw, 1); px(cx + cw - 1, y + 1, P.jarLidSh);                  // square cork
-    px(x + 1, y + 2, P.out, w - 2, 1);                                                     // lip
-    px(x + 1, y + 3, P.out); px(x + w - 2, y + 3, P.out); px(x + 2, y + 3, P.jar, w - 4, 1); // neck
-    const top = y + 4, bot = yb - 2, rows = bot - top + 1, iw = w - 2;
-    for (let j = top; j <= bot; j++) { px(x, j, P.out); px(x + w - 1, j, P.out); px(x + 1, j, P.jar, iw, 1); }
-    px(x + 1, yb - 1, P.out, w - 2, 1);
+    px(x, y + 2, K, w, 1); px(x, y + 3, K); px(x + w - 1, y + 3, K); px(x + 1, y + 3, P.jarEdge, w - 2, 1); px(x, y + 4, K, w, 1);   // rim
+    const top = y + 5, bot = yb - 2, rows = bot - top + 1, iw = w - 2;
+    for (let j = top; j <= bot; j++) { px(x, j, K); px(x + w - 1, j, K); px(x + 1, j, P.jar, iw, 1); }
+    px(x + 1, yb - 1, K, w - 2, 1);
     const c1 = v => Math.max(0, Math.min(1, v || 0)), n = Math.round(c1(fill) * rows * iw), ng = Math.min(n, Math.round(c1(gold) * rows * iw));
-    for (let k = 0; k < n; k++) {             // pixel k fills bottom-up, left to right
-      const i = k % iw, j = bot - Math.floor(k / iw), sp = hash(i + 3, j * 7) < 0.5;
-      px(x + 1 + i, j, k < ng ? goldAt(p, sp) : sp ? P.star : P.jarFill);
+    for (let k = 0; k < n; k++) {             // pixel k fills bottom-up, left to right; 2x2 dots on a 3 px grid, glass between
+      const i = k % iw, r = Math.floor(k / iw), j = bot - r;
+      if (i % 3 < 2 && r % 3 < 2) px(x + 1 + i, j, k < ng ? goldAt(p, (i + r) & 1) : P.star); else px(x + 1 + i, j, P.jarFill);
     }
     for (let j = top; j < bot; j++) {          // 9.1: glass edges above the fill, shine on the moon side, a fainter one left
       if ((bot - j) * iw + iw - 1 >= n) px(x + w - 2, j, P.jarHi);
       if ((bot - j) * iw >= n) px(x + 1, j, P.jarEdge);
     }
-    px(x + 2, y + 3, P.jarEdge, w - 4, 1);
   }
 
   // ---------- pixel font: 3 wide, rows 0-4, row 5 for descenders ----------
@@ -367,7 +367,7 @@ window.BB = window.BB || {};
     y: [0, 5, 5, 3, 1, 6], z: [0, 7, 1, 2, 7],
     0: [7, 5, 5, 5, 7], 1: [2, 6, 2, 2, 7], 2: [6, 1, 2, 4, 7], 3: [6, 1, 2, 1, 6], 4: [5, 5, 7, 1, 1], 5: [7, 4, 6, 1, 6],
     6: [3, 4, 6, 5, 2], 7: [7, 1, 2, 2, 2], 8: [2, 5, 2, 5, 2], 9: [2, 5, 3, 1, 6],
-    '?': [6, 1, 2, 0, 2], '-': [0, 0, 7, 0, 0], '+': [0, 2, 7, 2, 0],
+    '?': [6, 1, 2, 0, 2], '-': [0, 0, 7, 0, 0], '+': [0, 2, 7, 2, 0], '/': [1, 1, 2, 4, 4], '%': [5, 1, 2, 4, 5],
     '.': [0, 0, 0, 0, 4], ',': [0, 0, 0, 0, 4, 4], '!': [4, 4, 4, 0, 4], "'": [4, 4], ':': [0, 4, 0, 4, 0]   // 1 px wide (left column)
   };
   const W1 = {'.': 1, ',': 1, '!': 1, "'": 1, ':': 1}, W2 = {i: 1, l: 1};
@@ -415,9 +415,9 @@ window.BB = window.BB || {};
   A.CREAM = '#664a46';                       // v1.3 dusk number colour (darkOk dusk), mixed to P.digit by duskEnd
 
   // ---------- flock (9.5): sleeping curled sheep on the ground, one per night, caps plain / striped / gold / star ----------
-  // 12 bottom-centre spots, filled in this order; clear of the moons (y 143-165), Zz (45-85, 186-202), jar (104-120, 180-202), title sheep
-  const FLOCK = A.FLOCK = [[22, 216], [104, 216], [44, 234], [84, 234], [12, 252], [64, 252], [114, 252], [26, 234], [120, 234],
-    [40, 216], [88, 216], [38, 260]];
+  // 12 bottom spots, filled in this order; clear of the Zz button (30-100, 157-179) and the barn / jar corner frames (3-33 and 97-127, 199-229)
+  const FLOCK = A.FLOCK = [[50, 212], [80, 212], [65, 226], [42, 240], [88, 240], [14, 250], [116, 250], [65, 252], [36, 264], [94, 264],
+    [12, 266], [118, 266]];
   const CAPV = {plain: null, striped: 1, gold: 1, star: 1};
   A.flock = function (ctx, list, where) {
     X = ctx; ctx.imageSmoothingEnabled = false; (list || []).slice(0, 12).forEach((o, i) => {
@@ -482,7 +482,7 @@ window.BB = window.BB || {};
 
   // pick.js hook: the pick-size jar centred on x, y; fill and gold shares of jar.cap; a alpha
   A.jar = function (ctx, x, y, fill, gold, a) {
-    X = ctx; ctx.globalAlpha = a == null ? 1 : Math.min(1, a); jar(Math.round(x) - 5, Math.round(y) + 7, 11, 14, fill, gold, 0); ctx.globalAlpha = 1;
+    X = ctx; ctx.globalAlpha = a == null ? 1 : Math.min(1, a); jar(Math.round(x) - 7, Math.round(y) + 7, 14, 14, fill, gold, 0); ctx.globalAlpha = 1;
   };
 
   // ---------- full view ----------

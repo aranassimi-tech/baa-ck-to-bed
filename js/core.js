@@ -138,13 +138,14 @@ window.BB = window.BB || {};
   B.emit = (n, d) => (ev[n] || []).slice().forEach(f => f(d));
 
   B.CATALOG = {
-    fields: [{id: 'meadow', pal: 'meadow', cost: 0}, {id: 'hilltop', pal: 'hilltop', cost: 5000}, {id: 'pond', pal: 'pond', cost: 12e6}],
-    fences: [{id: 'picket', cost: 0}, {id: 'stone', cost: 300}, {id: 'hedge', cost: 80000}, {id: 'log', cost: 40e6}, {id: 'moongate', cost: 1e8}]
-  };                                           // costs in wool (spec 10.3); bought in TUNE.farm.order
-  B.SAVE_DEF = () => ({v: 2, nights: 0, lastMins: 20, punIdx: 0, slipIdx: 0, mute: false, sel: {field: 'meadow', fence: 'picket'},
+    fields: [{id: 'meadow', pal: 'meadow', cost: 0}, {id: 'hilltop', pal: 'hilltop', cost: 2e7}, {id: 'pond', pal: 'pond', cost: 3e12}],
+    fences: [{id: 'picket', cost: 0}, {id: 'stone', cost: 5e3}, {id: 'hedge', cost: 1e10}, {id: 'log', cost: 3e14}, {id: 'moongate', cost: 5e15}]
+  };                                           // costs in wool (spec 11.6, = TUNE.farm21.unlocks); prizes
+  B.SAVE_DEF = () => ({v: 4, nights: 0, lastMins: 20, punIdx: 0, slipIdx: 0, mute: false, sel: {field: 'meadow', fence: 'picket'},
     unlocked: {fields: ['meadow'], fences: ['picket']}, jar: 0, jarGold: 0, consts: [], extraStars: 0, gold: 0, caps: 0, toursSeen: [],
     comfort: {dim: false, night: false, breath: false, vol: 1}, cal: {n: 0, day: ''},
-    farm: {wool: 0, total: 0, own: {lamb: 0, dog: 0, wheel: 0, mill: 0, loom: 0}, last: 0, lockUntil: 0, seenNight: 0, tours: [], pend: 0}, run: null});   // run: the night in progress {t0, ms, mins, seed, field, fence, taps, p} (resume after reload)
+    farm: {wool: 0, total: 0, start: '', own: {lamb: 0, dog: 0, shearer: 0, wheel: 0, mill: 0, barn: 0, loom: 0, starloom: 0}, upg: {lamb: 0, dog: 0, shearer: 0, wheel: 0, mill: 0, barn: 0, loom: 0, starloom: 0}, tapU: 0, ros: 0, keep: [], fest: {}, xp: 0,
+      quests: [], ach: [], basket: {step: 0, day: '', welcome: 0}, golds: 0, flies: 0, taps: 0, stats: {}, last: 0, seenNight: 0, pend: 0, tours: []}, run: null});   // run: the night in progress {t0, ms, mins, seed, field, fence, taps, p} (resume after reload)
   const KEY = 'bb_save'; let cur = null;
   const ls = () => { try { return window.localStorage; } catch (e) { return null; } };
   B.save = {
@@ -154,10 +155,11 @@ window.BB = window.BB || {};
       const d = B.SAVE_DEF(); cur = Object.assign(d, o);
       cur.sel = Object.assign(d.sel, o.sel); cur.unlocked = Object.assign(B.SAVE_DEF().unlocked, o.unlocked);
       if (!(cur.v >= 2)) cur.v = 2;            // v1 -> v2: new fields come from SAVE_DEF (0 / empty)
-      if (!o.farm) { cur.farm.last = Date.now(); cur.farm.seenNight = cur.nights; }   // v2 -> v3: empty farm, no first-day windfall
-      else { cur.farm = Object.assign(d.farm, o.farm); cur.farm.own = Object.assign(B.SAVE_DEF().farm.own, o.farm.own);
-        if (!Array.isArray(cur.farm.tours)) cur.farm.tours = []; }
-      cur.v = 3;
+      if (!o.farm) { cur.farm.last = Date.now(); cur.farm.seenNight = cur.nights; cur.farm.start = B.dayOf(Date.now()); }   // new / v2 -> v4: empty farm, no windfall
+      else if (!(o.v >= 4) || o.farm.start == null) cur.farm = B.farmV3(cur);   // v3 (Build 13) -> v4 (spec 11.13)
+      else { const D = B.SAVE_DEF().farm; cur.farm = Object.assign(D, o.farm); ['own', 'upg', 'basket'].forEach(k => { cur.farm[k] = Object.assign(B.SAVE_DEF().farm[k], o.farm[k]); });
+        ['quests', 'ach', 'tours', 'keep'].forEach(k => { if (!Array.isArray(cur.farm[k])) cur.farm[k] = []; }); }
+      cur.v = 4;
       ['consts', 'toursSeen'].forEach(k => { if (!Array.isArray(cur[k])) cur[k] = []; });
       cur.comfort = Object.assign(d.comfort, o.comfort); cur.cal = Object.assign(B.SAVE_DEF().cal, o.cal);   // v1.3 fields
       return cur;
@@ -184,24 +186,7 @@ window.BB = window.BB || {};
     if (n >= B.TUNE.cal.max) { B.save.set({cal: {n: 0, day: d}, extraStars: Math.min(B.TUNE.play.extraMax, s.extraStars + 1)}); B.emit('calFull', {}); }
     else B.save.set({cal: {n, day: d}});
     return true; };
-  // ---- v2 Career Mode: Sleepy Sheep Farm (spec 10). Interface by Theo; js/game/farm.js (Programmer A) replaces the stubs. ----
-  // TUNE.farm: tap {base, rateK} (tap = base + rateK x wool/s, then x (1 + goldK x min(gold, goldMax))); helpers [{id, base, rate}] in order;
-  //   priceK, helperMax; offline {share, capS, rested}; flockK, flockMax (+10% wool/s per dream sheep = BB.flock().length);
-  //   goldK, goldMax; scarfCaps (every 10 caps a scarf, cosmetic); lockHour (05:00 local); eve {dusk: 19, purple: 21} local hours;
-  //   look {maxCh, luma} day palette caps; order [[kind, id]] unlock order (each needs the ones before it); ms {num, collect, preview}.
-  // save.farm {wool, total (all wool ever made), own {lamb, dog, wheel, mill, loom}, last (ms, last farm visit or tick), lockUntil (ms),
-  //   seenNight (save.nights at the last visit, for the rested bonus), tours [ids], pend (offline wool waiting for collect())}
-  // BB.farm:
-  //   rate() -> wool/s on the farm screen (helpers x flock bonus)    tapValue() -> wool per tap
-  //   tap(now) -> wool added                     tick(now) -> wool added at the full rate since farm.last (call each frame on the farm)
-  //   price(id) -> next price of helper id (ceil(base x priceK^owned)); Infinity at helperMax
-  //   buy(id) -> true if bought                  canUnlock(kind, id) -> true if it is next in order, not owned and affordable
-  //   unlock(kind, id) -> true if bought; adds id to save.unlocked[kind] so Sleep Mode's scene row shows it
-  //   open(now) -> {gain, rested, away}: offline wool (share x rate x min(away, capS), x rested if a night finished since seenNight),
-  //     held until collect(); away in s; the clock going back gives 0 and resets last      collect() -> wool added
-  //   shut(now) -> true while now < farm.lockUntil      lockFromNight(now): night.js calls it when a night starts; lockUntil = next lockHour
-  //   fmt(n) -> short text: 950, 12.4k, 3.1M (3x5 digits plus k and M)
-  // events: 'wool' {n, wool, src: 'tap' | 'idle' | 'collect'}  'buy' {id, own, cost}  'unlock' {kind, id, cost}
+  // v2 (Build 13) numbers, kept only until the v2.1 farm.js lands (and for the v3 -> v4 migration)
   B.TUNE.farm = {
     tap: {base: 1, rateK: 0.02},
     helpers: [{id: 'lamb', base: 15, rate: 0.1}, {id: 'dog', base: 120, rate: 0.5}, {id: 'wheel', base: 900, rate: 2},
@@ -213,16 +198,119 @@ window.BB = window.BB || {};
     order: [['fences', 'stone'], ['fields', 'hilltop'], ['fences', 'hedge'], ['fields', 'pond'], ['fences', 'log'], ['fences', 'moongate']],
     ms: {num: 1500, collect: 1000, preview: 1500}
   };
-  const FT = B.TUNE.farm, fs = () => B.save.get().farm;
+  // ---- v2.1 farm rework (spec 11, revised with the Director's v2.1 answers; Uma's docs/ux-rework.md). Interface by Theo. ----
+  // No prestige: nothing resets. Seasons are a 7-day calendar from farm.start. The farm follows the real local clock. No farm lock.
+  // js/game/farm.js + js/game/farmgoals.js (Programmer A) replace every stub below with Object.assign(B.farm, {...}).
+  // BB.TUNE.farm21 = the S21 object of tools/sim/farmsim.js, copied verbatim between the S21 markers (farmsim fails if they drift):
+  //   helpers [{id, c base cost, r base wool/s, lvl farm level that opens it}]; priceK; milestones; upgAt, upgCost (x helper base), upgMul;
+  //   tap {base, pct, upPct, upCost, comboAvg (sim only), critP, critX}; goldTapK, flockK, achK; gold {every, pBag, pRush, bagBank, bagMin, rushMul,
+  //   rushS, frenzyMul, frenzyS} (big event, day and night); small {every, max, stay, s} (butterflies / fireflies); offline {share, capS, rested};
+  //   clock {dawn, day, dusk, night} local start hours; year {seasons [ids], days, rosK, rosMax}; basket [7 steps {min} | {gold}], basketNoSleep;
+  //   quest {every (sim), min, flat}; xp {quest, gold, unlock}; levels [xp at each level]; feat {golden, upgrades, basket, festival} levels;
+  //   ach {total, own, golds, seasons, taps} thresholds; unlocks [[kind, id, cost, season look]] the prizes, bought in order at any time.
+  //   Added after S21 (not sim numbers): combo {win s, max, div, drain /s, tiers}, goldShow {jit, stay} s, achFlies (fireflies badges),
+  //   quests {shown, kinds}, pops {max, ms, rise}, rollMs, welcomeMin (v3 -> v4 basket), maxLevel. CATALOG costs are set from unlocks.
+  // save.farm (v4, 11.13): {wool, total, start 'YYYY-MM-DD' (first farm day), own {8 ids: levels}, upg {8 ids: 0..5}, tapU 0..5, ros (rosettes),
+  //   keep [keepsake ids], fest {season count: true when its festival is done}, xp, quests [{id, n, goal}], ach [ids],
+  //   basket {step 0..6, day 'YYYY-MM-DD', nights, welcome wool}, golds, flies (fireflies), taps, stats {crits, upgs, smalls, sacks, baskets, c25, c50},
+  //   last, seenNight, pend, tours [ids]}  (quests and fest: see js/game/farmgoals.js for their saved shape)
+  // BB.farm (stubs return these shapes):
+  //   rate() -> wool/s now (helpers x flock x rosettes x badges x rush)      tapValue() -> wool per tap now (combo, frenzy, night gold)
+  //   tick(now) -> wool added since farm.last (call each frame on the farm; long gaps count as away)
+  //   tap(now, x, y) -> {n, crit, combo, sheep}: a tap anywhere on the flock (no Big Ewe); sheep = index into flockAt(now) hit, -1 = missed
+  //   flockAt(now) -> [{x, y, r, cap, nap}] where the flock grazes (hit circles, logical px); nap = a sleepy sheep at night (still pays)
+  //   combo() -> {n, mul, tier 0..3}   boosts(now) -> {rush ms left, frenzy ms left}
+  //   helpers() -> [{id, lvl, open, openAt, rate (wool/s from it), price, ms (milestones reached), prev, next (milestone levels)}]
+  //   price(id, k = 1) -> cost of the next k levels ('max' = as many as affordable)   maxBuy(id) -> levels affordable   buy(id, k) -> levels bought
+  //   upgrades() -> the next one or two [{id ('<helper>:<i>' | 'tap:<i>'), helper | 'tap', i, cost, can}]   buyUpgrade(id) -> true if bought
+  //   prizes() -> [{kind, id, cost, season, owned, can}]   goal() -> {kind, id, cost, share 0..1} | null   buyPrize(kind, id) -> true (adds to save.unlocked)
+  //   quests() -> [{id, n, goal, done, reward}] x3   claimQuest(i) -> wool paid (0 if not done)
+  //   festival() -> {id, season, n, goal, done, reward} | null (one per calendar season, from farm level feat.festival)   claimFestival() -> rosette added
+  //   keepsakes(now) -> [{id 'crown0', kind, season, year, worn}]   worn(now) -> the keepsake id the flock wears | null (flockAt()[i].hat)
+//   level() -> 1..20   xp() -> {xp, at (xp of this level), next (xp of the next, null at max)}   feature(name) -> true if the level opens it
+  //   achList() -> [{id, kind, t, helper?}] every badge (real, pure)   ach() -> [ids earned]
+  //   season(now) -> {id, i (calendar season count since start), day 1..7, daysLeft}
+  //   dayPhase(now) -> {t 0..1 through the current part, part: 'dawn' | 'day' | 'dusk' | 'night'} from the local clock (real, pure)
+  //   golden(now) -> {kind: 'golden' (dawn, day, dusk) | 'star' (night), t0, until, k 0..1 across} | null   catchGolden(now) -> {kind: 'bag' | 'rush' | 'frenzy', n, until} | null
+  //   smalls(now) -> [{kind: 'butterfly' | 'firefly', x, y, t0, until}]   catchSmall(i, now) -> wool paid
+  //   basket(now) -> {due, kind: 'min' | 'gold' | 'welcome' | 'rest', n, step, rested} | null   openBasket(now) -> that reward, applied
+  //   open(now) -> {gain, rested, away}   collect() -> wool added   canAny(tab) -> true if that tab ('helpers' | 'upgrades' | 'prizes' | 'badges') has something to do
+  //   shut(now) -> false always   lockFromNight(now) -> nothing (night.js still calls it)   fmt(n): 950 12.4k 3.1M 4.2B 7.7T 5.0Qa 1.2Qi
+  // events: 'wool' {n, wool, src: 'tap' | 'idle' | 'collect' | 'quest' | 'golden' | 'small' | 'basket'}  'crit' {n}  'buy' {id, lvl, k, cost}
+  //   'milestone' {id, at}  'level' {lvl, feat [names opened]}  'quest' {i, id, n}  'ach' {id}  'golden' {kind: 'show' | 'catch' | 'gone', ev, reward}
+  //   'small' {kind, n}  'phase' {part, prev} when the clock part changes  'season' {id, i} when the calendar turns  'prize' {kind, id, cost}
+  B.TUNE.farm21 = Object.assign(/* S21 */{
+    helpers: [{id: 'lamb', c: 15, r: 0.1, lvl: 1}, {id: 'dog', c: 100, r: 1, lvl: 1}, {id: 'shearer', c: 1100, r: 8, lvl: 2},
+      {id: 'wheel', c: 12e3, r: 47, lvl: 3}, {id: 'mill', c: 130e3, r: 260, lvl: 4}, {id: 'barn', c: 1.4e6, r: 1400, lvl: 6},
+      {id: 'loom', c: 20e6, r: 7800, lvl: 8}, {id: 'starloom', c: 330e6, r: 44e3, lvl: 10}],
+    priceK: 1.15, milestones: [10, 25, 50, 100, 150, 200, 300, 400],
+    upgAt: [1, 10, 25, 50, 100], upgCost: [10, 50, 500, 5e4, 5e6], upgMul: 2,
+    tap: {base: 1, pct: 0.03, upPct: 0.02, upCost: [500, 5e4, 5e6, 5e8, 5e10], comboAvg: 2.2, critP: 0.05, critX: 10},
+    goldTapK: 0.1, flockK: 0.1, achK: 0.01,
+    // big event: golden sheep by day, shooting star by night; same odds and rewards (bag / rush / frenzy)
+    gold: {every: 180, pBag: 0.5, pRush: 0.35, bagBank: 0.15, bagMin: 15, rushMul: 7, rushS: 30, frenzyMul: 10, frenzyS: 10},
+    // small event: butterflies by day, fireflies by night: one every `every` s, up to `max`, each stays `stay` s, worth `s` seconds of wool/s
+    small: {every: 15, max: 3, stay: 6, s: 10},
+    offline: {share: 0.5, capS: 8 * 3600, rested: 2},
+    // 11.17 real local clock (hours): dawn 05-06, day 06-20, dusk 20-21, night 21-05
+    clock: {dawn: 5, day: 6, dusk: 20, night: 21},
+    // 11.6 the year: a calendar of 7-day seasons from the farm's first day, cycling for ever; nothing resets.
+    //   Finishing a season's festival quest gives a rosette (+rosK all wool, for good, up to rosMax).
+    year: {seasons: ['spring', 'summer', 'autumn', 'winter'], days: 7, rosK: 0.1, rosMax: 20},
+    basket: [{min: 30}, {gold: 1}, {min: 60}, {min: 30}, {min: 120}, {gold: 1}, {min: 240}], basketNoSleep: {min: 10},
+    quest: {every: 120, min: 5, flat: 50}, xp: {quest: 1, gold: 1, unlock: 3},
+    levels: [0, 0, 2, 4, 6, 9, 12, 16, 20, 25, 30, 36, 42, 50, 60, 70, 80, 90, 100, 115, 130],
+    feat: {golden: 2, upgrades: 3, basket: 1, festival: 5},
+    ach: {total: [1e3, 1e5, 1e7, 1e9, 1e11, 1e13, 1e15], own: [1, 10, 50, 100, 200], golds: [1, 10, 50, 100], seasons: [1, 3, 5, 10], taps: [100, 1000, 1e4, 1e5]},
+    // prizes, bought in order at any time; the 4th value is the season whose look it belongs to (art only, no gate)
+    unlocks: [['fences', 'stone', 5e3, 0], ['fields', 'hilltop', 5e7, 0], ['fences', 'hedge', 3e10, 1], ['fields', 'pond', 1.5e12, 1],
+      ['fences', 'log', 6e13, 2], ['fences', 'moongate', 2.6e14, 3]]   // about a month for the 5 min x2 sleeper, no prestige (22 Dec 2026)
+  }/* /S21 */, {
+    combo: {win: 0.8, max: 50, div: 25, drain: 5, tiers: [10, 25, 50]}, goldShow: {jit: 60, stay: 8}, achFlies: [1, 25, 100, 500],
+    quests: {shown: 3, kinds: ['own', 'milestone', 'taps', 'combo', 'crits', 'gold', 'flies', 'upgrades', 'earn', 'rate', 'sack', 'basket']},
+    pops: {max: 8, ms: 800, rise: 30}, rollMs: 1500, welcomeMin: 60, maxLevel: 20
+  });
+  B.TUNE.farm21.unlocks.forEach(u => { const c = (B.CATALOG[u[0]] || []).find(o => o.id === u[1]); if (c) c.cost = u[2]; });   // prize prices live in farm21 only
+  const F2 = B.TUNE.farm21, fs = () => B.save.get().farm;
+  const dayN = d => { const [y, m, dd] = String(d).split('-').map(Number); return Math.round(new Date(y, m - 1, dd).getTime() / 864e5); };
   B.farm = {
-    rate: () => 0, tapValue: () => FT.tap.base, tap: now => 0, tick: now => 0,
-    price: id => { const h = FT.helpers.find(o => o.id === id), n = fs().own[id] || 0; return !h || n >= FT.helperMax ? Infinity : Math.ceil(h.base * Math.pow(FT.priceK, n)); },
-    buy: id => false, canUnlock: (kind, id) => false, unlock: (kind, id) => false,
-    open: now => ({gain: 0, rested: false, away: 0}), collect: () => 0,
+    rate: () => 0, tapValue: () => F2.tap.base, tick: now => 0,
+    tap: (now, x, y) => ({n: 0, crit: false, combo: 0, sheep: -1}), flockAt: now => [],
+    combo: () => ({n: 0, mul: 1, tier: 0}), boosts: now => ({rush: 0, frenzy: 0}),
+    helpers: () => F2.helpers.map(h => ({id: h.id, lvl: fs().own[h.id] || 0, open: h.lvl <= 1, openAt: h.lvl, rate: 0, price: h.c, ms: 0, prev: 0, next: F2.milestones[0]})),
+    price: (id, k) => { const h = F2.helpers.find(o => o.id === id); return h ? Math.ceil(h.c * Math.pow(F2.priceK, fs().own[id] || 0)) : Infinity; },
+    maxBuy: id => 0, buy: (id, k) => 0,
+    upgrades: () => [], buyUpgrade: id => false,
+    prizes: () => F2.unlocks.map(u => ({kind: u[0], id: u[1], cost: u[2], season: u[3], owned: B.unlocks.has(u[0], u[1]), can: false})),
+    goal: () => null, buyPrize: (kind, id) => false,
+    quests: () => [], claimQuest: i => 0, festival: () => null, claimFestival: () => 0,
+    level: () => 1, xp: () => ({xp: 0, at: 0, next: F2.levels[2]}), feature: name => (F2.feat[name] || 1) <= 1,
+    achList: () => { const A = F2.ach, a = [];
+      A.total.forEach((t, i) => a.push({id: 'total' + i, kind: 'total', t}));
+      F2.helpers.forEach(h => A.own.forEach((t, i) => a.push({id: h.id + i, kind: 'own', helper: h.id, t})));
+      ['golds', 'seasons', 'taps'].forEach(k => A[k].forEach((t, i) => a.push({id: k + i, kind: k, t})));
+      (A.flies || F2.achFlies).forEach((t, i) => a.push({id: 'flies' + i, kind: 'flies', t})); return a; },
+    ach: () => fs().ach.slice(),
+    season: now => { const Y = F2.year, d = dayN(B.dayOf(now)) - dayN(fs().start || B.dayOf(now)), i = Math.max(0, Math.floor(d / Y.days));
+      return {id: Y.seasons[i % Y.seasons.length], i, day: d - i * Y.days + 1, daysLeft: Y.days - (d - i * Y.days) - 1}; },
+    dayPhase: now => { const C = F2.clock, d = new Date(now == null ? Date.now() : now), h = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+      const P = [['dawn', C.dawn, C.day], ['day', C.day, C.dusk], ['dusk', C.dusk, C.night], ['night', C.night, C.dawn + 24]];
+      const hh = h < C.dawn ? h + 24 : h, p = P.find(q => hh >= q[1] && hh < q[2]) || P[3];
+      return {t: (hh - p[1]) / (p[2] - p[1]), part: p[0]}; },
+    golden: now => null, catchGolden: now => null, smalls: now => [], catchSmall: (i, now) => 0,
+    basket: now => null, openBasket: now => null,
+    open: now => ({gain: 0, rested: false, away: 0}), collect: () => 0, canAny: tab => false,
     shut: now => false, lockFromNight: now => {},
-    fmt: n => { n = Math.floor(n || 0); const k = (v, u) => (v >= 100 ? String(Math.floor(v)) : String(Math.floor(v * 10) / 10)) + u;
-      return n < 1000 ? String(n) : n < 1e6 ? k(n / 1e3, 'k') : n < 1e9 ? k(n / 1e6, 'M') : k(n / 1e9, 'B'); }
+    fmt: n => { n = Math.floor(n || 0); if (n < 1000) return String(Math.max(0, n));
+      const U = ['k', 'M', 'B', 'T', 'Qa', 'Qi']; let i = Math.min(U.length, Math.floor(Math.log10(n) / 3)); const v = n / Math.pow(10, 3 * i);
+      return (v >= 100 ? String(Math.floor(v)) : (Math.floor(v * 10) / 10).toFixed(1)) + U[i - 1]; }
   };
+  B.farmV3 = s => {   // v3 (Build 13) -> v4 farm (11.13): prizes kept (save.unlocked untouched), start = today (spring), wool, helpers and
+    const o = s.farm || {}, own = o.own || {};   // upgrades 0, and a welcome basket of 60 min of the old wool/s (Build 13 rates and flock bonus)
+    const old = {lamb: 0.1, dog: 0.5, wheel: 2, mill: 8, loom: 30}, has = u => (s.unlocked[u[0]] || []).indexOf(u[1]) >= 0;
+    const r = Object.keys(old).reduce((a, k) => a + old[k] * (own[k] || 0), 0) * (1 + 0.1 * Math.min(12, s.nights || 0));
+    return Object.assign(B.SAVE_DEF().farm, {start: B.dayOf(Date.now()), xp: F2.xp.unlock * F2.unlocks.filter(has).length,
+      basket: {step: 0, day: '', welcome: r * 60 * F2.welcomeMin}, last: o.last || Date.now(), seenNight: o.seenNight || 0, tours: Array.isArray(o.tours) ? o.tours : []}); };
   B.unlocks = {
     list: k => (B.save.get().unlocked[k] || []).slice(),
     has: (k, id) => B.unlocks.list(k).indexOf(id) >= 0

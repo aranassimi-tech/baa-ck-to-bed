@@ -8,6 +8,7 @@ Gus (Game Designer), 21 Dec 2026. Built on `docs/pitch.md` and the decisions in 
 - **v1.2 Readable dusk, capless and stubborn sheep** (9.1, 9.3): shipped in Build 8. 9.2 bigger sheep dropped (the Director kept the size); 9.8 content pack not picked yet.
 - **v1.3 Comfort and a growing flock** (sections 9.4–9.7): comfort gear (dimmer, always-night, breathing hops, sound level), growing flock, moon calendar and cream dusk numbers shipped in Build 9.
 - **v1.4 Polish for Beta** (9.8): content pack (6 constellations, 10 goodnight lines, 10 count-slips) and pre-Beta fixes shipped in Build 12.
+- **v2.1 Farm rework** (section 11, shipped Build 14, 22 Dec 2026): a bright, real idle game: tap the whole flock with combo and crits, 8 helpers with milestones, upgrades, quests, farm levels, 63 badges, golden sheep and day/night events on the real clock, a daily basket tied to finished nights, and seasons that cycle as a calendar (no prestige). No farm lock after a moon pick. Layout by Uma in `docs/ux-rework.md`. Open: night panel colour (navy, pending the Director).
 - **v2 Career Mode, Sleepy Sheep Farm** (section 10): shipped in Build 13 on the recommended answers; open questions wait on the Director. Daytime cookie-clicker idle that unlocks fields and fences for Sleep Mode. Outline in section 5; full spec in section 10 (22 Dec 2026). The Director's order is that v1 polish reaches Beta first, then v2 is built.
 
 ## 1. The night, screen by screen
@@ -347,7 +348,7 @@ How the sim works: the player plays 2 sessions a day, taps 40% of the time at 1.
 - **Constellations and the jar:** none on the farm. They stay a Sleep Mode collection.
 - **No arrows back the other way:** Sleep Mode only asks `BB.unlocks.list(kind)`. A new field or fence simply appears in its scene row (section 7 hides locked ones).
 
-### 10.6 The farm never fights sleep
+### 10.6 The farm never fights sleep (replaced by 11.12 and 11.17: no lock, a farm day/night cycle)
 - The farm opens only from the pick screen, never from the night, the ending or the black screen. Waking from black still goes to the pick screen.
 - **Once a moon is picked and the night starts, the farm shuts until 05:00 local the next morning [Q1].** The barn shows its sleeping face, and a tap only wobbles it. If the player leaves the night early (wakes and goes back to the pick screen), the farm stays shut anyway. The lock is the save field `farm.lockUntil`.
 - Evening palette (10.2): from 19:00 the farm is dusk-coloured, and from 21:00 purple.
@@ -390,3 +391,328 @@ What can go wrong: the farm becomes the thing you open in bed (shut after a moon
 3. Unlocks: the 4 stubbed plus log fence and moon gate (6) / the 4 stubbed only / 4 plus two more fields (8).
 4. Pace to unlock everything: about 2 weeks / about 1 week / about 1 month.
 5. Sleep feeds the farm: rested ×1.5 plus flock +10% each / flock only / no link.
+
+## 11. Farm rework (v2.1)
+
+Gus (Game Designer), 22 Dec 2026. The Director's order, about Build 13: "Do a big work with the clicker game! The visuals and the ui are really confusing! This is for the whole game! And the brightness is really dim for the campaign game! Make it a lot more gamified and like a real idle game!"
+- Section 10 is the base. Where this section differs, it wins.
+- `pitch.md` and `room-notes.md` stay final for Sleep Mode, and Sleep Mode does not change.
+- Uma (UX Designer) owns layout and visual clarity in `docs/ux-rework.md`. This section owns systems and numbers, and 11.15 lists what each screen must show.
+- Numbers are tested by the v2.1 part of `tools/sim/farmsim.js` (11.16).
+
+**The Director's answers (22 Dec 2026), built into this section:**
+- one long year with no reset;
+- the farm follows the real clock, with its own day and night events;
+- tap the whole flock;
+- the helper panel is open on arrival;
+- about a month to the end;
+- 6 prizes, with the rested bonus and the flock kept.
+
+**What's wrong with Build 13** (from the screenshot):
+- The screen is grey and dim (the 0x90 cap).
+- The tap target is "anywhere on the grass", so nothing invites a tap.
+- The only goal is a far-off price.
+- There is no feedback beyond a small "+n".
+- Helpers are sprites with no levels or rates.
+- Five helpers capped at 10 means the game runs out of things to do by day 3.
+
+### 11.1 Brightness (the Director's call)
+- The farm is **bright and colourful**: full daylight palettes, saturated greens and blues, a warm sun.
+- The section 3 limits and the 10.2 limits (0x90, luma 0x70) no longer apply to the farm. They still apply to everything in Sleep Mode.
+- Two comfort rules stay:
+  - No full-screen flash. Big moments use a burst around the tap point, not a screen flash.
+  - No pure `#ffffff` in large areas (snow and wool use warm off-white, `#f4efe6` at most).
+- Each season (11.6) has its own palette: spring (blossom pink and fresh green), summer (gold and deep green), autumn (orange and russet), winter (snow and pale blue).
+- The 19:00 dusk and 21:00 purple tints from 10.2 are dropped by default. **[Q2]**
+
+### 11.2 Tap the flock (the Director's pick)
+- **The whole flock and field are the tap target.** Tap anywhere on the field below the sky. The sheep nearest the finger, within 16 px, takes the tap: it squashes and stretches (80 ms), bleats softly and pops 3-6 wool tufts that fly to the counter. A tap on bare grass still counts and pops a tuft from the grass.
+- Each tap can hit a different sheep, so the whole field feels alive. The flock grows with helpers (lambs, shearers' sheep) and dream sheep, up to about 40 sprites on screen; more are shown as a denser flock, not as numbers.
+- **Tap value** = `(1 + tapPct × wool/s) × combo × crit × frenzy × gold bonus`:
+  - `tapPct` is 3%, plus 2% per tap upgrade (up to 5);
+  - the gold bonus is +10% per night golden sheep caught, up to 20 (from 10.5).
+- **Combo:** each tap within 0.8 s of the last adds 1, up to 50. The multiplier is `1 + combo/25` (×3 at 50). After 0.8 s with no tap the combo drains 5 per second. A combo meter by the counter fills and changes colour at 10, 25 and 50, and the tapped sheep's pops grow with it.
+- **Crit, "Super fluff":** a 5% chance per tap for ×10. A big gold number pops and the sheep bursts into a wool cloud that reforms.
+- **Sound:** a soft "poff" that rises in pitch with the combo.
+- The sim models a player at 3 taps/s with an average combo of ×2.2.
+
+### 11.3 Helpers (8 tiers, unlimited levels)
+
+The Director: the **helper panel is open on arrival**. The farm opens with the helper cards showing, the field above them and the cards scrolled to the cheapest one you can buy.
+
+| # | Helper | Base cost | Base wool/s | Opens at farm level |
+|---|---|---|---|---|
+| 1 | Lamb | 15 | 0.1 | 1 |
+| 2 | Sheepdog | 100 | 1 | 1 |
+| 3 | Shearer | 1,100 | 8 | 2 |
+| 4 | Spinning wheel | 12,000 | 47 | 3 |
+| 5 | Windmill | 130,000 | 260 | 4 |
+| 6 | Wool barn | 1.4M | 1,400 | 6 |
+| 7 | Cloud loom | 20M | 7,800 | 8 |
+| 8 | Star loom | 330M | 44,000 | 10 |
+
+- **Prices:** next price = `base × 1.15^level`. There is no level cap; the price curve is what limits growth.
+- **Milestones:** at levels 10, 25, 50, 100, 150, 200, 300 and 400, that helper's output **doubles**. The card's progress bar runs from the last milestone to the next. Reaching one plays a burst and a "×2" stamp.
+- **Card contents** (Uma lays them out): icon, level, wool/s from this helper, next price, the milestone bar, and a buy button that is dimmed when you can't afford it.
+- **Buy amount:** a ×1 / ×10 / Max toggle.
+- **Locked tiers** show as a silhouette with the farm level that opens them.
+- **Helper output** = `base rate × level × 2^milestones × 2^upgrades`.
+
+### 11.4 Upgrades
+- **Helper upgrades:** five per helper. They open at levels 1, 10, 25, 50 and 100, and cost `base × 10`, `× 50`, `× 500`, `× 50,000` and `× 5,000,000`. Each one doubles that helper.
+- **Tap upgrades:** five, at 500, 50k, 5M, 500M and 50B. Each adds +2% of wool/s to every tap.
+- **Opening:** upgrades open at farm level 3 and appear one at a time as they become buyable. The list shows only the next one or two, so it never floods.
+- **No resets:** upgrades are kept for good (11.6).
+
+### 11.5 Farm level, quests and achievements (the goals)
+- **The goal bar:** the next Sleep Mode prize (field or fence) is always on screen, as a progress bar from wool now to its price. This is the main goal.
+- **Farm level** (1-20). XP comes from quests (1 each), golden sheep caught (1 each) and prizes bought (3 each). XP needed for each level: 0, 0, 2, 4, 6, 9, 12, 16, 20, 25, 30, 36, 42, 50, 60, 70, 80, 90, 100, 115, 130. Levels open features one at a time, so the screen starts simple:
+  - L1: flock tap, lamb, dog, daily basket;
+  - L2: golden sheep events, shearer;
+  - L3: upgrades, spinning wheel;
+  - L4: windmill;
+  - L5: season festivals (11.6);
+  - L6: wool barn;
+  - L8: cloud loom;
+  - L10: star loom.
+
+  A level-up plays a rosette burst and shows the new feature with a tour pulse.
+- **Quests:** three are shown at once, drawn from a pool. A finished quest pays `5 min of wool/s + 50 × farm level` and 1 XP, and a new one slides in. Pool (targets scale with season and level):
+  - own N of a helper;
+  - reach a milestone;
+  - tap N times;
+  - reach combo 25 or 50;
+  - land N Super fluffs;
+  - catch a golden sheep;
+  - buy N upgrades;
+  - earn N wool;
+  - reach N wool/s;
+  - collect the morning sack;
+  - open the daily basket.
+
+  The sim assumes one quest finished per 2 minutes of active play.
+- **Achievements:** 63 badges, each **+1% wool/s** for good (59 below, plus 4 for fireflies in 11.17). Every badge gets a pop-up and a badge wall. Thresholds:
+  - total wool 1k, 100k, 10M, 1B, 100B, 10T, 1Qa;
+  - each helper at levels 1, 10, 50, 100 and 200 (40 badges);
+  - golden sheep 1, 10, 50, 100;
+  - seasons seen 1, 3, 5, 10;
+  - taps 100, 1k, 10k, 100k.
+
+  Content (names and icons) goes to Wren and Mira.
+
+### 11.6 The year: a cycling calendar, no reset (the Director's pick)
+There is **no prestige**: nothing ever resets. The seasons are a calendar that turns every **7 days**, counted from the farm's first day: spring, summer, autumn, winter, then spring again, for ever.
+- **Look:** each season repaints the farm in its bright palette (11.1).
+- **Events:** each season adds its own touches. Spring has lambs bouncing and blossom; summer has the fair bunting and sunflowers; autumn has falling leaves and a harvest cart; winter has snow, scarves and a snowman.
+- **Festival quest:** each season has one big quest alongside the normal three, scaled to your wool/s. For example: spring "lambing" (own N lambs), summer "the fair" (reach a combo of 50 N times), autumn "harvest" (earn N wool), winter "snow day" (catch N fireflies). It opens at farm level 5. Finishing it gives a **rosette**: +10% all wool for good, up to 20.
+- **Prizes:** the 6 Sleep Mode prizes are bought in order, any time; the season doesn't gate them. Each one belongs to a season's look:
+
+| Prize | Season look | Price |
+|---|---|---|
+| Stone wall | spring | 5k |
+| Hilltop | spring | 50M |
+| Hedge | summer | 30B |
+| Pond | summer | 1.5T |
+| Log fence | autumn | 60T |
+| Moon gate | winter | 260T |
+
+**What keeps day 30 and after interesting:**
+- **The calendar keeps turning:** each season brings back its palette, events and a fresh festival quest.
+- **Rosettes:** one a week, up to 20, a steady +10% each.
+- **Seasonal keepsakes:** each finished festival also gives a cosmetic for the flock: a flower crown, sun hat, acorn cap or bobble hat. A new colour comes each year, so the farm records how long you've played.
+- **Endless goals:** helper milestones up to level 400, the 63 badges, the farm level to 20, and the three rotating quests.
+- **Daily rhythm:** the daily basket, and the day and night events (11.17).
+- **More prizes:** new Sleep Mode fields and fences can be added later as yearly festival prizes, without changing the economy.
+
+### 11.7 Golden sheep events
+- From farm level 2, while the farm is open, a golden sheep trots across every 180 s (±60 s) and stays 8 s. There is no warning sound loop and no penalty for missing one.
+- Tapping it gives one of three rewards:
+  - **Lucky bag** (50%): `min(15% of the bank, 15 min of wool/s) + 1 min of wool/s`;
+  - **Wool rush** (35%): wool/s ×7 for 30 s;
+  - **Tap frenzy** (15%): taps ×10 for 10 s.
+- Each catch gives 1 XP and counts toward quests and badges.
+- The **night's** golden sheep (Sleep Mode) still gives +10% tap each, up to 20.
+
+### 11.8 Daily basket (tied to finished nights)
+- On the first farm visit of each local day (after the 05:00 reopening), a basket waits.
+- If a Sleep Mode night reached the black screen since the last basket, it opens the **next step** of a 7-step basket, which follows the v1.3 moon calendar:
+  1. 30 min of wool/s;
+  2. a golden sheep at once;
+  3. 60 min;
+  4. 30 min;
+  5. 120 min;
+  6. a golden sheep;
+  7. 240 min of wool/s (the big one).
+
+  Then it loops.
+- With no finished night, the basket holds 10 minutes of wool/s and the step doesn't move.
+- Missing days never resets anything (the gentle-streak rule of 8.2).
+
+### 11.9 Offline earnings and the morning sack
+- Offline rate goes from 25% to **50%** of wool/s, still capped at **8 h**.
+- Rested (a finished night since the last visit) goes from ×1.5 to **×2**.
+- **The collect:** a big wool sack bounces in with the amount. Tapping it bursts the sack, the tufts stream into the counter, and the counter rolls up over 1.5 s. A moon "×2" stamp shows when rested.
+- No ads and no paid doubling.
+
+### 11.10 Numbers and pops
+- **Number format:** 950, 12.4k, 3.1M, 4.2B, 7.7T, 5.0Qa, 1.2Qi. The `fmt` in core.js gets T, Qa and Qi.
+- **Counter:** the wool count ticks up smoothly every frame, and wool/s shows under it.
+- **Pops:** tap numbers rise 30 px and fade in 0.8 s, at most 8 on screen (the oldest goes first). Crits use a gold 2× font. Milestones, prizes, level-ups, badges, festivals and season changes get a centred burst with a stamp (never a full-screen flash).
+
+### 11.11 Tie-ins with Sleep Mode (from 10.5, changed)
+- **Flock:** each dream sheep gives +10% wool/s, up to 12. They graze in the flock and can be tapped like any sheep.
+- **Night gold:** +10% tap each, up to 20.
+- **Caps:** knitted scarves, still cosmetic.
+- **Rested:** offline ×2 (11.9).
+- **Daily basket:** 11.8.
+- Sleep Mode still only asks `BB.unlocks` and never shows wool.
+
+### 11.12 Sleep rule (changed by the Director, 22 Dec 2026)
+The Director: "There is no moon pick for career/clicker mode! Just add a day/night cycle."
+- **The shut-after-moon rule is dropped** (it replaces 10.6). The farm is open whenever the player goes to it from the pick screen. `shut()` is always false and `lockFromNight()` does nothing.
+- The farm gets its own day and night instead (11.17).
+- Still true: no notifications, no badges on the barn icon, and waking from the black screen goes to the pick screen. The farm is never reached from inside a night.
+
+### 11.13 Saved data (`bb_save`, v: 4)
+`farm` becomes:
+
+`{wool, total, start (local date of the first farm day, for the calendar), own {8 ids}, upg {id: 0..5}, tapU, ros, keep [keepsake ids], fest {season index: done}, xp, quests [{id, n, goal}], ach [ids], basket {step, day}, golds, flies, taps, last, seenNight, pend, tours}`
+
+There is no `sw`, `season`, `year`, `stars` or `rib`; the season comes from `start` and today's date.
+
+**v3 to v4:**
+- Prizes already owned are kept.
+- `start` = today, so the calendar begins in spring.
+- Wool, helpers and upgrades start at 0, and a welcome basket holds 60 min of the old wool/s.
+- lamb, dog, wheel, mill and loom keep their ids.
+
+### 11.14 Pace (sim, `node tools/sim/farmsim.js`, v2.1 part)
+**No prestige; about a month to the end** for a player doing 2 sessions of 5 min a day who sleeps with the game. The sim runs 60 days. Sessions are at 08:00 and 14:00, events are caught 85% of the time, and the calendar gives a rosette each week from farm level 5. Each cell is the day that prize was bought.
+
+| Player | Hilltop | Hedge | Pond | Log | Moon gate (end) | wool/s day 7 / 14 / 30 / 60 |
+|---|---|---|---|---|---|---|
+| 5 min ×2, sleeps | 1 | 2 | 4 | 11 | **30** | 160M / 260M / 350M / 740M |
+| 5 min ×2, never sleeps | 1 | 2 | 5 | 34 | not by day 60 | 29M / 33M / 140M / 190M |
+| 2 min ×2, sleeps | 2 | 3 | 5 | 12 | 31 | 150M / 250M / 340M / 740M |
+| 15 min ×2, sleeps | 1 | 2 | 3 | 10 | 27 | 160M / 260M / 350M / 740M |
+| Veteran (12-sheep flock) | 1 | 2 | 3 | 9 | 28 | 230M / 260M / 350M / 740M |
+| Grinder, 30 min ×3 | 1 | 1 | 2 | 8 | **19** | 160M / 270M / 350M / 750M |
+
+The order holds: the grinder is fastest and the non-sleeper slowest.
+
+**No runaway:**
+- With no resets, the price curve (1.15 per level against ×2 per milestone) flattens wool/s within the first week.
+- Afterwards growth comes only from rosettes (+10% a week), badges and milestones, so wool/s roughly doubles from day 30 to day 60.
+- Late prizes are priced against that flat curve: the moon gate is about 25 days of income at the day-14 rate.
+
+**Sim checks** (all pass on the spec numbers):
+- the sleeper ends on days 26-34;
+- the non-sleeper is at least 10 days slower;
+- 2-minute sessions end by day 40;
+- the grinder is fastest, and not before day 14;
+- veterans don't end before day 20;
+- the first prizes come on days 1-2;
+- no ×10 jump after the end.
+
+**Sync:** `TUNE.farm21` in `js/core.js` must equal `S21`. Changed keys in this revision:
+- removed: `ribK`, `starMul`, `ribMax`, `seasons`, `cycle`;
+- added: `small`, `clock`, `year`;
+- changed: `feat` (`season` becomes `festival`), `basket` (step 7 is now `{min: 240}`), `unlocks` (new prices; the 4th value is the season look, not a gate).
+
+### 11.15 What each screen must show (for Uma's layout)
+- **Farm:**
+  - wool counter and wool/s;
+  - goal bar to the next prize;
+  - the field and flock as the tap target, with the combo meter;
+  - the day and night event lane (11.17);
+  - three quest chips;
+  - the basket and morning sack when due;
+  - tabs: Helpers, Upgrades, Prizes and seasons, Badges;
+  - the moon back to the pick screen.
+- **Helpers:** the cards of 11.3 and the ×1 / ×10 / Max toggle.
+- **Upgrades:** the next one or two upgrades.
+- **Prizes and seasons:** the 6 prizes in order, the calendar (this season, days left), the festival quest, rosettes and keepsakes.
+- **Badges:** the badge wall and the farm level.
+- **Helper panel:** open on arrival (the Director).
+- **Tours:** the first visit pulses the flock, then the first helper card. Each feature gets one pulse when its level opens it. The farm is the awake game, so short number labels on cards and bars are fine. Explanatory sentences are still not.
+
+### 11.16 Build plan (split by file; Theo writes the interface first)
+1. **Theo (Programmer, lead), `js/core.js`:**
+   - `BB.TUNE.farm21`, holding exactly the `S21` numbers in `tools/sim/farmsim.js` (the sim reads `farm21` once it exists);
+   - save v4 and its migration;
+   - `fmt` with T, Qa and Qi;
+   - the `BB.farm` interface: rate, tapValue, tap(now) → {n, crit, combo}, price(id, k), buy(id, k), upgrades(), buyUpgrade(id), quests(), claimQuest(i), level(), xp(), ach(), golden(now) → event | null, catchGolden(), basket(now), openBasket(), open(now), collect(), season(now) → {id, day, daysLeft}, festival(), smalls(now), catchSmall(i), dayPhase(now), shut (always false), lockFromNight (does nothing);
+   - events: wool, crit, milestone, level, quest, ach, golden, season, prize.
+2. **Then in parallel:**
+
+| Who | Files | Work |
+|---|---|---|
+| Programmer A | `js/game/farm.js` (rewrite), `js/game/farmgoals.js` (new: quests, levels, achievements, basket) | economy, combo, crit, milestones, upgrades, seasons, golden events, offline; quests, levels, badges, basket |
+| Programmer B | `js/ui/farm.js` (main screen), `js/ui/farmtabs.js` (new: Helpers, Upgrades, Prizes and seasons, Badges sheets) | Uma's layouts, flock tap and hit-testing, pops, collect and basket animations, tours |
+| Mira (Pixel Artist) + Programmer C | `js/farmart.js` (rewrite to bright) | four season palettes and seasonal touches, flock sheep with squash and wool-burst frames, keepsake hats, 8 helper icons and scene sprites, golden sheep, sack, basket, badge and rosette icons, bursts |
+| Kai (Animator) | `js/farmart.js` after Mira | squash and stretch, tuft streams, the trotting golden sheep, milestone and level bursts |
+| Wren (Writer) | `js/content.js` (farm block) | names for the helpers, quests and festival quests (short labels), keepsakes and the 63 badges; changes.js lines for Penny |
+| Sol (Sound) | `js/sound.js` (farm part) | tap poff with combo pitch, crit sparkle, buy, milestone, level, golden trot, sack burst; the farm is allowed to be lively, the night is untouched |
+| Bea (QA) + Theo | `tools/sim/farmsim.js` (rule checks for the v4 API), `tools/tests/` | 390×800 screens, migration from a Build 13 save, the farm stays shut after a moon pick, Sleep Mode screenshots unchanged |
+
+Order: core.js (Theo) → Programmers A and B, Mira, Wren and Sol at once → Kai → Bea play-tests (a big build).
+
+**What can go wrong:**
+- **Too many systems at once.** The level drip opens them one by one, and Uma's layout keeps the first screen to the ewe, the counter and the goal bar.
+- **A bright farm at bedtime.** It is shut after a moon pick, and [Q2] covers an evening tint.
+- **A year with no reset runs out of steam.** The flat late curve is fed by rosettes, festivals, keepsakes and badges (11.6), and more prizes can be added as festival rewards.
+- **Big numbers become unreadable.** The short format, and the goal bar shows a percentage, not the raw number.
+- **Migrating Build 13 players.** 11.13 covers it.
+
+**[Q] summary** (options, recommended first):
+1. Seasons: **answered**, one long year, no reset (11.6).
+2. Farm in the evening: bright all day / a soft warm tint after 21:00 / the 10.2 dusk and purple tints.
+3. After winter: **answered**, the year repeats (11.6).
+4. Tap target: **answered**, the whole flock (11.2).
+5. Day/night: **answered**, follow the real clock (11.17).
+
+### 11.17 Farm day and night: the real clock (the Director's pick)
+The Director: "Follow real clock! At night there can be different events the same for day." The farm's time of day is the phone's local time. `BB.farm.dayPhase(now) → {t, part}`:
+- `part` is from `S21.clock` (hours): dawn 05:00-06:00, day 06:00-20:00, dusk 20:00-21:00, night 21:00-05:00;
+- `t` is the share through the current part, 0 to 1 (Theo's choice of exact shape is fine, as long as it is clock-driven).
+
+There is no 12-minute cycle and no night multiplier.
+
+**Look:**
+- **Day:** the bright season palette.
+- **Dusk:** warm orange light, with the sun setting behind the hill.
+- **Night:** the scene is tinted blue at about ×0.7 brightness, with a moon, stars and the flock moonlit.
+- **Dawn:** a pink sky lifting to day.
+- Parts fade into each other over 2 minutes of real time when the hour turns while you play.
+- **Readable at night:** only the scene layer is tinted. The counter, cards, chips, pops and buttons never are. Tapped sheep keep a moonlit rim so the flock reads as the tap target.
+
+**Events: different by day and night, equal in value** (`S21.gold` and `S21.small` serve both):
+
+| | Day (dawn, day, dusk) | Night |
+|---|---|---|
+| Big event, every 180 s ±60, stays 8 s | **Golden sheep** trots across | **Shooting star** streaks slowly across the sky (tap it before it fades) |
+| Its reward (same odds) | Lucky bag 50%, Wool rush ×7 for 30 s 35%, Tap frenzy ×10 for 10 s 15% | Star bag, Moonlight rush, Dream frenzy: the same three, re-skinned |
+| Small event, one every 15 s, up to 3 on screen, stays 6 s | **Butterflies** | **Fireflies** |
+| Its reward | 10 s of wool/s and a small pop | same |
+| Ambient (cosmetic) | lambs bounce, birds | **sleepy sheep**: about 30% of the flock nap with a "z"; tapping one still pays but it only stirs and yawns |
+
+- Badges: 4 for fireflies (1, 25, 100, 500) and 4 for shooting stars would fit as well. The current list adds the fireflies set, making 63.
+- Seasonal festival quests can use either part (winter's "snow day" counts fireflies, for example).
+
+**Tie to Sleep Mode's rested bonus** (unchanged, the Director's answer): a finished Sleep Mode night gives the next visit's offline sack ×2, the daily basket's next step, and one more dream sheep (+10%). The farm's own night is not linked to bedtime. It is the bright, cartoon night of an awake game. Sleep Mode stays the only dark, calm night, and nothing in the farm asks you to play late.
+
+**What can go wrong:**
+- **Players who only play at night never see golden sheep:** the night events are worth the same.
+- **The UI is hard to read at night:** only the scene is tinted, and Bea takes a 390×800 screenshot at 23:00.
+- **Clock changes and time zones:** the clock only picks the look and the events, so changing it gives no wool. Offline gains still use the capped, clock-back-safe rule of 10.4.
+
+**Build plan addition:**
+
+| Who | Files | Work |
+|---|---|---|
+| Theo | `js/core.js` | mirror the changed S21 keys (11.14); `dayPhase(now)` from the local hour and `clock`; drop the cycle fields |
+| Programmer A | `js/game/farm.js`, `js/game/farmgoals.js` | big event by part (golden sheep or shooting star), small events (`smalls(now)`, `catchSmall(i)`), calendar season from `start`, festival quests, rosettes, keepsakes |
+| Programmer B | `js/ui/farm.js`, `js/ui/farmtabs.js` | flock hit-testing, helper panel open on arrival, the event lane by part, calendar and festival on the Prizes and seasons tab |
+| Mira + Kai | `js/farmart.js` | dawn, dusk and night tints on the scene layer, shooting star, butterflies, fireflies, napping sheep, season touches and keepsake hats |
+| Sol | `js/sound.js` | birds by day, crickets by night (farm only), butterfly, firefly and shooting-star sounds |
+| Bea | `tools/tests/` | screenshots at 10:00, 20:30 and 23:00; UI contrast the same in every part |

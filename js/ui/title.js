@@ -31,7 +31,7 @@ window.BB = window.BB || {};
     try { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); B.art.icon(n, g, 16, 16, 1, 1);
       const d = g.getImageData(0, 0, 32, 32).data; let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i]; return (IC[n] = s > 0); }
     catch (e) { return (IC[n] = false); } };
-  U.FLOCK = [[14, 206], [40, 210], [90, 210], [24, 222], [56, 224], [84, 226], [112, 222], [12, 240], [42, 242], [72, 240], [102, 244], [60, 256]];
+  U.FLOCK = [[50, 210], [80, 212], [65, 224], [46, 234], [86, 236], [12, 248], [38, 250], [64, 246], [92, 250], [118, 248], [26, 262], [104, 262]];   // pick: clear of Zz, the barn and the jar
   const CAPC = {plain: '#2e2048', striped: '#2a2e4e', gold: '#46341f', star: '#2e2048'};
   U.art13 = () => !!(B.art && (B.art.v13 || typeof B.art.flock === 'function'));   // v1.3 art: draw/drawPick apply the comfort dimmer
   let fc = null;
@@ -54,7 +54,7 @@ window.BB = window.BB || {};
   U.digits = (x, s, px, py) => String(s).split('').forEach((d, k) => { const g = DG[d]; if (!g) return;
     g.forEach((r, j) => { for (let i = 0; i < 3; i++) if (r >> (2 - i) & 1) x.fillRect(px + k * 4 + i, py + j, 1, 1); }); });
   const FT = {B: [6, 5, 6, 5, 6], a: [0, 3, 5, 5, 3], c: [0, 3, 4, 4, 3], k: [4, 5, 6, 5, 5], t: [2, 7, 2, 2, 3], o: [0, 2, 5, 5, 2],
-    e: [0, 2, 7, 4, 3], d: [1, 3, 5, 5, 3], '-': [0, 0, 7, 0, 0], ' ': [0, 0, 0, 0, 0]};
+    e: [0, 2, 7, 4, 3], d: [1, 3, 5, 5, 3], '-': [0, 0, 7, 0, 0], ' ': [0, 0, 0, 0, 0], Z: [7, 1, 2, 4, 7], z: [0, 7, 1, 2, 7]};
   // pixel word, glyphs 3x5 scaled by k; wide(i) -> x stretch of glyph i (the yawn). Centered on cx.
   U.word = (x, s, cx, py, k, wide) => {
     const ws = s.split('').map((c, i) => (wide ? wide(i) : 1) * 3 * k), gap = k;

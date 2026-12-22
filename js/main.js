@@ -26,8 +26,11 @@
     if (B.lock.isBlack()) return;
     const sc = scr(B.night.stage()); if (!sc) return;
     if (back && live()) { back = false; B.lock.wakeOn(); snd.start && snd.start(); }   // sound needs this first gesture after a reload
-    e.preventDefault(); wakeSnd(); sc.tap(lpos(e), Date.now()); run();
+    e.preventDefault(); wakeSnd(); sc.tap(lpos(e), Date.now(), e.pointerId); run();
   });
+  ['pointermove', 'pointerup', 'pointercancel'].forEach(n => addEventListener(n, e => {   // drags (the farm panel scrolls); screens without move/up ignore them
+    if (B.lock.isBlack()) return; const sc = scr(B.night.stage()), h = sc && sc[n === 'pointermove' ? 'move' : 'up']; if (!h) return;
+    h(lpos(e), Date.now(), e.pointerId); run(); }));
   B.on('wake', () => { document.body.classList.remove('run'); B.night.go('pick'); });
   const snd = B.sound || {}, live = () => /run|end/.test(B.night.stage());
   const wakeSnd = () => { const s = B.sound; if (s && s.resume && s.state && s.state() === 'suspended' && (live() || B.night.stage() === 'farm')) s.resume(); };   // back from another app: the next tap resumes the night or the farm
@@ -37,7 +40,8 @@
   B.on('stage', e => { if (e.to === 'run') { clearTimeout(endT);
       endT = setTimeout(atEnd, Math.max(0, B.night.state() ? B.night.len() - B.night.state().el : 0) + 50); }
     if (e.to === 'black' || e.to === 'pick' || e.to === 'title') { clearTimeout(endT); endT = 0; snd.stop && snd.stop(); }
-    if (e.from === 'farm') snd.farm && snd.farm(false); });
+    if (e.from === 'farm') snd.farm && snd.farm(false);
+    document.body.classList.toggle('farm', e.to === 'farm'); });   // the version text would sit on the prizes tab
   B.on('black', () => snd.stop && snd.stop());
   B.on('catch', e => e && (e.kind === 'dream' || e.kind === 'gold') && snd.catch && snd.catch(e.kind === 'gold'));   // caps and nudges stay silent (8.2.3-4)
   document.addEventListener('visibilitychange', () => {   // a hidden tab jumps to the right moment (or straight to black)
