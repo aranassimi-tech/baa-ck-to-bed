@@ -63,11 +63,10 @@
 // ---- Breathe with Puff (docs/sleep-play.md 3) ----
 // Save adds breaths (lifetime counted cycles, never shown at night), comfort.puff (true by default; old saves get it from SAVE_DEF
 //   through the comfort merge) and puffNew (Puff's jar stars from the last night, shown as a pick toast, then 0).
-// BB.night.hold(down, now): play.js calls it with true once a press passes TUNE.puff.pressMs, false on lift. BB.night.puffLive() -> true
-//   while a guided set reads input (then a press under pressMs is the field tap on release).
-// view.puff = {x, y, s, state 'idle' | 'in' | 'hold' | 'out' | 'rest' | 'drift' | 'curl', ph 0..1, a, ring 0..1, held, cue 'in' | 'hold'
-//   | 'out' | null, count n | null, set 0-2 | -1, motes [{x, y, a}]} (one object, reused). BB.art.puff(ctx, x, y, s, ph, state, t,
-//   {a, ring, held, dim, p}). Events: puff {state, set, ms}, breath {n}, special {kind: 'puff'} as set 1 starts, catch {kind: 'puff', n: 1}.
+// The routine (docs/puff-routine.md): BB.night.start({..., routine: true}) from Sleep; BB.night.press(down, now), skip(now), routine() -> state | null.
+// view.puff = {x, y, s, state 'drift' | 'curl', ph, a, ring, held, motes} (one object): the small Puff in its corner after the routine, or null
+//   during it; view.rt = the routine state {ph 'wait' | 'in' | 'hold' | 'out' | 'rest' | 'curl', u, dur, down, free, i, dots [0 | 1 | 2], dotT, set,
+//   curlT} or null. Events: puff {state, ms, set, routine}, breath {n}, catch {kind: 'puff', n: 1}.
 // Canvas #c (main.js) renders at device pixels: CSS size x BB.dpr() (devicePixelRatio capped at 2), contain fit; each frame main.js sets ctx.setTransform(BB.K,
 //   0, 0, BB.KY, 0, 0) so screens and art draw in 130x267 logical units with smoothing on. BB.K = device px per unit (hairline =
 //   1 / BB.K). Offscreen canvases: size them W * K and setTransform(K) too. BB.lock.paint() blacks the whole device canvas.
@@ -131,16 +130,21 @@ window.BB = window.BB || {};
     },
     comfort: {dimmer: 0.8, vol: [0.6, 1, 1.35]},
     breath: {p0: 0.3, p1: 0.8, in0: 5000, out0: 5000, in1: 6000, out1: 6000}, // 9.4: eased from p0 to p1 by smooth()
-    puff: {                                    // Breathe with Puff, 4-7-8 (docs/sleep-play.md 3); ms are scaled by the test-night squeeze like other play times
-      x: 65, y: 232, w: 34, h: 18,             // foreground spot below the fence; s = 1 is this size
-      start: 0.08, inMs: 4000, keepMs: 7000, outMs: 8000,   // one cycle = in + keep (the hold phase) + out
-      sets: [{n: 4, tempo: 1.0, count: true, cues: ['in', 'hold', 'out'], ring: 1.0, buzz: true},
-        {n: 4, tempo: 1.0, count: false, cues: ['hold'], ring: 0.7, buzz: false},
-        {n: 4, tempo: 1.1, count: false, cues: [], ring: 0.4, buzz: false}],
-      restMs: 40000, restIn: 3000, restOut: 4000, driftIn: 4000, driftOut: 6000, driftRing: 0.4, ringEnd: 0.95, swellEnd: 0.80,
-      idleIn: 3000, idleOut: 4000, swell: 0.12, ringR0: 14, ringR1: 22, ringA: 0.35, glowA: 0.25, glowIn: 1000,
-      pressMs: 300, needIn: 0.5, needHold: 0.5, per: 4, maxStars: 3, moteMs: 3000, moteRise: 12,
-      buzzIn: 8, buzzOut: 4, cueA: 0.5, countA: 0.45, tailMs: 30000, curlMs: 2000, sndK: 0.3, hintMs: 8000   // tail: no input in the last 30 s
+    puff: {                                    // Breathe with Puff: the bedtime routine (docs/puff-routine.md 4), 4-7-8, tempo 1.0 throughout
+      routine: true, start: 0,                 // the routine opens the night; the night clock starts after it (or on Skip)
+      R: {x: 65, y: 110, w: 60, h: 32, r0: 30, r1: 44, arcR: 47,   // big Puff + bubble
+        word: {y: 48, size: 10}, count: {y: 164, size: 18}, dots: {y: 30, r: 1.9, gap: 6, setGap: 5},
+        pad: {x: 65, y: 215, r: 18, hitY: 140, label: 239}, skip: {x: 115, y: 12, w: 24, h: 12}},
+      inMs: 4000, keepMs: 7000, outMs: 8000,
+      sets: [{n: 4, count: true, arc: true, cues: ['in', 'hold', 'out']}, {n: 4, count: true, arc: false, cues: ['in', 'hold', 'out']},
+        {n: 4, count: 0.3, arc: false, cues: ['in', 'hold', 'out']}],
+      restMs: 10000, waitMs: 20000, lostMs: 8000,   // rest between sets; hands-free after 20 s untouched; finish the breath after 8 s lifted
+      pressMs: 0, buzzTouch: 12, buzzAll: true,     // a touch is a hold at once (no field taps in the routine); buzz ms on touch, every set
+      curlMs: 1200, toCornerMs: 2500, byeMs: 3000,
+      corner: {x: 65, y: 232, w: 34, h: 18},        // where Puff sleeps after (s = 1 is this size)
+      per: 4, maxStars: 3,
+      x: 65, y: 232, w: 34, h: 18, driftIn: 4000, driftOut: 6000, idleIn: 3000, idleOut: 4000,   // puffart.js reads these
+      swell: 0.12, ringR0: 14, ringR1: 22, ringA: 0.35, glowA: 0.25, glowIn: 1000
     },
     flock: {max: 12}, cal: {max: 7},
     play: {                                    // 8.2; nothing interactive at or after endP; at most one thing on screen

@@ -639,7 +639,7 @@ window.BB = window.BB || {};
       sheepSpr(sk); P = q;
       if (s.ring > 0 && s.ring < 1) { const k = 1 - s.ring;   // ring 1 -> 0: an amber dust ring opens out and fades
         ripple({x: s.x, y: s.y - 6, r: 4 + 10 * k, a: 0.8 * s.ring * Math.min(1, k * 6)}, P.goldNHi); } }
-    if (v.puff && A.puff) { const q = v.puff; PFO.a = q.a; PFO.ring = q.ring; PFO.held = q.held; PFO.p = p; PFO.field = field;   // Breathe with Puff, under the dim
+    if (v.puff && A.puff) { const q = v.puff; PFO.a = q.a; PFO.ring = q.ring; PFO.held = q.held; PFO.p = Math.max(p, 0.55); PFO.field = field;   // Breathe with Puff, under the dim
       A.puff(ctx, q.x, q.y, q.s, q.ph, q.state, NOW, PFO); begin(ctx);
       for (let i = 0; i < q.motes.length; i++) { const m = q.motes[i], a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * m.a; circ(m.x, m.y, 0.9, P.wool, 0.4); ctx.globalAlpha = a0; } }
     (v.dream || []).forEach(dream);

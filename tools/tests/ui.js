@@ -127,6 +127,23 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     ok(await stage() === 'run', 'sleep button starts the night');
     ok(await pg.evaluate(() => __bb.night.state().fence) === 'stone', 'night starts with the picked fence');
     ok(await pg.evaluate(() => __bb.save.get().lastMins) === 45, 'last moon saved');
+    // Puff's bedtime routine (docs/puff-routine.md) opens the night: one full breath driven by a real touch (CDP touch events), then Skip
+    { const R = () => pg.evaluate(() => { const r = __bb.night.routine(); return r && {ph: r.ph, down: r.down, i: r.i, dots: r.dots.slice(), el: __bb.night.state().el}; });
+      const cdp = await pg.context().newCDPSession(pg), pad = await at(65, 215), tch = (type, q) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: q ? [{x: q.x, y: q.y}] : []});
+      let r = await R(); ok(r && r.ph === 'wait' && r.el === 0, 'Sleep opens with Puff\'s routine, the night clock waits'); await sleep(400); await shot('puff-wait');
+      await pg.evaluate(() => { const P = __bb.TUNE.puff; window.__pt = [P.inMs, P.keepMs, P.outMs]; P.inMs = 900; P.keepMs = 1400; P.outMs = 1500;
+        window.__pe = []; window.__tp = 0; __bb.on('puff', e => __pe.push(e.state)); __bb.on('breath', () => __pe.push('breath')); __bb.on('tap', () => __tp++); });
+      const b0 = await pg.evaluate(() => __bb.save.get().breaths || 0);
+      await tch('touchStart', pad); r = await R(); ok(r.down && r.ph === 'in', 'a touch on the pad starts the in-breath at once (no 300 ms wait)');
+      await sleep(1300); r = await R(); ok(r.ph === 'hold' && r.down, 'still held: Puff holds'); await shot('puff-hold');
+      await sleep(1200); r = await R(); ok(r.ph === 'out', 'then breathes out'); await tch('touchEnd'); await shot('puff-out');
+      await sleep(1700); r = await R();
+      ok(r.i === 1 && r.dots[0] === 1, 'the first dot fills'); ok((await pg.evaluate(() => __bb.save.get().breaths)) === b0 + 1, 'one breath counted');
+      ok(await pg.evaluate(() => ['in', 'hold', 'out', 'breath'].every(k => __pe.includes(k)) && __tp === 0), 'puff events in, hold, out, breath; no field tap');
+      await tch('touchStart', pad); await sleep(300); await tch('touchEnd'); await sleep(300); r = await R(); ok(r.ph === 'in' && !r.down, 'a lift pauses the in-breath');
+      const sk = await at(115, 12); await pg.touchscreen.tap(sk.x, sk.y); await sleep(100); r = await R(); ok(r.ph === 'curl', 'Skip curls Puff up');
+      await sleep(4000); ok(await pg.evaluate(() => !__bb.night.routine() && __bb.night.tick().puff.state === 'drift'), 'then Puff sleeps in its corner and the night runs');
+      await pg.evaluate(() => { const P = __bb.TUNE.puff; [P.inMs, P.keepMs, P.outMs] = __pt; }); await cdp.detach(); }
     await pg.evaluate(() => { window.__taps = 0; __bb.on('tap', () => __taps++); });
     await pg.mouse.click(195, 790); await sleep(1500); await shot('night');
     ok(await pg.evaluate(() => __taps) === 1, 'field tap reaches BB.night.tap');
@@ -165,21 +182,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     // back button (the Director, 22 Dec 2026): a tap only hints; holding ~0.8 s mid-night returns to pick with nothing counted
     await pg.evaluate(() => __bb.night.go('pick')); await sleep(200);
     const n0 = await pg.evaluate(() => { const s = __bb.save.get(); return JSON.stringify([s.nights, s.cal, s.farm && s.farm.rested]); });
-    // Breathe with Puff: one guided 4-7-8 cycle on a squeezed night (ts 0.2: in 0.8 s, hold 1.4 s, out 1.6 s); a hold counts and is no tap, a tap stays a tap
-    await pg.evaluate(() => { const n = Date.now(), ms = 120000; __bb.night.start({ms, now: n - (__bb.TUNE.puff.start * ms - 150), field: 'meadow', fence: 'picket'});
-      window.__pv = []; window.__pe = []; __bb.on('puff', e => __pe.push(e.state)); __bb.on('breath', () => __pe.push('breath')); }); await sleep(300);
-    const b0 = await pg.evaluate(() => [__bb.save.get().breaths, __bb.night.state().taps]), pp = await at(65, 150);
-    ok(await pg.evaluate(() => __bb.night.puffLive() && __bb.night.tick().puff.state === 'in'), 'set 1 starts: Puff breathes in, input read');
-    await pg.mouse.move(pp.x, pp.y); await pg.mouse.down(); await sleep(900);
-    ok(await pg.evaluate(() => { const q = __bb.night.tick().puff; return q.held && q.cue != null && q.count != null; }), 'holding: Puff held, cue word and count shown');
-    await shot('puff-hold'); await sleep(1500); await pg.mouse.up(); await sleep(400);
-    const b1 = await pg.evaluate(() => [__bb.save.get().breaths, __bb.night.state().taps]);
-    ok(b1[0] === b0[0] + 1, 'the held cycle counts one breath (' + b0[0] + ' -> ' + b1[0] + ')');
-    ok(b1[1] === b0[1], 'a breath hold fires no field tap');
-    ok(await pg.evaluate(() => ['in', 'hold', 'out', 'breath'].every(k => __pe.includes(k))), 'puff events for in, hold, out and the breath');
-    await click(30, 150); await sleep(200); ok((await pg.evaluate(() => __bb.night.state().taps)) === b1[1] + 1, 'a short tap in a set is still the field tap');
     await pg.evaluate(() => { const n = Date.now(); __bb.night.start({mins: 20, now: n - 0.6 * 1200000, field: 'meadow', fence: 'picket'}); }); await sleep(300);
-    ok(await pg.evaluate(() => !__bb.night.puffLive() && __bb.night.tick().puff.state === 'drift'), 'after p 0.55 Puff drifts hands-free');
+    ok(await pg.evaluate(() => !__bb.night.routine() && __bb.night.tick().puff.state === 'drift'), 'without the routine Puff sleeps in its corner');
     await pg.evaluate(() => { const n = Date.now(); __bb.night.start({mins: 20, now: n - 0.3 * 1200000, field: 'meadow', fence: 'picket'}); }); await sleep(600);
     const BKp = await pg.evaluate(() => __bb.ui.play.back()), bp = await at(BKp.x, BKp.y);
     await pg.mouse.click(bp.x, bp.y); await sleep(300); ok(/run|end/.test(await stage()), 'a tap on back only hints'); await shot('night-back-hint');

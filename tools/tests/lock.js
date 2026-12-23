@@ -23,6 +23,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await pg.screenshot({path: path.join(require('os').tmpdir(), 'lock-pick.png')});
     const PL = await pg.evaluate(() => __bb.ui.pick.lay()), m = await at(PL.moons[0].x, PL.moons[0].y); await pg.mouse.click(m.x, m.y); const g = await at(PL.go.x, PL.go.y); await pg.mouse.click(g.x, g.y);
     ok(await stage() === 'run', 'moon then sleep button starts the night'); await sleep(100);
+    const skip = async () => { const k = await at(115, 12); await pg.mouse.click(k.x, k.y); await pg.waitForFunction(() => !__bb.night.routine(), null, {timeout: 8000}); };   // Puff's routine: Skip
+    ok(await pg.evaluate(() => !!__bb.night.routine()), 'the night opens with Puff\'s routine'); await skip();
     ok((await pg.evaluate(() => __wl.held)) === 1, 'wake lock held during the night');
     await pg.waitForFunction(() => __bb.night.stage() === 'black', null, {timeout: 15000});
     const tb = Date.now(); await sleep(200);
@@ -46,7 +48,7 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     // resume after reload: mid-night comes back running (no title or pick); after the end it goes straight to black.
     // A 20 s night so a slow reload still lands mid-night (a 10 s night enters its ending at 5 s); waits are on conditions, not delays.
     await pg.goto(`http://localhost:${PORT}/index.html?t=20`); await pg.waitForFunction(() => __bb.night.stage() === 'pick');
-    { const PL = await pg.evaluate(() => __bb.ui.pick.lay()), m = await at(PL.moons[0].x, PL.moons[0].y); await pg.mouse.click(m.x, m.y); const g = await at(PL.go.x, PL.go.y); await pg.mouse.click(g.x, g.y); }
+    { const PL = await pg.evaluate(() => __bb.ui.pick.lay()), m = await at(PL.moons[0].x, PL.moons[0].y); await pg.mouse.click(m.x, m.y); const g = await at(PL.go.x, PL.go.y); await pg.mouse.click(g.x, g.y); await skip(); }
     await pg.waitForFunction(() => __bb.night.state() && __bb.night.state().el > 3500 && JSON.parse(localStorage.bb_save).run.p > 0.1);
     await pg.reload(); await pg.waitForFunction(() => window.__bb && __bb.night.state());
     ok(/run|end/.test(await stage()) && await pg.evaluate(() => __bb.night.state().el) > 3000, 'reload mid-night resumes the night');

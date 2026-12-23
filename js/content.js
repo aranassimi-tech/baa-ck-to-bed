@@ -135,14 +135,10 @@
         breath: {name: 'Breathe'},
         vol: {name: 'Sound', lv0: 'Off', lv1: 'Soft', lv2: 'Mid', lv3: 'Loud'}
       },
-      puff: {                             // Breathe with Puff (docs/sleep-play.md 3.8); V lists are optional variants of each cue
+      puff: {                             // Breathe with Puff, the bedtime routine (docs/puff-routine.md 4)
         name: 'Puff',
-        hint: 'Hold as Puff breathes in',
-        in: 'Breathe in...', hold: 'Hold...', out: 'And out...',
-        inV: ['Breathe in...', 'Soft breath in...', 'Sip the night...'],
-        holdV: ['Hold...', 'Rest there...', 'Stay snug...'],
-        outV: ['And out...', 'Let it go...', 'Sigh it out...'],
-        free: 'Or just listen and drift',
+        in: 'Breathe in', hold: 'Hold', out: 'Breathe out',
+        pad: 'Hold here', keep: 'Keep holding', letgo: 'Let go', skip: 'Skip', bye: 'Goodnight, Puff',
         toggle: 'Breathe with Puff',
         about: 'Slow 4-7-8 breaths for sleep',
         star: 'Puff sent a dream star'
