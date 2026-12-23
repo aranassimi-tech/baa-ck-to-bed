@@ -87,7 +87,7 @@ window.BB = window.BB || {};
     (B.CHANGES || []).forEach(c => { const h = document.createElement('b'); h.textContent = 'b' + c.b + '  ' + c.d; d.appendChild(h);
       c.items.forEach(t => { const p = document.createElement('p'); p.textContent = t; d.appendChild(p); }); });
     d.addEventListener('pointerdown', e => e.stopPropagation());
-    d.addEventListener('click', () => { d.classList.remove('on'); setTimeout(() => d.remove(), 600); });
+    const at = Date.now(); d.addEventListener('click', () => { if (Date.now() - at < 400) return; d.classList.remove('on'); setTimeout(() => d.remove(), 600); });
     document.body.appendChild(d); requestAnimationFrame(() => d.classList.add('on'));
   };
   U.logOpen = () => !!document.getElementById('log');
@@ -95,8 +95,8 @@ window.BB = window.BB || {};
   if (ver) { ver.addEventListener('pointerdown', e => e.stopPropagation()); ver.addEventListener('click', U.log); }
 
   let t0 = 0, out = 0, tapT = 0;
-  const TI = {x: 65, y: 112}, SHEEP = {x: 65, y: U.GROUND + 4};
-  const total = () => T.titleIn + T.titleYawn + T.titleWait;
+  const TI0 = {x: 65, y: 112}, TI = TI0, SHEEP = {x: 65, y: U.GROUND + 4};
+  const total = () => T.titleIn + T.titleYawn;   // the logo settles and yawns, then on to the main menu (docs/menu-declutter.md 1); a tap skips
   // yawn: the "aa" stretch to 1.9x over titleYawn, hold, then settle back to 1.15x
   function wide(el, s) {
     const a = s.search(/aa/i); if (a < 0) return () => 1;
@@ -105,8 +105,8 @@ window.BB = window.BB || {};
     return i => (i === a || i === a + 1) ? 1 + st : 1;
   }
   // the cozy logo on the hi-res layer: rounded cream letters, a soft brown outline, a warm drop; the "aa" yawns; a tap ripple after 2 s
-  function logo(u, s, el, ti, pop, wv, now) {
-    const c = u.ctx, K = U.COZY || {}, sz = 13, st = {size: sz, weight: 900}, w = wide(el, s), ws = s.split('').map((ch, i) => u.textW(ch, st) * w(i)), sp = 0.3;
+  function logo(u, s, el, ti, pop, wv, now, at0) {   // at0 {y, sz, gap}: the main menu's small settled logo (no tap prompt)
+    const TI = at0 ? {x: 65, y: at0.y} : TI0, c = u.ctx, K = U.COZY || {}, sz = at0 ? at0.sz : 13, st = {size: sz, weight: 900}, w = wide(el, s), ws = s.split('').map((ch, i) => u.textW(ch, st) * w(i)), sp = 0.3;
     let px = TI.x - (ws.reduce((a, b) => a + b, 0) + sp * (s.length - 1)) / 2;
     c.save(); c.globalAlpha = ti; c.translate(TI.x, TI.y); c.scale(pop, pop); c.translate(-TI.x, -TI.y);
     const at = s.split('').map((ch, i) => { const o = {ch, x: px + ws[i] / 2, y: TI.y + wv(i), k: w(i)}; px += ws[i] + sp; return o; });
@@ -115,19 +115,21 @@ window.BB = window.BB || {};
     each(0, {color: K.line || '#6b4430', out: K.line || '#6b4430'}); each(0, {color: K.cream || '#fff4e0'});
     c.restore();
     c.save(); c.globalAlpha = ti * Math.min(1, Math.max(0, (el - T.titleIn * 0.6) / 600));   // the tagline settles in after the logo
-    U.say(u, U.T('title.tag', 'Count sheep. Drift off.'), TI.x, TI.y + 13, {style: 'scene', size: 5.3, max: 120}); c.restore();
-    if (el > 2000 && !out) { const b = 0.5 + 0.5 * Math.sin((el - 2000) / 2400 * 2 * Math.PI - Math.PI / 2); c.save(); c.globalAlpha = 0.8 * (0.55 + 0.45 * b);
+    U.say(u, U.T('title.tag', 'Count sheep. Drift off.'), TI.x, TI.y + (at0 ? at0.gap : 13), {style: 'scene', size: 5.3, max: 120}); c.restore();
+    if (at0) return;
+    if (el > total() && !out) { const b = 0.5 + 0.5 * Math.sin((el - 2000) / 2400 * 2 * Math.PI - Math.PI / 2); c.save(); c.globalAlpha = 0.8 * (0.55 + 0.45 * b);
       U.say(u, U.T('title.tap', 'Tap to begin'), SHEEP.x, SHEEP.y - 16, {style: 'scene', size: 4.7, max: 110}); c.restore(); }
-    if (el > 2000 && !out) { const k = ((el - 2000) % 2400) / 2400, a = Math.sin(k * Math.PI);   // tour: a soft round tap ripple breathes under the sheep
+    if (el > total() && !out) { const k = ((el - 2000) % 2400) / 2400, a = Math.sin(k * Math.PI);   // tour: a soft round tap ripple breathes under the sheep
       c.globalAlpha = 0.6 * a; u.round(SHEEP.x - 8 - 5 * k, SHEEP.y + 2 - 2 - 1.5 * k, 16 + 10 * k, 4 + 3 * k, 4, null, [K.cream || '#fff4e0', 0.8]); c.globalAlpha = 1; }
   }
+  U.logo = (u, y, now, sz, gap) => logo(u, (B.TEXT && B.TEXT.title) || 'Baa-ck to Bed', 9e9, 1, 1, i => 1.2 * Math.sin(now / 420 - i * 0.6), now, {y, sz: sz || 13, gap: gap || 11});
   U.title = {
     enter(now) { t0 = now; out = 0; tapT = 0; },
     draw(x, now) {
       const el = now - t0;
       if (U.logOpen()) { t0 += now - (U.seen || now); U.seen = now; } else U.seen = 0;   // the title waits while the changelog is open
       if (!out && el > total()) out = now;
-      if (out && now - out > 500) { B.night.go('pick'); return; }
+      if (out && now - out > 500) { B.night.go('menu'); return; }
       if (B.art && B.art.draw) {
         const bob = Math.round(1.5 * Math.sin(el / 650)), sq = tapT ? Math.max(0, 1 - (now - tapT) / 400) : 0;   // the sleepy sheep bobs; a tap squashes it
         try { B.art.draw(x, {p: 0, dim: 1, drift: 0, stage: 'title', sheep: {x: SHEEP.x, y: SHEEP.y + bob + Math.round(2 * sq), frame: 0, curl: 1, wobble: Math.sin(el / 1300) * 0.5},

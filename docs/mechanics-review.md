@@ -1,5 +1,33 @@
 # Baa-ck to Bed: Game mechanics review
 
+## For the UI programmers: what the rules side gives you (Theo, 23 Dec 2026)
+The Director picked the recommended option of all four questions (final).
+- **Fix 1, morning:** `B.farm.morning(now)` is a peek and changes nothing. It returns:
+  - `{away s, sack wool (pending + this visit, x2 when rested), rested, bonus, welcome wool (0 if none), moons (cal.n 0-6), dream (new dream sheep since the last visit), dreamPct, due}`;
+  - `bonus` is `{kind 'min' | 'gold' | 'rest', n, step 0-6, rested, moons}` or null.
+
+  `B.farm.claimMorning(now)` applies it all (open, collect, the welcome, then the day's bonus) and returns `{sack, rested, away, welcome, bonus {kind, n} | null, dream}`.
+  - Rested means `nights > farm.seenNight`, the same test the sack uses; `open()` keeps it in `basket.rest` for the basket.
+  - The step comes from `cal.n`; `basket.step` stays in old saves, unused.
+  - The old `open()`, `collect()`, `basket()` and `openBasket()` still work.
+- **Fix 2 and 5, income:** `B.farm.income(now)` returns `{base (helpers' wool/s before bonuses), rate, tap, rush (multiplier), rows}`. Each row is `{id, n, pct}`; `pct` is a share, so 0.3 = +30%. The rows are:
+  - `flock` (dream sheep);
+  - `hats` (season hats, which are the rosettes);
+  - `badges` (with `floor: true` while the old-save floor applies);
+  - `lucky` (lucky dream sheep, `taps: true`: it multiplies taps only).
+- **Fix 3, helper cards:** `helpers()[i].gain(k)` gives the wool/s this buy adds, for `k` = 1, 10 or `'max'`, milestones included. `helpers()[i].next` is the next milestone level, as before.
+- **Fix 4, badges:** there are 23 badges now (`ach.own: []`), at `achK: 0.025`.
+  - Badges stay in `farm.ach`. The bonus is `max(farm.achFloor, 0.025 x badges that still count)`.
+  - `achFloor` is set once on load, from the old count x 0.01, so no save loses income.
+  - Several new badges at once raise one event: `'ach' {id (the first), ids [], n}`. The 8 s toast gap is UI work.
+- **Fix 5, festival:**
+  - `B.farm.questsAll(now)` returns the three quests plus the festival as a fourth: `{id: 'festival', season (its id), fest (season index), kind, n, goal, done, claimed, hat, pct}`. Claim it with `claimFestival()`.
+  - `festival()` now also returns `hat` (the keepsake kind: crown, sunhat, acorn or bobble) and `pct`.
+- **Fix 6, level and goal:**
+  - `B.farm.nextLevel()` returns `{lvl, xp, feat [names], helpers [ids]}`, or null at the top level.
+  - `goalEta()` adds `show`: `'clock'` (under 2 h), `'moons'` (1-30 nights) or null (draw only the bar). Remove the 99 cap in the UI.
+  - `B.farm.scarves()` returns 0 (scarves are cut); `save.caps` is kept.
+
 Gus (Game Designer), 23 Dec 2026. The Director: "Look the mechanics through! It feels like sometimes it dodint make sense!" and "Everything feels cluttery! Make it cleaner!"
 
 **Scope:** this doc covers rules and numbers. Uma owns layout in `docs/menu-declutter.md`; where a fix needs a screen change, it names what must be shown and leaves where to her.

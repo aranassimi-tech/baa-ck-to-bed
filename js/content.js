@@ -126,8 +126,11 @@
         bed: '{field} · {fence}',
         field: {meadow: 'Meadow', hilltop: 'Hilltop', pond: 'Pond'},
         fence: {picket: 'Picket', stone: 'Stone Wall', hedge: 'Hedge', log: 'Log Fence', moongate: 'Moon Gate'},
-        how: 'How long tonight?', min: '{m} min', custom: 'Custom', customTitle: 'Your own night', customOk: 'Snuggle in', hour: '1 hour', start: 'Sleep', startSub: '{m} min', farm: 'Farm', farmShut: 'Opens at 5 am', jar: 'Dream Jar', week: 'This week'
+        how: 'How long tonight?', min: '{m} min', custom: 'Custom', customTitle: 'Your own night', customOk: 'Snuggle in', hour: '1 hour', start: 'Sleep', startSub: '{m} min', startPuff: '{m} min · with Puff', farm: 'Farm', farmShut: 'Opens at 5 am', jar: 'Dream Jar', week: 'This week'
       },
+      menu: {game: 'Game', sleep: 'Sleep Mode', gameShut: 'Opens at 5 am', tours: 'Tours', log: 'News'},   // the main menu (docs/menu-declutter.md 2)
+      sleep: {title: 'Sleep Mode', puff: 'Puff'},
+      goal: {claim: 'Claim', get: 'Get it', ready: '{name} is ready'}, goals: {title: 'Goals'}, help: {more: 'Next x2 at level {n}'},   // the Game's goal ribbon and helper card (section 4)
       comfort: {
         title: 'Comfort',
         dim: {name: 'Dimmer', on: 'On', off: 'Off'},
@@ -146,27 +149,30 @@
       cal: {title: 'Moon week', sub: '{n} of 7 nights slept', full: 'A new star for your sky!'},
       jar: {title: 'Dream Jar', count: '{n} dream stars', locked: '???', how: 'Tap dream stars at night'},
       night: {first: 'Tap softly, if you like', back: 'Hold to go back'},
-      wake: {hold: 'Hold to wake', morning: 'Morning, sleepyhead!'},
+      wake: {hold: 'Hold to wake', morning: 'Good morning!'},
       farm: {
         rate: '+{n}/s', level: 'Farm level {n}', levelNext: 'Next level opens',
         quest: {
-          own: {tag: 'Flock', goal: 'Own {n} {helper}'},
-          milestone: {tag: 'Grow', goal: 'Get {helper} to {n}'},
+          own: {tag: 'Flock', goal: 'Own {n} {helpers}', goal1: 'Hire a {helper}'},
+          milestone: {tag: 'Grow', goal: 'Get {helper} to level {n}'},
           taps: {tag: 'Taps', goal: 'Tap {n} times'},
           combo: {tag: 'Combo', goal: 'Reach a {n} tap combo'},
-          crits: {tag: 'Fluff', goal: 'Get {n} super fluffs'},
-          gold: {tag: 'Gold', goal: 'Catch {n} gold sheep'},
-          flies: {tag: 'Flies', goal: 'Catch {n} fireflies'},
-          upgrades: {tag: 'Ups', goal: 'Buy {n} upgrades'},
+          crits: {tag: 'Fluff', goal: 'Get {n} super fluffs', goal1: 'Get a super fluff'},
+          gold: {tag: 'Gold', goal: 'Catch {n} golden sheep', goal1: 'Catch a golden sheep'},
+          flies: {tag: 'Flies', goal: 'Catch {n} flying bugs', goal1: 'Catch a flying bug'},
+          upgrades: {tag: 'Ups', goal: 'Buy {n} upgrades', goal1: 'Buy an upgrade'},
           earn: {tag: 'Wool', goal: 'Earn {n} wool'},
           rate: {tag: 'Speed', goal: 'Reach {n} wool/s'},
           sack: {tag: 'Sack', goal: 'Open the morning sack'},
           basket: {tag: 'Basket', goal: 'Open the daily basket'},
-          reward: '+{n} wool', claim: 'Claim'
+          reward: '+{n} wool', claim: 'Claim',
+          festival: {lambs: 'Own {n} Wee Lambs', fair: 'Reach a x3 combo {n} times', harvest: 'Earn {n} wool', snow: 'Catch {n} flying bugs'},
+          hat: '{hat}: +10% wool for good'
         },
-        season: {tag: {spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter'}, left: '{n} days left'},
+        season: {tag: {spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter'}, left: '{n} days left', last: 'Last day'},
         combo: 'x{n}', crit: 'Super fluff!', goal: 'Next prize: {name}', goalReady: '{name} is ready!',
-        income: {title: 'Wool income', flock: 'Dream flock', rested: 'Well rested', rosettes: 'Rosettes'},
+        income: {title: 'Wool income', flock: 'Dream flock', rested: 'Well rested', rosettes: 'Rosettes', sheep: 'Dream sheep', hats: 'Season hats', badges: 'Badges', lucky: 'Lucky dream sheep', taps: 'taps'},
+        helper2: {x2: 'x2 at {n}'},
         helper: {
           lamb: {desc: 'Nibbles and fluffs'},
           dog: {desc: 'Herds wool your way'},
@@ -201,20 +207,22 @@
         }
       },
       tab: {helpers: 'Helpers', upgrades: 'Upgrades', prizes: 'Prizes', badges: 'Badges'},
-      sack: {title: 'Morning wool!', away: 'Away for {h:mm}', rested: 'Well rested x2', tap: 'Tap to collect'},
+      sack: {title: 'Morning wool!', away: 'Away {h}', rested: 'Well rested x2', tap: 'Tap to collect'},
+      morning: {title: 'Good morning!', bonus: 'Daily bonus', dream: 'New dream sheep', rule: 'A finished night gives a dream sheep\nand a double sack', collect: 'Collect'},
       basket: {title: 'Daily basket', day: 'Day {n} of 7', slept: 'You slept, so extra wool!', notslept: 'Sleep tonight for more'},
       toast: {
         vol: 'Sound: {lv}',
         const: 'New stars: {name}',
-        badge: {title: '{name}', sub: 'Badge earned!'},
+        badge: {title: '{name}', sub: 'Badge earned!'}, badges: {title: '{n} new badges', sub: 'Each adds a little wool'},
         level: {title: 'Farm level {n}!', sub: '{feature} unlocked'},
         milestone: '{helper}: x2 wool!',
         prize: {title: '{name}', sub: 'Now in your bed tonight'},
         season: {title: '{season} is here!', sub: 'New festival'},
         gold: {bag: 'Lucky bag!', rush: 'Wool rush!', frenzy: 'Tap frenzy!'},
-        shut: 'Shh, the farm sleeps'
+        shut: 'Shh, the farm sleeps', gameShut: 'The Game is asleep', tours: 'Tips will show again'
       },
       tour: {
+        menu: 'Start with Sleep Mode tonight',
         pick: {moon: 'Pick a moon, then Sleep', bed: 'Swipe for a new field', farm: 'Your farm wakes by day'},
         farm: {
           tap: 'Tap the sheep for wool!\nEvery tap counts',

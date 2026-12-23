@@ -1,9 +1,10 @@
-// Baa-ck to Bed: ui/farm.js, the v2.1 farm main screen (spec 11, Uma's docs/cozy-ui.md 5). Programmer B. Stage 'farm', opened only from pick.
+// Baa-ck to Bed: ui/farm.js, the Game screen (spec 11; Uma's docs/cozy-ui.md 5 and docs/menu-declutter.md 4). Programmer B. Stage 'farm', opened from the menu.
 // The pixel scene (sky, field, flock, barn, helpers, golden sheep, burst confetti) stays on #c; every UI part draws on the hi-res layer BB.ui2
 // in the same logical px (1 = 3 phone px): stickers, numbers, bars, badges, pops, tufts, flying wool, stamps, toasts, cards and tour rings.
-// Zones (logical px): HUD row 1 0-23 (back moon, wool pill with wool/s, level star + XP ring), row 2 25-42 (three quest rings, season chip,
-// combo meter only while tapping), field 43-130, goal bar 131-148, panel 151-243 (open on arrival, Helpers), tab bar 245-267 (helpers,
-// upgrades, prizes, badges). Tapping the active tab collapses the panel: the goal bar drops to 225 and the field fills the screen.
+// Zones (logical px, menu-declutter 4.3): HUD 0-21 (back to the menu, wool pill, level star with XP ring and a new-badge dot), goal ribbon
+// 24-41 (claim > prize > nearest quest; tap = the Goals sheet; toasts slide over it), field 43-148 (combo pill top-right while tapping),
+// panel 150-245 (open on arrival, Helpers), tab bar 246-267 (helpers, upgrades, prizes). Tapping the active tab collapses the panel.
+// Badges live in the level sheet (tap the star); season, festival and the three quests in the Goals sheet.
 // U.FK is the shared sticker kit for ui/farmtabs.js. Icons are BB.ui2.icons (Mira, js/icons.js), names as in docs/cozy-ui.md 6.
 // Pointer: main.js routes pointerdown -> tap(p, now, id), pointermove -> move, pointerup -> up. Field and HUD act on down (multi-touch);
 // the panel acts on up when the finger did not drag (a drag scrolls it). U.farm.at(key) gives a drawn target's centre (tests).
@@ -70,19 +71,18 @@
     gold: 'questCatch', flies: (B.farm.dayPhase(Date.now()).part === 'night' ? 'firefly' : 'butterfly'), earn: 'questEarn', rate: 'questEarn', sack: 'woolSack', basket: 'basket'}[k] || 'questTap'; };
   const FID = {golden: 'goldSheep', upgrades: 'shears', basket: 'basket', festival: 'rosette'};
   // ---- layout (logical px) ----
-  const HUD = {back: {x: 2, y: 3, w: 19, h: 19, cx: 11.3, cy: 12.7, r: 8.7}, wool: {x: 23.3, y: 4, w: 82.7, h: 18.7}, level: {x: 109, y: 3.5, w: 19.5, h: 19.5, cx: 118.7, cy: 13.3, r: 8.8},
-    quest: [0, 1, 2].map(i => ({cx: 11.3 + i * 19.3, cy: 33.3, r: 8, x: 2.8 + i * 19.3, y: 24.8, w: 17, h: 17})), season: {cx: 69.3, cy: 33.3, r: 8, x: 60.8, y: 24.8, w: 17, h: 17},
-    combo: {x: 86.5, y: 27.3, w: 39, h: 12.7}, yarn: {x: 33.3, y: 13.3}};
-  const TABS = ['helpers', 'upgrades', 'prizes', 'badges'], TICO = {helpers: 'tabHelpers', upgrades: 'tabUpgrades', prizes: 'tabPrizes', badges: 'tabBadges'};
-  const G0 = {x: 4, y: 130.4, w: 122, h: 18.7}, PN = {x: 2.7, y: 151.3, w: 124.7, h: 91.3}, TB = {y: 244.7};
-  const Z = op => ({field: {y0: 43, y1: op ? 130 : 223}, goal: Object.assign({}, G0, {y: op ? G0.y : 224.6}), panel: PN,
-    tabs: TABS.map((id, i) => ({id, x: i * 32.5, y: TB.y, w: 32.5, h: B.H - TB.y}))});
+  const HUD = {back: {x: 2, y: 3, w: 18, h: 18, cx: 11, cy: 12, r: 9}, wool: {x: 24, y: 3.5, w: 82, h: 17}, level: {x: 110, y: 3, w: 18, h: 18, cx: 119, cy: 12, r: 9},
+    ribbon: {x: 8, y: 24, w: 114, h: 17}, combo: {x: 86, y: 41.5, w: 36, h: 11}, yarn: {x: 34, y: 12}};
+  const TABS = ['helpers', 'upgrades', 'prizes'], TICO = {helpers: 'tabHelpers', upgrades: 'tabUpgrades', prizes: 'tabPrizes'};
+  const PN = {x: 2.7, y: 150, w: 124.7, h: 95}, TB = {y: 246}, TW = B.W / TABS.length;
+  const Z = op => ({field: {y0: 43, y1: op ? 148 : 245}, goal: HUD.ribbon, panel: PN,
+    tabs: TABS.map((id, i) => ({id, x: i * TW, y: TB.y, w: TW, h: B.H - TB.y}))});
   const AL = (v21() && FA().L) || {}, SPOT = (AL.field && AL.field.spots) || null;
   const inR = (p, r, pad) => { pad = pad || 0; return p.x >= r.x - pad && p.x < r.x + r.w + pad && p.y >= r.y - pad && p.y < r.y + r.h + pad; };
   const hit = (p, r) => { const py = Math.max(0, (17 - r.h) / 2), px = Math.max(0, (17 - r.w) / 2); return p.x >= r.x - px && p.x < r.x + r.w + px && p.y >= r.y - py && p.y < r.y + r.h + py; };   // >= 51 phone px
   // ---- state ----
   let t0 = 0, open = true, tab = 'helpers', scr = {}, maxS = {}, drag = null, pops = [], tufts = [], flies = [], sq = {}, ring0 = null, bursts = [], toasts = [];
-  let shown = 0, bump = 0, poof = {}, roll = null, modal = null, queue = [], taps = 0, goalT = 0, lastPart = '', PA = null, lastTap = 0, runT = 0, AT = {};
+  let walkers = [], shown = 0, bump = 0, poof = {}, roll = null, modal = null, queue = [], taps = 0, goalT = 0, lastPart = '', PA = null, lastTap = 0, runT = 0, AT = {}, mdrag = null, RB = null;
   const seen = id => { const s = fs(); if (!s) return; if ((s.tours || []).indexOf(id) < 0) { s.tours = (s.tours || []).concat(id); B.save.set({farm: s}); } };
   function pop(x, y, s, o) { o = o || {}; const now = Date.now();
     if (o.n != null) { const q = pops.find(p => p.v != null && !p.crit === !o.crit && now - p.t0 < 250 && Math.abs(p.x - x) < 20 && Math.abs(p.y - y) < 20);   // taps within 250 ms: one rising number
@@ -91,7 +91,12 @@
     pops.push({x: x + (near ? (near % 2 ? 7 : -7) : 0), y: y - 5 * Math.min(2, near), s, t: now, t0: now, v: o.n, crit: !!o.crit, k: o.k || 2, col: o.col, dx: Math.random() * 6 - 3});
     const M = (F21.pops && F21.pops.max) || 8; while (pops.length > M) pops.shift(); }
   function burst(kind, o) { bursts.push(Object.assign({kind, t: Date.now(), x: 65, y: 80}, o || {})); if (bursts.length > 3) bursts.shift(); }
-  function toast(s, sub, icon) { if (s) toasts.push({s: String(s), sub: sub || '', icon: icon || null, t: 0}); }   // queued, one at a time
+  function toast(s, sub, icon, key, n) { if (!s) return; const L = toasts[toasts.length - 1];   // fix 4: one every 8 s; queued badges merge into "3 new badges"
+    if (key && L && !L.t && L.key === key) { L.n += n || 1; const tt = TX2('toast.badges', '{n} new badges\nEach adds a little wool', {n: L.n}); L.s = tt[0]; L.sub = tt[1]; L.icon = icon || L.icon; return; }
+    toasts.push({s: String(s), sub: sub || '', icon: icon || null, t: 0, key: key || null, n: n || 1}); }
+  let toastT = -1e9; const TGAP = 8000, TM = 2500;
+  function tPhase(now) { const o = toasts[0]; if (!o || !o.t) return {ta: 0, ra: 1}; const k = now - o.t;   // the ribbon fades out, then the toast in; at the end the reverse
+    return k < 150 ? {ta: 0, ra: 1 - k / 150} : k < 300 ? {ta: (k - 150) / 150, ra: 0} : k < TM - 300 ? {ta: 1, ra: 0} : k < TM - 150 ? {ta: (TM - 150 - k) / 150, ra: 0} : {ta: 0, ra: Math.min(1, (k - TM + 150) / 150)}; }   // queued, one at a time
   function flyFrom(x, y, n) { const now = Date.now(); n = n || 1; for (let i = 0; i < n; i++) flies.push({x: x + (n > 1 ? Math.random() * 16 - 8 : 0), y: y + (n > 1 ? Math.random() * 6 - 3 : 0), t: now + i * (n > 1 ? 60 : 0), d: n > 1 ? 750 : 450}); }
   function setTab(id, force) { if (!force && id === tab && open) { open = false; return; } tab = id; open = true; seen('tab:' + id); }
   const FK = U.FK = {pal, stk, disc, bar, ring, t, ic, hasIc, alpha, scl, pill, pScale, juice, starNum, badge, T, TX, TX2, fit, wrap, f, fmt, fmtR, inR, hit, HID, SID, KID, QID, FID, mode: 1, seen, pop, burst, toast, flyFrom,
@@ -186,32 +191,35 @@
   // scene words: cream with a brown outline over the sky and field
   const sceneT = (s, X, Y, sz, mw, o) => fit(s, X, Y, sz, mw || 120, P0 === NIGHT ? NIGHT.ink : DAY.cream, 'center', Object.assign({out: P0 === NIGHT ? NIGHT.cream : DAY.line, weight: 900}, o || {}));
   const QDEF = {own: 'Flock', milestone: 'Grow', taps: 'Taps', combo: 'Combo', crits: 'Fluff', gold: 'Gold', flies: 'Flies', upgrades: 'Ups', earn: 'Wool', rate: 'Speed', sack: 'Sack', basket: 'Basket'};
-  const QGOAL = {own: 'Own {n} {helper}', milestone: 'Get {helper} to {n}', taps: 'Tap {n} times', combo: 'Reach a {n} tap combo', crits: 'Get {n} super fluffs', gold: 'Catch {n} gold sheep',
-    flies: 'Catch {n} fireflies', upgrades: 'Buy {n} upgrades', earn: 'Earn {n} wool', rate: 'Reach {n} wool/s', sack: 'Open the morning sack', basket: 'Open the daily basket'};
+  const QGOAL = {own: 'Own {n} {helpers}', milestone: 'Get {helper} to level {n}', taps: 'Tap {n} times', combo: 'Reach a {n} tap combo', crits: 'Get {n} super fluffs', gold: 'Catch {n} golden sheep',
+    flies: 'Catch {n} flying bugs', upgrades: 'Buy {n} upgrades', earn: 'Earn {n} wool', rate: 'Reach {n} wool/s', sack: 'Open the morning sack', basket: 'Open the daily basket'};
   const qk = id => String(id || '').split(':'), qTag = id => { const k = qk(id)[0]; return TX('farm.quest.' + k + '.tag', QDEF[k] || k); };
-  const qGoal = q => { const k = qk(q.id); return TX('farm.quest.' + k[0] + '.goal', QGOAL[k[0]] || '', {n: fmt(k[0] === 'combo' && q.h ? q.h : q.goal || 0), helper: HN(k[1] || 'lamb')}); };
+  const PL = n => /[^aeiou]y$/.test(n) ? n.slice(0, -1) + 'ies' : /(s|sh|ch|x)$/.test(n) ? n + 'es' : n + 's';   // Wee Lamb -> Wee Lambs, Wool Collie -> Wool Collies
+  const qGoal = q => { const k = qk(q.id), id = k[0], hp = typeof q.h === 'string' ? q.h : k[1] || 'lamb', hn = HN(hp);
+    if (id === 'festival') return TX('farm.quest.festival.' + q.kind, FWORD[q.kind] || '', {n: fmt(q.goal || 0)});
+    const n = id === 'combo' && q.h ? q.h : id === 'milestone' ? (F21.milestones || [])[(q.goal || 1) - 1] || q.goal : q.goal || 0;
+    if (n === 1 && SING[id]) return TX('farm.quest.' + id + '.goal1', SING[id], {helper: hn});
+    return TX('farm.quest.' + id + '.goal', QGOAL[id] || '', {n: fmt(n), helper: hn, helpers: n === 1 ? hn : PL(hn)}); };
+  const FWORD = {lambs: 'Own {n} Wee Lambs', fair: 'Reach a x3 combo {n} times', harvest: 'Earn {n} wool', snow: 'Catch {n} flying bugs'};
+  const SING = {own: 'Hire a {helper}', crits: 'Get a super fluff', gold: 'Catch a golden sheep', flies: 'Catch a flying bug', upgrades: 'Buy an upgrade'};
+  const daysT = s => { const n = s.daysLeft != null ? s.daysLeft : Math.max(0, 7 - (s.day || 1)); return n > 0 ? TX('farm.season.left', '{n} days left', {n}) : TX('farm.season.last', 'Last day'); };
   const SDEF = {spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter'};
-  const FNAME = k => k === 'golden' ? TX('farm.feat.golden', 'Gold sheep') : k === 'basket' ? TX('basket.title', 'Daily basket') : k === 'festival' ? TX('farm.feat.festival', 'Festivals') : k === 'upgrades' ? TX('tab.upgrades', 'Upgrades') : HN(k);
+  const FNAME = k => k === 'golden' ? TX('farm.feat.golden', 'Golden sheep') : k === 'basket' ? TX('basket.title', 'Daily basket') : k === 'festival' ? TX('farm.feat.festival', 'Festivals') : k === 'upgrades' ? TX('tab.upgrades', 'Upgrades') : HN(k);
   // ---- HUD (ui2) ----
   function hud(now) {
-    const P = P0, H = HUD, b = H.back; juice('back', b.cx, b.cy, now, () => { disc(b.cx, b.cy, b.r, P.night, {line: P.line}); ic('moonBack', b.cx, b.cy, 11); }, 2 * b.r);
+    const P = P0, H = HUD, b = H.back; juice('back', b.cx, b.cy, now, () => { disc(b.cx, b.cy, b.r, P.cream); ic('chevL', b.cx - 0.5, b.cy, 9); }, 2 * b.r);   // back to the menu
     const w = H.wool, s = 1 + 0.08 * Math.max(0, 1 - (now - bump) / 120), cy = w.y + w.h / 2;
     juice('wool', w.x + w.w / 2, cy, now, () => { stk(w.x, w.y, w.w, w.h, w.h / 2, P.cream, {hi: true}); scl(H.yarn.x, H.yarn.y, s, () => ic('yarn', H.yarn.x, H.yarn.y, 11.3));
       fit(fmt(shown), w.x + 19.4, cy - 2.2, 9.5, w.w - 24, P.ink, 'left', {weight: 900}); fit(TX('farm.rate', '+{n}/s', {n: fmtR(f('rate', 0))}), w.x + 19.4, cy + 5, 5, w.w - 24, P.rate, 'left'); }, w.w, w.h);
     const L = H.level, lv = f('level', 1), xp = f('xp', {xp: 0, at: 0, next: null}), xk = xp.next ? (xp.xp - xp.at) / Math.max(1, xp.next - xp.at) : 1;
     juice('level', L.cx, L.cy, now, () => { disc(L.cx, L.cy, L.r, P.cream); ring(L.cx, L.cy, L.r - 1.3, xk, P.leaf, 1.2); ic('levelStar', L.cx, L.cy, 12); starNum(lv, L.cx, L.cy + 0.5, 5); }, 2 * L.r);
-    const qs = f('quests', []);
-    H.quest.forEach((r, i) => { const q = qs[i]; if (!q) return; const dn = !!q.done, by = dn ? -Math.abs(Math.sin(now / 260 + i)) * 1.2 : 0;
-      juice('q' + i, r.cx, r.cy, now, () => { disc(r.cx, r.cy + by, r.r, dn ? P.butter : P.cream, {sh: 1}); ring(r.cx, r.cy + by, r.r - 1.2, dn ? 1 : (q.n || 0) / Math.max(1, q.goal || 1), dn ? P.butterSh : P.leaf, 1.2);
-        ic(QID(q.h ? q.id + ":" + q.h : q.id), r.cx, r.cy + by, 9.5, dn ? 'on' : 'off'); }, 2 * r.r); sceneT(qTag(q.id), r.cx, r.cy + 10.6, 4.7, 18.6); AT['quest:' + i] = {x: r.cx, y: r.cy}; });
-    const se = H.season, sn = f('season', {id: 'spring'}, now), fe = f('festival', null, now);
-    juice('season', se.cx, se.cy, now, () => { disc(se.cx, se.cy, se.r, P.cream, {sh: 1}); ic(SID(sn.id), se.cx, se.cy, 10); }, 2 * se.r); badge('season', se.cx + 6, se.cy - 6, fe && fe.done && !fe.claimed ? 1 : 0, now);
-    sceneT(TX('farm.season.tag.' + sn.id, SDEF[sn.id] || sn.id), se.cx, se.cy + 10.6, 4.7, 22);
+    if (newBadges() > 0) disc(L.cx + 6.6, L.cy - 6.6, 2.3, P.red, {sh: 0.4, line: DAY.cream, lw: 0.5});   // 4.1 #3: a new badge (no count)
+    AT.back = {x: b.cx, y: b.cy}; AT.level = {x: L.cx, y: L.cy}; AT.wool = {x: w.x + w.w / 2, y: cy};
     // combo meter: slides in with the first tap of a run, slides out 1.5 s after the last
     const c = f('combo', {n: 0, mul: 1, tier: 0}, now), q = now - lastTap;
     if (lastTap && q < 1750 && (c.n || 0) > 0) { const kin = cl((now - runT) / 160), kout = q > 1500 ? 1 - (q - 1500) / 250 : 1, k = Math.min(kin, kout), e = 1 - (1 - k) * (1 - k), cb = H.combo, dx = (1 - e) * 44;
-      alpha(k, () => { stk(cb.x + dx, cb.y, cb.w, cb.h, cb.h / 2, P.cream, {sh: 1}); bar(cb.x + dx + 4, cb.y + cb.h / 2 - 2, 17, 4, (c.n || 0) / ((F21.combo && F21.combo.max) || 50), P.berry);
-        fit(TX('farm.combo', 'x{n}', {n: (Math.round((c.mul || 1) * 10) / 10).toFixed(1)}), cb.x + dx + 23, cb.y + cb.h / 2, 5.8, 14, P.x2, 'left', {weight: 900}); }); }
+      alpha(k, () => { stk(cb.x + dx, cb.y, cb.w, cb.h, cb.h / 2, P.cream, {sh: 1}); bar(cb.x + dx + 3.5, cb.y + cb.h / 2 - 1.8, 15, 3.6, (c.n || 0) / ((F21.combo && F21.combo.max) || 50), P.berry);
+        fit(TX('farm.combo', 'x{n}', {n: (Math.round((c.mul || 1) * 10) / 10).toFixed(1)}), cb.x + dx + 20.5, cb.y + cb.h / 2, 5.3, 14, P.x2, 'left', {weight: 900}); }); }
     const bo = f('boosts', {rush: 0, frenzy: 0}, now), G = F21.gold || {};
     if (bo.rush > 0 || bo.frenzy > 0) { const k = bo.rush > 0 ? bo.rush / ((G.rushS || 30) * 1000) : bo.frenzy / ((G.frenzyS || 10) * 1000);
       disc(11, 54, 7, P.cream, {sh: 1}); ring(11, 54, 6, k, P.butterSh, 1.2); ic(bo.rush > 0 ? 'rate' : 'questTap', 11, 54, 8); }
@@ -219,33 +227,57 @@
   const etaS = s => { s = Math.ceil(s); if (s < 3600) return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); const m = Math.round(s / 60); return Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; };
   function clockIc(x, y, sz, P) { if (hasIc('clock')) return ic('clock', x, y, sz); const u = u2(), r = sz * 0.42; u.circle(x, y, r, P.cream, [P.ink, 0.5]);
     u.round(x - 0.25, y - r * 0.7, 0.5, r * 0.75, 0.25, P.ink, null); u.round(x - 0.25, y - 0.25, r * 0.55, 0.5, 0.25, P.ink, null); }
-  function etaTag(e, X, Y, P) {              // right-aligned at X: [icon] text; returns its width
-    const play = e.s <= 7200, s = play ? etaS(e.s) : String(Math.min(99, e.nights)), w = u2().textW(s, {size: 4.3, weight: 900});
+  function etaTag(e, X, Y, P) {              // right-aligned at X: [icon] text; returns its width; e.show 'clock' | 'moons' | null (bar only)
+    const sh = e.show !== undefined ? e.show : e.s <= 7200 ? 'clock' : 'moons'; if (!sh) return 0; const play = sh === 'clock', s = play ? etaS(e.s) : String(e.nights), w = u2().textW(s, {size: 4.3, weight: 900});
     t(s, X, Y, 4.3, P.inkSoft, 'right', {weight: 900}); const ix = X - w - 3; if (play) clockIc(ix, Y, 5, P); else ic('moon', ix, Y, 5.4); return w + 7; }
   function rerollIc(x, y, sz, col) { if (hasIc('reroll')) return ic('reroll', x, y, sz); const c = u2().ctx, r = sz * 0.34;
     c.save(); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = sz * 0.11; c.lineCap = 'round';
     [0, Math.PI].forEach(o => { c.beginPath(); c.arc(x, y, r, o + 0.35, o + 2.6); c.stroke(); const ax = x + r * Math.cos(o + 2.6), ay = y + r * Math.sin(o + 2.6), d = sz * 0.16;
       c.beginPath(); c.moveTo(ax + d * Math.cos(o + 2.6 - 0.9), ay + d * Math.sin(o + 2.6 - 0.9)); c.lineTo(ax - d * Math.cos(o + 2.6 + 0.9) * 0.2, ay + d * 1.1 * Math.sin(o + 1.0)); c.lineTo(ax - d * Math.cos(o + 2.6), ay - d * Math.sin(o + 2.6)); c.closePath(); c.fill(); });
     c.restore(); }
-  // ---- goal bar: the next Sleep Mode prize (gift, its name, bar, price); wiggles once affordable ----
-  function goalBar(now, z) {
-    const r = z.goal, g = f('goal', null), P = P0; if (!g) return;
-    const can = (g.share || 0) >= 1, wg = can ? Math.sin(now / 90) * 0.12 * (Math.sin(now / 700) > 0.3 ? 1 : 0) : 0, cy = r.y + r.h / 2, nm = T('prizes', g.id) || g.id;
-    stk(r.x, r.y, r.w, r.h, 8, P.cream, {hi: true}); const c = u2().ctx;
-    juice('goal', r.x + 9.3, cy, now, () => { disc(r.x + 9.3, cy, 6.6, P.rose, {sh: 0}); c.save(); c.translate(r.x + 9.3, cy); c.rotate(wg); ic('gift', 0, 0, 9.5); c.restore(); }, 14);
-    const eta = can ? null : f('goalEta', null, now), ew = eta ? etaTag(eta, r.x + 88.5, r.y + 5.6, P) : 0;   // 12.4 a clock (play time) or a moon (nights of sleep)
-    fit(can ? TX('farm.goalReady', '{name} is ready!', {name: nm}) : TX('farm.goal', 'Next prize: {name}', {name: nm}), r.x + 18.7, r.y + 5.6, 5, 70 - ew, can ? P.x2 : P.ink, 'left');
-    bar(r.x + 18.7, r.y + 10.4, 66, 4.7, g.share, P.leaf); if (can) alpha(0.35 + 0.3 * Math.sin(now / 300), () => u2().round(r.x + 20, r.y + 11, 63, 1.4, 0.7, '#fffaf0'));
-    ic('yarn', r.x + 93, cy, 6.7); fit(fmt(g.cost), r.x + 97.8, cy, 6, r.w - 99, P.ink, 'left', {weight: 900}); AT.goal = {x: r.x + 9.3, y: cy};
+  // ---- goal ribbon (menu-declutter 4.2): one goal at a time. 1 a finished quest (Claim), 2 a prize you can buy (Get it), 3 the nearest quest ----
+  const newBadges = () => { const b = U.farmTabs.badges; return b && b.badge ? b.badge() || 0 : 0; };
+  const qRatio = (q, now) => q.id === 'combo' && q.h ? (q.done ? 1 : Math.min(q.h, f('combo', {n: 0}, now).n) / q.h) : (q.n || 0) / Math.max(1, q.goal || 1);
+  const qProg = (q, now) => q.id === 'combo' && q.h ? (q.done ? q.h : Math.min(q.h, f('combo', {n: 0}, now).n)) + '/' + q.h : fmt(Math.min(q.n || 0, q.goal || 0)) + '/' + fmt(q.goal || 0);
+  const qName = q => qGoal(q);   // mechanics fix 6: the label names the thing ("Own 5 Wee Lambs")
+  const qIcon = q => q.id === 'festival' ? 'rosette' : QID(q.h ? q.id + ':' + q.h : q.id);
+  const qAll = now => f('questsAll', null, now) || f('quests', []);   // the three quests and the season's festival as a fourth (fix 5)
+  function ribbonPick(now) {
+    const qs = qAll(now).filter(q => !q.claimed), di = qs.findIndex(q => q.done); if (di >= 0) return {kind: 'claim', i: di, q: qs[di]};
+    const pz = f('prizes', []).find(o => o.can); if (pz) return {kind: 'get', p: pz};
+    let bi = -1, bk = -1; qs.forEach((q, i) => { const k = qRatio(q, now); if (k > bk) { bk = k; bi = i; } }); if (bi >= 0) return {kind: 'quest', i: bi, q: qs[bi]};
+    const g = f('goal', null); return g ? {kind: 'prize', g} : null; }
+  function ribbon(now, z) {
+    const r = z.goal, P = P0, o = RB = ribbonPick(now), ra = tPhase(now).ra; if (!o) return; if (ra <= 0) { RB.btn = null; return; } const c0 = u2().ctx, a0 = c0.globalAlpha; c0.globalAlpha = a0 * ra; const cy = r.y + r.h / 2, ix = r.x + 8.5, tx = r.x + 17, bw = 34, bx = r.x + r.w - bw - 3, by = cy - 5.5;
+    juice('ribbon', r.x + r.w / 2, cy, now, () => stk(r.x, r.y, r.w, r.h, r.h / 2, P.cream, {hi: true}), r.w, r.h);
+    const icon = o.kind === 'claim' || o.kind === 'quest' ? qIcon(o.q) : 'gift', dn = o.kind === 'claim' || o.kind === 'get';
+    disc(ix, cy, 6.5, o.kind === 'get' || o.kind === 'prize' ? P.rose : dn ? P.butter : P.creamSh, {sh: 0}); ic(icon, ix, cy, 9.5);
+    const nm = o.p ? T('prizes', o.p.id) || o.p.id : o.g ? T('prizes', o.g.id) || o.g.id : '';
+    const tl = o.kind === 'get' ? TX('goal.ready', '{name} is ready', {name: nm}) : o.kind === 'prize' ? TX('farm.goal', 'Next prize: {name}', {name: nm}) : qName(o.q);
+    fit(tl, tx, cy - 2.6, 5, (o.kind === 'quest' || o.kind === 'prize' ? bx + bw : bx) - tx - 3, P.ink, 'left', {weight: 800});
+    const k = o.kind === 'get' ? 1 : o.kind === 'prize' ? o.g.share : o.kind === 'claim' ? 1 : qRatio(o.q, now); bar(tx, cy + 2.4, 50, 4, k, o.kind === 'get' || o.kind === 'prize' ? P.leaf : P.leaf);
+    if (dn) { const id = 'rb', s = pScale(id, now), lb = o.kind === 'claim' ? TX('goal.claim', 'Claim') : TX('goal.get', 'Get it');
+      juice(id, bx + bw / 2, cy, now, () => { const tc = pill(bx, by, bw, 11, o.kind === 'claim' ? 'claim' : 'buy', s); fit(lb, bx + bw / 2, cy + (s < 1 ? 0.7 : 0), 5.3, bw - 5, tc, 'center', {weight: 900, out: o.kind === 'get' ? P.leafSh : null}); }, bw, 11);
+      AT.ribbonBtn = {x: bx + bw / 2, y: cy}; }
+    else if (o.kind === 'quest') fit(qProg(o.q, now), r.x + r.w - 5, cy + 3.4, 4.6, bw - 10, P.inkSoft, 'right', {weight: 900});
+    else { ic('yarn', bx + 9, cy + 3.6, 5.5); fit(fmt(o.g.cost), bx + 13, cy + 3.6, 4.6, bw - 13, P.ink, 'left', {weight: 900}); }
+    RB.btn = dn && ra >= 1 ? {x: bx, y: by, w: bw, h: 11} : null; AT.ribbon = {x: r.x + 40, y: cy}; AT.goal = AT.ribbon; c0.globalAlpha = a0;
   }
+  function ribbonTap(p, now) {
+    const o = RB; doPress('ribbon', now);
+    if (o && o.btn && hit(p, o.btn)) { doPress('rb', now);
+      if (o.kind === 'claim' && o.q.id === 'festival') { if (f('claimFestival', 0, now)) { burst('festival', {x: 65, y: 60, stamp: 'rosette'}); pop(o.btn.x + 17, 55, '+10%', {k: 2, col: P0.butter}); } return; }
+      if (o.kind === 'claim') { const n = f('claimQuest', 0, o.i, now); if (n) { const cx = o.btn.x + o.btn.w / 2, cy = o.btn.y + 5; flyFrom(cx, cy, 6); pop(cx, cy + 14, '+' + fmt(n), {k: 2}); burst('quest', {x: cx, y: cy + 20}); } seen('t:quest'); return; }
+      if (o.kind === 'get') { seen('t:goal'); setTab('prizes', true); const pr = U.farmTabs.prizes; if (pr && pr.scrollTo) scr.prizes = pr.scrollTo(o.p.id); return; } }
+    seen('t:quest'); FK.modal(goalsSheet()); }
   function badges() { const o = {}; TABS.forEach(id => { const tb = U.farmTabs[id]; o[id] = tb && tb.badge ? (tb.badge() || 0) : f('canAny', false, id) ? 1 : 0; }); return o; }
   function tabBar(now, z, bd) {
     const u = u2(), P = P0; u.round(-2, TB.y, B.W + 4, B.H - TB.y + 2, 0, P.wood); u.round(0, TB.y, B.W, 0.8, 0, P.line);
     z.tabs.forEach(r => { const on = open && tab === r.id, cx = r.x + r.w / 2, cy = r.y + 8;
-      juice('tab:' + r.id, cx, cy + 3, now, () => { if (on) stk(cx - 15, r.y - 2, 30, 21.5, 6.7, P.cream, {sh: 0, line: null});
+      juice('tab:' + r.id, cx, cy + 3, now, () => { if (on) stk(cx - 19, r.y - 2, 38, 21.5, 6.7, P.cream, {sh: 0, line: null});
         alpha(on ? 1 : 0.85, () => ic(TICO[r.id], cx, cy - (on ? 0.5 : 0), on ? 10.5 : 9.5, on ? 'on' : 'off'));
-        fit(TX('tab.' + r.id, r.id[0].toUpperCase() + r.id.slice(1)), cx, r.y + 16.8, 4.7, 29, on ? P.ink : DAY.cream, 'center', {weight: 800, a: on ? 1 : 0.9}); }, 28, 20);
-      badge('tab:' + r.id, cx + 10, r.y + 3.5, on ? 0 : bd[r.id], now); AT['tab:' + r.id] = {x: cx, y: cy + 3}; });
+        fit(TX('tab.' + r.id, r.id[0].toUpperCase() + r.id.slice(1)), cx, r.y + 16.8, 4.7, 36, on ? P.ink : DAY.cream, 'center', {weight: 800, a: on ? 1 : 0.9}); }, 36, 20);
+      badge('tab:' + r.id, cx + 11, r.y + 3.5, on ? 0 : bd[r.id], now); AT['tab:' + r.id] = {x: cx, y: cy + 3}; });
   }
   // ---- panel (open on arrival); a tab module draws a fixed head and a scrolled body, all on ui2 ----
   function panel(now, z) {
@@ -271,6 +303,9 @@
       if (s > 0 && b.s) alpha(a, () => scl(b.x, b.y + 13, s, () => { const w = u2().textW(b.s, {size: 6, weight: 900}) + 6; pill(b.x - w / 2, b.y + 9, w, 8.5, b.s === 'x2' ? 'berry' : 'claim'); t(b.s, b.x, b.y + 13.2, 6, b.s === 'x2' ? P.btnInk : P.ink, 'center', {weight: 900}); })); });
     tufts = tufts.filter(q => now - q.t < 650);
     tufts.forEach(q => { const k = (now - q.t) / 650, tx = q.x + q.vx * k * 13, ty = q.y + q.vy * k * 13 + 9 * k * k; puff(tx, ty, 1.7 * (1 - 0.4 * k), 1 - k * k); });
+    walkers = walkers.filter(w => now - w.t < 2400);
+    walkers.forEach(w => { if (now < w.t) return; const k = (now - w.t) / 2400, e = k * k * (3 - 2 * k), x0 = 16, y0 = 74, x1 = 48 + w.i * 14, y1 = 104 - w.i * 6;
+      alpha(Math.min(1, k * 6, (1 - k) * 5), () => ic('sleepSheep', x0 + (x1 - x0) * e, y0 + (y1 - y0) * e - Math.abs(Math.sin(k * 18)) * 1.6, 12)); });
     pops = pops.filter(p => now - p.t < PM);
     pops.forEach(p => { const k = (now - p.t) / PM, e = 1 - (1 - k) * (1 - k), a = k > 0.62 ? 1 - (k - 0.62) / 0.38 : 1, s = k < 0.12 ? 0.6 + 0.6 * k / 0.12 : k < 0.2 ? 1.2 - 0.2 * (k - 0.12) / 0.08 : 1;
       const sz = p.k >= 3 ? 9.3 : p.k >= 2 ? 6.7 : 5.3, X = Math.max(20, Math.min(110, p.x + p.dx * e)), Y = p.y - 14 * e - 4;
@@ -280,11 +315,12 @@
     flies.forEach(q => { if (now < q.t) return; const k = (now - q.t) / q.d, e = k * k * (3 - 2 * k);
       puff(q.x + (TX0 - q.x) * e, q.y + (TY0 - q.y) * e - 16 * Math.sin(Math.PI * e), 2 - 0.6 * e, 1); if (k > 0.9 && !q.hit) { q.hit = 1; bump = now; } });
     // toasts: one cream pill under the HUD at a time (icon, title, sub line), 2.5 s each, queued
-    const TM = 2500; while (toasts.length && toasts[0].t && now - toasts[0].t >= TM) toasts.shift(); if (toasts.length > 4) toasts.splice(1, toasts.length - 4);
-    const o = toasts[0]; if (o) { if (!o.t) o.t = now; const k = (now - o.t) / TM, a = Math.min(1, k * 8, (1 - k) * 5), dy = -6 * Math.max(0, 1 - k * 8), u = u2();
-      const iw = o.icon ? 11 : 0, w = Math.min(124, Math.max(u.textW(o.s, {size: 5.3, weight: 800}), o.sub ? u.textW(o.sub, {size: 4.3, weight: 700}) : 0) + 10 + iw), h = o.sub ? 15 : 10.5, X = 65 - w / 2, Y = (bub1 && bub1[0] < 47 + h && bub1[1] > 47 ? bub1[1] + 2 : 47) + dy;
-      alpha(a, () => { stk(X, Y, w, h, 5.3, P.cream, {sh: 1}); if (o.icon) ic(o.icon, X + 7.5, Y + h / 2, 8);
-        const tx = X + 5 + iw, mw = w - 10 - iw; fit(o.s, tx + mw / 2, o.sub ? Y + 5 : Y + h / 2, 5.3, mw, P.ink); if (o.sub) fit(o.sub, tx + mw / 2, Y + 10.8, 4.3, mw, P.inkSoft, 'center', {weight: 700}); }); }
+    while (toasts.length && toasts[0].t && now - toasts[0].t >= TM) toasts.shift(); if (toasts.length > 4) toasts.splice(1, toasts.length - 4);
+    const o = toasts[0]; if (o && !o.t && now - toastT >= TGAP) { o.t = now; toastT = now; }
+    if (o && o.t) { const ph = tPhase(now), a = ph.ta, dy = -4 * (1 - a), u = u2();
+      const R = HUD.ribbon, iw = o.icon ? 13 : 0, X = R.x, Y = R.y + dy, w = R.w, h = R.h;   // 4.1 #7: slides over the goal ribbon, same box
+      alpha(a, () => { stk(X, Y, w, h, h / 2, P.cream, {sh: 1.3, hi: true}); if (o.icon) { disc(X + 8.5, Y + h / 2, 6.5, P.butter, {sh: 0}); ic(o.icon, X + 8.5, Y + h / 2, 9); }
+        const tx = X + 5 + iw, mw = w - 10 - iw; fit(o.s, tx + mw / 2, o.sub ? Y + 5.6 : Y + h / 2, 5.3, mw, P.ink); if (o.sub) fit(o.sub, tx + mw / 2, Y + 11.8, 4.3, mw, P.inkSoft, 'center', {weight: 700}); }); }
   }
   // ---- tours: a speech bubble with a tail at the target (sheep, first buy pill, a quest ring, the gift), then one per feature as the level opens it ----
   function pulse(cx, cy, r, now) { const k = 0.5 + 0.5 * Math.sin(now / 380); alpha(0.45 + 0.5 * k, () => u2().circle(cx, cy, r + 1.5 * k, null, [P0.butter, 1.3])); }
@@ -302,20 +338,22 @@
   function tours(now, z, fl, bd) {
     if (modal) return; const tr = FK.tours();
     { const g = f('golden', null, now); if (g && g.first) { const q = evPos(g, z); pulse(q.x, q.y + (g.kind === 'star' ? 0 : 3), 10, now); } }   // 12.3 the first big event
-    if (tr.indexOf('t:flock') < 0) { const s = fl[Math.min(5, fl.length - 1)]; if (s) { pulse(s.x, s.y - 5, 11, now); bubble(tourT('tap'), s.x, s.y + 3, true, now); } return; }
+    if (tr.indexOf('t:flock') < 0) { const s = fl[Math.min(5, fl.length - 1)]; if (s) { pulse(s.x, s.y - 5, 11, now); bubble(tourT('tap'), s.x, s.y + 3, true, now); } return; }   // until 10 taps (4.1 #8)
     if (tr.indexOf('t:buy') < 0) { const tb = U.farmTabs.helpers, b = tb && tb.tourAt && open && tab === 'helpers' ? tb.tourAt() : null; if (b) { pulse(b.x, b.y, 10, now); bubble(tourT('buy'), b.x, b.y + 7.5, true, now); return; } }
-    else if (tr.indexOf('t:quest') < 0 && f('quests', []).length) { const q = HUD.quest[0], q0 = f('quests', [])[0]; pulse(q.cx, q.cy, 9.5, now); if (q0) sceneT(qTag(q0.id), q.cx, q.cy + 10.6, 4.7, 18.6);  bubble(tourT('quest'), q.cx, q.cy + 14.5, true, now); if (!goalT) goalT = now; if (now - goalT > 8000) { seen('t:quest'); goalT = 0; } return; }
-    else if (tr.indexOf('t:goal') < 0) { const g = f('goal', null); if (g && g.share >= 1) { const gx = z.goal.x + 9.3, gy = z.goal.y + z.goal.h / 2; pulse(gx, gy, 8, now); bubble(tourT('goal'), gx, z.goal.y - 1, false, now); return; } }
+    else if (toasts.length && (tr.indexOf('t:quest') < 0 || tr.indexOf('t:goal') < 0)) return;   // the ribbon is under a toast: its tours wait
+    else if (tr.indexOf('t:quest') < 0 && RB && RB.q) { const R = HUD.ribbon; pulse(R.x + 8.5, R.y + R.h / 2, 8, now); bubble(tourT('quest'), R.x + 8.5, R.y + R.h + 1, true, now); if (!goalT) goalT = now; if (now - goalT > 8000) { seen('t:quest'); goalT = 0; } return; }
+    else if (tr.indexOf('t:goal') < 0) { if (RB && RB.kind === 'get' && RB.btn) { const b = RB.btn; pulse(b.x + b.w / 2, b.y + b.h / 2, 9, now); bubble(tourT('goal'), b.x + b.w / 2, b.y + b.h + 2, true, now); return; } }
     while (featQ.length && tr.indexOf('tf:' + featQ[0]) >= 0) featQ.shift();
-    if (featQ.length) { const k = featQ[0]; if (!featT) featT = now; const tg = k === 'upgrades' || k === 'badges' ? z.tabs.find(r => r.id === k) : null;
+    if (featQ.length) { const k = featQ[0]; if (!featT) featT = now; const tg = k === 'upgrades' ? z.tabs.find(r => r.id === k) : null;
       if (tg) { pulse(tg.x + tg.w / 2, tg.y + 11, 10, now); bubble(tourT(k), tg.x + tg.w / 2, tg.y - 2, false, now); }
-      else if (k === 'festival') { const se = HUD.season; pulse(se.cx, se.cy, 9.5, now); bubble(tourT(k), se.cx, se.cy + 13, true, now); }
+      else if (k === 'badges') { const L = HUD.level; pulse(L.cx, L.cy, 10, now); bubble(tourT(k), L.cx, HUD.ribbon.y + HUD.ribbon.h + 1, true, now); }   // under the ribbon, never over it   // badges live behind the level star
+      else if (k === 'festival') { const R = HUD.ribbon; pulse(R.x + 8.5, R.y + R.h / 2, 8, now); bubble(tourT(k), R.x + 8.5, R.y + R.h + 1, true, now); }
       else bubble(tourT(k), 65, 70, true, now);
       if (now - featT > 6000) { seen('tf:' + k); featQ.shift(); featT = 0; } return; }
     z.tabs.forEach(r => { if (bd[r.id] > 0 && !(open && tab === r.id) && tr.indexOf('tab:' + r.id) < 0) pulse(r.x + r.w / 2, r.y + 8, 10, now); });
   }
   // ---- cards over the farm: morning sack, basket, income, level, season, quest, dream flock (tabs open their own through FK.modal) ----
-  const hm = s => { s = Math.max(0, Math.floor(s / 60)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const hm = s => { const m = Math.max(0, Math.floor(s / 60)); return m < 60 ? m + 'm' : Math.floor(m / 60) + 'h ' + (m % 60) + 'm'; };   // fix 6: 'Away 9h 0m', not a clock time
   function veil(x, k) { x.globalAlpha = 0.45 * k; x.fillStyle = P0.veil; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; u2().shade(P0.veil, 0.45 * k); }
   function cardFrame(now, t1, X, Y, W, H, x) { const k = cl((now - t1) / 220), s = 0.85 + 0.15 * (1 - (1 - k) * (1 - k)) + (k > 0.6 && k < 1 ? 0.03 * Math.sin((k - 0.6) / 0.4 * Math.PI) : 0);
     veil(x, k); const c = u2().ctx; c.save(); c.translate(X + W / 2, Y + H / 2); c.scale(s, s); c.translate(-X - W / 2, -Y - H / 2); stk(X, Y, W, H, 7.3, P0.cream, {hi: true, sh: 1.6}); return () => c.restore(); }
@@ -323,43 +361,96 @@
   const CARD = {x: 12, y: 58, w: 106, h: 128}, CBTN = {x: 28, y: 160, w: 74, h: 20};
   function cta(st, icon, label, now, id) { const s = pScale(id || 'cta', now), cx = CBTN.x + CBTN.w / 2, cy = CBTN.y + CBTN.h / 2; AT.cta = {x: cx, y: cy};
     juice(id || 'cta', cx, cy, now, () => { const tc = pill(CBTN.x, CBTN.y, CBTN.w, CBTN.h, st, s); if (icon) ic(icon, label ? cx - 6 : cx, cy, 10); if (label) t(label, cx + 6, cy, 8, tc, 'center', {weight: 900}); }); }
-  function sackCard(o) { return {kind: 'sack', draw(x, now) { const P = P0, c = CARD, q = cl((now - this.t - 200) / 800), b = Math.abs(Math.sin(now / 300)) * 2, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      title(TX('sack.title', 'Morning wool!'), 65, c.y + 10, c.w - 10); line2(TX('sack.away', 'Away for {h:mm}', {h: hm(o.away || 0)}), 65, c.y + 18.5, c.w - 10);
-      if (o.rested) { const s = TX('sack.rested', 'Well rested x2'), w = Math.min(c.w - 12, u2().textW(s, {size: 5, weight: 900}) + 12); pill(65 - w / 2, c.y + 23, w, 9, 'buy'); ic('moonBack', 65 - w / 2 + 5, c.y + 27.5, 5.5); fit(s, 65 + 2, c.y + 27.5, 5, w - 12, P.btnInk, 'center', {weight: 900, out: P.leafSh}); }
-      ic('woolSack', 65, c.y + 52 - b, 30); fit(fmt(o.gain * q * (2 - q)), 65, c.y + 78, 11.3, c.w - 10, P.ink, 'center', {weight: 900}); line2(TX('sack.tap', 'Tap to collect'), 65, c.y + 90, c.w - 10, 4.7); cta('buy', 'yarn', '+', now); end(); },
-    tap(p, now) { doPress('cta', now); f('collect', 0); roll = {t: now, w0: shown, ms: F21.rollMs || 1500}; flyFrom(65, 100, 12); burst('sack', {x: 65, y: 100}); return 'close'; }}; }
-  function basketCard(o) { return {kind: 'basket', draw(x, now) { const P = P0, c = CARD, st = o.step || 0, b = Math.abs(Math.sin(now / 300)) * 2, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      title(TX('basket.title', 'Daily basket'), 65, c.y + 10, c.w - 10); line2(TX('basket.day', 'Day {n} of 7', {n: Math.min(7, st + 1)}), 65, c.y + 18.5, c.w - 10);
-      for (let i = 0; i < 7; i++) { const cx = c.x + 20 + i * 11, ly = i === st ? -1.5 : 0; disc(cx, c.y + 29 + ly, 4.3, i < st ? P.moon : i === st ? P.butter : P.creamSh, {sh: 0.6, lw: 0.6}); if (i < st) ic('tick', cx, c.y + 29, 5); }
-      ic('basket', 65, c.y + 55 - b, 28);
-      if (o.kind === 'gold') ic('goldSheep', 65, c.y + 79, 13); else fit('+' + fmt(o.n || 0), 65, c.y + 79, 9, c.w - 10, P.ink, 'center', {weight: 900});
-      line2(o.rested ? TX('basket.slept', 'You slept, so extra wool!') : TX('basket.notslept', 'Sleep tonight for more'), 65, c.y + 90, c.w - 10, 4.7); cta('claim', 'basket', '', now); end(); },
-    tap(p, now) { doPress('cta', now); const r = f('openBasket', null, now); if (r && r.n) { flyFrom(65, 100, 8); roll = {t: now, w0: shown, ms: 900}; } burst('basket', {x: 65, y: 100}); return 'close'; }}; }
-  function incomeCard() { const c = {x: 8, y: 30, w: 114, h: 166}; return {kind: 'rate', draw(x, now) { const P = P0, hs = f('helpers', []).filter(h => h.lvl > 0), tot = Math.max(1e-9, hs.reduce((a, h) => a + (h.rate || 0), 0)), s = fs() || {}, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
+  // the one morning card (mechanics fix 1): the sack (x2 when rested), the week's moons with the day's bonus, the new dream sheep, the rule
+  function morningCard(m) { return {kind: 'morning', draw(x, now) { const P = P0, d = m.dream > 0, hh = 143 + (d ? 22 : 0), c = {x: 10, y: Math.round((B.H - hh) / 2 - 18), w: 110, h: hh}, q = cl((now - this.t - 200) / 800), b = Math.abs(Math.sin(now / 300)) * 1.5, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
+      this.c = c; let y = c.y; title(TX('morning.title', 'Good morning!'), 65, y + 10, c.w - 10); line2(TX('sack.away', 'Away {h}', {h: hm(m.away || 0)}), 65, y + 18.5, c.w - 10);
+      if (m.rested) { const s = TX('sack.rested', 'Well rested x2'), w = Math.min(c.w - 12, u2().textW(s, {size: 5, weight: 900}) + 12); pill(65 - w / 2, y + 23, w, 9, 'buy'); ic('moonBack', 65 - w / 2 + 5, y + 27.5, 5.5); fit(s, 65 + 2, y + 27.5, 5, w - 12, P.btnInk, 'center', {weight: 900, out: P.leafSh}); }
+      ic('woolSack', 65, y + 47 - b, 24); fit('+' + fmt(((m.sack || 0) + (m.welcome || 0)) * q * (2 - q)), 65, y + 66, 10, c.w - 10, P.ink, 'center', {weight: 900});
+      y += 74; u2().round(c.x + 8, y, c.w - 16, 0.6, 0.3, P.track);
+      const bo = m.bonus, mn = Math.max(0, Math.min(7, m.moons || 0)); fit(TX('morning.bonus', 'Daily bonus'), c.x + 8, y + 7, 5, 60, P.ink, 'left', {weight: 900});
+      for (let i = 0; i < 7; i++) { const cx = c.x + 12 + i * 10.4, on = i < mn, td = i === mn - 1 && m.rested; disc(cx, y + 17 - (td ? 1.2 : 0), 4.2, on ? P.butter : P.creamSh, {sh: 0.5, lw: 0.6, line: td ? P.butterSh : undefined});
+        alpha(on ? 1 : 0.35, () => ic('moon', cx, y + 17 - (td ? 1.2 : 0), 5.5)); }
+      if (bo) { if (bo.kind === 'gold') ic('goldSheep', c.x + c.w - 12, y + 17, 10); else fit('+' + fmt(bo.n || 0), c.x + c.w - 6, y + 17, 5.3, 26, P.rate, 'right', {weight: 900}); }
+      y += 26; if (d) { stk(c.x + 6, y, c.w - 12, 18, 8, P.card, {sh: 0.6}); disc(c.x + 15, y + 9, 6.3, P.night, {sh: 0}); ic('sleepSheep', c.x + 15, y + 9, 9.5);
+        fit(TX('morning.dream', 'New dream sheep'), c.x + 24, y + 9, 5.3, 58, P.ink, 'left', {weight: 800}); fit('+' + Math.round((m.dreamPct || 0) * 100) + '%', c.x + c.w - 10, y + 9, 6, 22, P.rate, 'right', {weight: 900}); y += 22; }
+      wrap(TX('morning.rule', 'A finished night gives a dream sheep\nand a double sack'), c.w - 12, 4.3, 700, 2).forEach((l, j) => fit(l, 65, y + 4 + j * 5.2, 4.3, c.w - 10, P.inkSoft, 'center', {weight: 700}));
+      const bw = 70, bx = 65 - bw / 2, by = c.y + c.h - 22, s = pScale('cta', now); AT.cta = {x: 65, y: by + 9};
+      juice('cta', 65, by + 9, now, () => { const tc = pill(bx, by, bw, 18, 'buy', s); ic('yarn', bx + 13, by + 9, 9); fit(TX('morning.collect', 'Collect'), 65 + 5, by + 9 + (s < 1 ? 0.7 : 0), 7, bw - 26, tc, 'center', {weight: 900, out: P.leafSh}); }, bw, 18);
+      end(); },
+    tap(p, now) { doPress('cta', now); const r = f('claimMorning', null, now) || {}; roll = {t: now, w0: shown, ms: F21.rollMs || 1500}; flyFrom(65, 100, 12); burst('sack', {x: 65, y: 100});
+      for (let i = 0; i < Math.min(3, r.dream || 0); i++) walkers.push({t: now + 250 + i * 500, i});   // the new dream sheep walk out of the barn into the flock
+      return 'close'; }}; }
+  // income card (fix 2, 5): helpers' share, then every bonus from income(): dream sheep, season hats, badges, lucky dream sheep (taps)
+  const IROW = {flock: ['sleepSheep', 'Dream sheep', 'farm.income.sheep'], hats: ['flowerCrown', 'Season hats', 'farm.income.hats'], badges: ['rosette', 'Badges', 'farm.income.badges'], lucky: ['goldSheep', 'Lucky dream sheep', 'farm.income.lucky']};
+  function incomeCard() { const c = {x: 8, y: 26, w: 114, h: 206}, RH = 13; return {kind: 'rate', draw(x, now) { const P = P0, hs = f('helpers', []).filter(h => h.lvl > 0), tot = Math.max(1e-9, hs.reduce((a, h) => a + (h.rate || 0), 0)), inc = f('income', null, now), end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
       title(TX('farm.income.title', 'Wool income'), 65, c.y + 9, c.w - 10); ic('yarn', 48, c.y + 19, 8); fit(TX('farm.rate', '+{n}/s', {n: fmtR(f('rate', 0))}), 54, c.y + 19, 6.5, 50, P.rate, 'left', {weight: 900}); let y = c.y + 31;
       hs.slice(0, 8).forEach(h => { disc(c.x + 9, y, 5, P.creamSh, {sh: 0}); ic(HID[h.id] || h.id, c.x + 9, y, 7.5); fit(HN(h.id), c.x + 16, y - 2.4, 4.7, 52, P.ink, 'left');
         bar(c.x + 16, y + 1.4, 52, 2.6, (h.rate || 0) / tot, P.leaf); fit(fmtR(h.rate) + '/s', c.x + c.w - 5, y, 5, 36, P.ink, 'right', {weight: 900}); y += 12; });
-      const fy = c.y + c.h - 27, ry = c.y + c.h - 11; AT.flock = {x: c.x + 30, y: fy};
-      stk(c.x + 4, fy - 6.5, c.w - 8, 13, 6, P.card, {sh: 0.6}); ic('heart', c.x + 11, fy, 7.5); fit(TX('farm.income.flock', 'Dream flock'), c.x + 17, fy, 5, 44, P.ink, 'left');
-      fit('+' + Math.round(nFlock().length * (F21.flockK || 0.1) * 100) + '%', c.x + c.w - 7, fy, 5.6, 26, P.rate, 'right', {weight: 900});
-      ic('rosette', c.x + 11, ry, 7.5); fit(TX('farm.income.rosettes', 'Rosettes'), c.x + 17, ry, 5, 44, P.ink, 'left');
-      fit('+' + Math.round(((s.ros || 0) * ((F21.year && F21.year.rosK) || 0.1) + (s.ach || []).length * (F21.achK || 0.01)) * 100) + '%', c.x + c.w - 7, ry, 5.6, 26, P.rate, 'right', {weight: 900}); end(); },
-    tap(p) { if (p.y >= c.y + c.h - 34 && p.y < c.y + c.h - 20) { FK.modal(flockCard()); return; } return 'close'; }}; }
-  function flockCard() { return {kind: 'flock', draw(x, now) { const P = P0, c = {x: 10, y: 44, w: 110, h: 112}, fl = nFlock(), sv = B.save.get(), end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
+      const rows = (inc && inc.rows) || [], y0 = c.y + c.h - 6 - rows.length * RH;
+      rows.forEach((o, i) => { const ry = y0 + i * RH + RH / 2, d = IROW[o.id] || ['rosette', o.id, '']; stk(c.x + 4, ry - 5.8, c.w - 8, 11.6, 5.8, P.card, {sh: 0.5});
+        ic(d[0], c.x + 11, ry, 7.5); fit(TX(d[2], d[1]) + (o.n ? ' x' + o.n : ''), c.x + 17, ry, 4.8, 58, P.ink, 'left');
+        fit('+' + Math.round((o.pct || 0) * 100) + '%' + (o.taps ? ' ' + TX('farm.income.taps', 'taps') : ''), c.x + c.w - 7, ry, 5.3, 34, P.rate, 'right', {weight: 900}); if (o.id === 'flock') AT.flock = {x: c.x + 30, y: ry}; });
+      this.y0 = y0; this.rows = rows; end(); },
+    tap(p) { const i = Math.floor((p.y - (this.y0 || 0)) / RH), o = (this.rows || [])[i]; if (o && (o.id === 'flock' || o.id === 'lucky')) { FK.modal(flockCard()); return; } return 'close'; }}; }
+  function flockCard() { return {kind: 'flock', draw(x, now) { const P = P0, c = {x: 10, y: 44, w: 110, h: 90}, fl = nFlock(), sv = B.save.get(), end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
       title(TX('farm.income.flock', 'Dream flock'), 65, c.y + 9, c.w - 10);
       for (let i = 0; i < 12; i++) { const X = c.x + 12 + (i % 6) * 17.2, Y = c.y + 24 + Math.floor(i / 6) * 19;
         disc(X, Y, 7, fl[i] ? P.card : P.creamSh, {sh: 0.6, lw: 0.6}); if (fl[i]) ic('sleepSheep', X, Y, 10, fl[i].cap); else alpha(0.3, () => ic('sleepSheep', X, Y, 10, 'off')); }
       ic('goldSheep', c.x + 12, c.y + 70, 9); for (let i = 0; i < 20; i++) u2().round(c.x + 22 + (i % 10) * 8, c.y + 66 + Math.floor(i / 10) * 5.5, 6, 4, 2, i < (sv.gold || 0) ? P.butter : P.track);
-      ic('ribbon', c.x + 12, c.y + 94, 9); t('x' + f('scarves', Math.floor((sv.caps || 0) / 10)), c.x + 22, c.y + 94, 6.5, P.ink, 'left', {weight: 900}); end(); }, tap: () => 'close'}; }
-  function levelCard() { const c = {x: 14, y: 46, w: 102, h: 116}; return {kind: 'level', draw(x, now) { const P = P0, lv = f('level', 1), xp = f('xp', {xp: 0, at: 0, next: null}), end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
+      end(); }, tap: () => 'close'}; }   // no scarves (the Director's pick, Q4)
+  // level sheet (4.1 #3, #14): the farm level, what the next level opens, then every badge (scrolls)
+  function levelCard() { const c = {x: 4, y: 26, w: 122, h: 216}, GT = 84; return {kind: 'level', scroll: true, s: 0, draw(x, now) {
+      const P = P0, lv = f('level', 1), xp = f('xp', {xp: 0, at: 0, next: null}), end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x), sf = fs();
+      if (sf && sf.bSeen !== (sf.ach || []).length) { sf.bSeen = (sf.ach || []).length; B.save.set({farm: sf}); }   // opening it sees the new badges
       let tl = TX('farm.level', 'Farm level {n}', {n: lv}); if (!/[a-z]/i.test(tl)) tl = fill('Farm level {n}', {n: lv}); title(tl, 65, c.y + 9, c.w - 10);
-      disc(65, c.y + 30, 13, P.butter, {sh: 1}); ic('levelStar', 65, c.y + 30, 19); starNum(lv, 65, c.y + 31, 8.5);
-      bar(c.x + 10, c.y + 50, c.w - 20, 5.3, xp.next ? (xp.xp - xp.at) / Math.max(1, xp.next - xp.at) : 1, P.leaf);
-      t(xp.next ? fmt(xp.xp - xp.at) + '/' + fmt(xp.next - xp.at) : 'Max', 65, c.y + 61, 5, P.inkSoft, 'center', {weight: 800});
-      const nx = lv + 1, H = (F21.helpers || []).filter(h => h.lvl === nx).map(h => HID[h.id] || h.id), Fe = Object.keys(F21.feat || {}).filter(k => F21.feat[k] === nx).map(k => FID[k] || k), L = H.concat(Fe);
-      if (xp.next && L.length) { line2(TX('farm.levelNext', 'Next level opens'), 65, c.y + 75, c.w - 10); disc(c.x + 14, c.y + 93, 7, P.butter, {sh: 0.6}); starNum(nx, c.x + 14, c.y + 93.5, 6);
-        L.slice(0, 4).forEach((n, i) => { disc(c.x + 34 + i * 18, c.y + 93, 7.5, P.card, {sh: 0.6, lw: 0.6}); ic(n, c.x + 34 + i * 18, c.y + 93, 10); }); }
-      end(); }, tap: () => 'close'}; }
+      disc(c.x + 17, c.y + 29, 10.5, P.butter, {sh: 1}); ic('levelStar', c.x + 17, c.y + 29, 15); starNum(lv, c.x + 17, c.y + 29.6, 6.5);
+      bar(c.x + 32, c.y + 25.5, c.w - 40, 4.6, xp.next ? (xp.xp - xp.at) / Math.max(1, xp.next - xp.at) : 1, P.leaf);
+      t(xp.next ? fmt(xp.xp - xp.at) + '/' + fmt(xp.next - xp.at) : 'Max', c.x + c.w - 8, c.y + 35, 4.7, P.inkSoft, 'right', {weight: 800});
+      const nl = f('nextLevel', null), L = nl ? (nl.helpers || []).map(id => [HID[id] || id, HN(id)]).concat((nl.feat || []).map(k => [FID[k] || k, FNAME(k)])) : [];   // fix 6: what the next level opens
+      if (nl && L.length) { fit(TX('farm.levelNext', 'Next level opens'), c.x + 8, c.y + 44, 4.7, 60, P.inkSoft, 'left', {weight: 700});
+        L.slice(0, 3).forEach((o, i) => { const X = c.x + 13 + i * 38; disc(X, c.y + 53, 5.3, P.card, {sh: 0.5, lw: 0.6}); ic(o[0], X, c.y + 53, 7.5); fit(o[1], X + 7, c.y + 53, 4.3, 29, P.ink, 'left', {weight: 800}); }); }
+      const tb = U.farmTabs.badges, ct = tb && tb.count ? tb.count() : {n: 0, m: 0}; u2().round(c.x + 6, c.y + 60, c.w - 12, 0.6, 0.3, P.track);
+      fit(TX('tab.badges', 'Badges'), c.x + 8, c.y + 69, 6, 60, P.ink, 'left', {weight: 900}); ic('rosette', c.x + c.w - 36, c.y + 69, 7);
+      fit(TX('farm.badge.count', '{n} of {m}', {n: ct.n, m: ct.m}), c.x + c.w - 8, c.y + 69, 5, 28, P.inkSoft, 'right', {weight: 800});
+      const a = {x: c.x + 3, y: c.y + GT, w: c.w - 6, h: c.h - GT - 4}; this.a = a; const u = u2().ctx; u.save(); u.beginPath(); u.rect(a.x - 2, a.y - 2, a.w + 4, a.h + 2); u.clip();
+      let ch = 0; try { ch = tb && tb.grid ? tb.grid(now, {x: a.x, y: a.y + 1 - this.s, w: a.w, h: a.h, top: a.y}, P) : 0; } finally { u.restore(); }
+      this.max = Math.max(0, ch + 1 - a.h); if (this.s > this.max) this.s = this.max;
+      if (this.max > 0) { const k = a.h / (ch + 1), sy = a.y + (a.h - a.h * k) * (this.s / this.max); u2().round(c.x + c.w - 2.6, sy, 1.2, a.h * k, 0.6, P.track); }
+      end(); },
+    tap(p, now) { const a = this.a, tb = U.farmTabs.badges; if (!inR(p, c)) return 'close';
+      if (a && p.y >= a.y && tb && tb.gridTap && tb.gridTap({x: p.x, y: p.y + this.s}, {x: a.x, y: a.y + 1, w: a.w}, this)) return; }}; }
+  // Goals sheet (4.2, fix 5): the season, the three quests, the festival as a fourth (its reward: the season hat, +10% for good), the next prize; sized to fit
+  function goalsSheet() { const c = {x: 4, y: 43, w: 122, h: 0}, QH = 23; let L = {};
+    const lay = now => { const qs = qAll(now), y0 = c.y + 17, sh = 18, qy = y0 + sh + 4, g = f('goal', null), fe = qs.find(q => q.id === 'festival');
+      const py = qy + qs.length * QH + (fe ? 7 : 0) + 1; c.h = Math.min(201, py - c.y + (g ? 26 : 4)); L = {qs, y0, sh, qy, py, g}; };
+    return {kind: 'goals', draw(x, now) { lay(now); const P = P0, s = f('season', {id: 'spring', day: 1, daysLeft: 6}, now), end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
+      title(TX('goals.title', 'Goals'), 65, c.y + 9, c.w - 10);
+      stk(c.x + 4, L.y0, c.w - 8, L.sh, 7, P.card, {sh: 0.8}); disc(c.x + 13, L.y0 + 9, 6.3, P.butter, {sh: 0}); ic(SID(s.id), c.x + 13, L.y0 + 9, 9);   // the season (tap: its card)
+      fit(T('seasons', s.id) || SDEF[s.id] || s.id, c.x + 22, L.y0 + 9, 5.7, 55, P.ink, 'left', {weight: 900}); fit(daysT(s), c.x + c.w - 9, L.y0 + 9, 4.7, 36, P.inkSoft, 'right', {weight: 700}); AT.season = {x: 40, y: L.y0 + 9};
+      L.qs.forEach((q, i) => { const fq = q.id === 'festival', y = L.qy + i * QH, rh = QH - 3 + (fq ? 7 : 0), cy = y + (fq ? 8.5 : rh / 2), dn = !!q.done && !q.claimed;
+        stk(c.x + 4, y, c.w - 8, rh, 7, dn ? P.butter : P.card, {sh: 0.8, line: fq ? P.butterSh : undefined});
+        disc(c.x + 14, cy, 7.3, P.cream, {sh: 0}); ring(c.x + 14, cy, 6.4, q.claimed ? 1 : qRatio(q, now), dn ? P.butterSh : P.leaf, 1.1); ic(qIcon(q), c.x + 14, cy, 9.5);
+        fit(qName(q), c.x + 25, cy - 2.4, 5.2, 58, P.ink, 'left', {weight: 800});
+        if (q.claimed) ic('tick', c.x + c.w - 15, cy, 8);
+        else if (dn) { pill(c.x + c.w - 42, cy - 5.5, 34, 11, 'buy'); fit(TX('goal.claim', 'Claim'), c.x + c.w - 25, cy, 5.3, 30, P.btnInk, 'center', {weight: 900, out: P.leafSh}); }
+        else { bar(c.x + 25, cy + 2.6, 56, 2.8, qRatio(q, now), P.leaf); fit(qProg(q, now), c.x + c.w - 9, cy, 5, 28, P.ink, 'right', {weight: 900}); }
+        if (fq) { const hn = T('keepsakes', q.season) || q.hat || ''; ic(KID[q.season] || 'rosette', c.x + 27, y + 19.5, 6); fit(TX('farm.quest.hat', '{hat}: +10% wool for good', {hat: hn}), c.x + 31.5, y + 19.5, 4.4, c.w - 40, P.rate, 'left', {weight: 800}); AT.fest = {x: 65, y: cy}; }
+        AT['quest:' + i] = {x: c.x + 40, y: cy}; });
+      const g = L.g; if (g) { const cy = L.py + 11, nm = T('prizes', g.id) || g.id, can = (g.share || 0) >= 1; stk(c.x + 4, L.py, c.w - 8, 22, 7, P.card, {sh: 0.8});
+        disc(c.x + 14, cy, 7.5, P.rose, {sh: 0}); ic('gift', c.x + 14, cy, 10);
+        const eta = can ? null : f('goalEta', null, now), ew = eta ? etaTag(eta, c.x + c.w - 9, cy - 4, P) : 0;
+        fit(can ? TX('goal.ready', '{name} is ready', {name: nm}) : TX('farm.goal', 'Next prize: {name}', {name: nm}), c.x + 25, cy - 4, 5.3, c.w - 36 - ew, can ? P.x2 : P.ink, 'left', {weight: 800});
+        bar(c.x + 25, cy + 2.4, 56, 3.4, g.share, P.leaf); ic('yarn', c.x + c.w - 30, cy + 4, 5.5); fit(fmt(g.cost), c.x + c.w - 26, cy + 4, 4.6, 20, P.ink, 'left', {weight: 900}); AT.prize = {x: 65, y: cy}; }
+      end(); },
+    tap(p, now) { lay(now); if (!inR(p, c)) return 'close';
+      if (p.y >= L.y0 && p.y < L.y0 + L.sh) { FK.modal(seasonCard()); return; }
+      const i = Math.floor((p.y - L.qy) / QH), q = p.y >= L.qy ? L.qs[Math.min(i, L.qs.length - 1)] : null;
+      if (q && p.y < L.py) { doPress('q' + i, now); const fq = q.id === 'festival', cy = L.qy + L.qs.indexOf(q) * QH + 10;
+        if (fq) { if (q.done && !q.claimed && f('claimFestival', 0, now)) { burst('festival', {x: 65, y: cy, stamp: 'rosette'}); pop(65, cy - 8, '+10%', {k: 2, col: P0.butter}); return; } FK.modal(seasonCard()); return; }
+        const qi = L.qs.indexOf(q); if (q.done) { const n = f('claimQuest', 0, qi, now); if (n) { flyFrom(c.x + c.w - 25, cy, 6); burst('quest', {x: c.x + c.w - 25, y: cy}); } return; }
+        FK.modal(questCard(qi)); return; }
+      if (L.g && p.y >= L.py && p.y < L.py + 22) { setTab('prizes', true); const pr = U.farmTabs.prizes; if (pr && pr.scrollTo) scr.prizes = pr.scrollTo(L.g.id); return 'close'; }
+      return 'close'; }}; }
   function questCard(i) { const c = {x: 14, y: 50, w: 102, h: 96}; return {kind: 'quest', draw(x, now) { const P = P0, q = f('quests', [])[i] || {}, k = qk(q.id)[0], end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
       title(T('quests', k) || qTag(q.id), 65, c.y + 9, c.w - 32); line2(qGoal(q), 65, c.y + 17.5, c.w - 10);
       if (!q.done) { const ok = f('canReroll', false, i, now), w = f('rerollWait', 0, i, now), rx = c.x + c.w - 10, ry = c.y + 9;   // 12.2.2 reroll: free once, then every 10 min
@@ -374,7 +465,7 @@
       if (q && q.done && p.y >= c.y + 68 && p.y < c.y + 90) { const n = f('claimQuest', 0, i, now); if (n) { flyFrom(65, c.y + 78, 6); burst('quest', {x: 65, y: c.y + 60}); } } return 'close'; }}; }
   const SEASONS = (F21.year && F21.year.seasons) || ['spring', 'summer', 'autumn', 'winter'];
   function seasonCard() { const c = {x: 10, y: 34, w: 110, h: 168}, FY = 98; return {kind: 'season', draw(x, now) { const P = P0, s = f('season', {id: 'spring', day: 1, daysLeft: 6}, now), sv = fs() || {}, end = cardFrame(now, this.t, c.x, c.y, c.w, c.h, x);
-      title(T('seasons', s.id) || SDEF[s.id] || s.id, 65, c.y + 9, c.w - 10); line2(TX('farm.season.left', '{n} days left', {n: s.daysLeft != null ? s.daysLeft : Math.max(0, 7 - (s.day || 1))}), 65, c.y + 17.5, c.w - 10);
+      title(T('seasons', s.id) || SDEF[s.id] || s.id, 65, c.y + 9, c.w - 10); line2(daysT(s), 65, c.y + 17.5, c.w - 10);
       const cx = 65, cy = c.y + 50; u2().circle(cx, cy, 18, null, [P.track, 1.6]);
       SEASONS.forEach((id, i) => { const a = -Math.PI / 2 + i * Math.PI / 2, X = cx + 18 * Math.cos(a), Y = cy + 18 * Math.sin(a), on = id === s.id;
         disc(X, Y, on ? 8 : 6.3, on ? P.butter : P.creamSh, {sh: 0.8}); alpha(on ? 1 : 0.55, () => ic(SID(id), X, Y, on ? 11 : 8.5)); });
@@ -382,10 +473,11 @@
       const fe = f('festival', null, now), fy = c.y + FY;
       if (fe) { const dn = fe.done && !fe.claimed; stk(c.x + 5, fy - 10, c.w - 10, 20, 9, dn ? P.butter : P.card, {sh: 0.8});
         disc(c.x + 15, fy, 6.5, P.cream, {sh: 0}); ring(c.x + 15, fy, 5.6, fe.claimed ? 1 : (fe.n || 0) / Math.max(1, fe.goal || 1), P.leaf, 1); ic('rosette', c.x + 15, fy, 8);
-        fit(T('festivals', fe.season || s.id) || T('festivals', s.id) || '', c.x + 25, fy - 3.4, 5.4, c.w - 50, P.ink, 'left');
+        fit(qGoal({id: 'festival', kind: fe.kind, goal: fe.goal}), c.x + 25, fy - 3.4, 5, c.w - 50, P.ink, 'left');
         if (fe.claimed) ic('tick', c.x + c.w - 14, fy, 9); else { bar(c.x + 25, fy + 2.2, 50, 3.4, (fe.n || 0) / Math.max(1, fe.goal || 1), dn ? P.butterSh : P.leaf); fit(fmt(Math.min(fe.n || 0, fe.goal || 0)) + '/' + fmt(fe.goal || 0), c.x + c.w - 8, fy, 4.7, 22, P.ink, 'right', {weight: 900}); }
         AT.fest = {x: 65, y: fy}; }
-      const ry = c.y + 124, n = sv.ros || 0; ic('rosette', c.x + 12, ry, 9); for (let i = 0; i < Math.min(8, n); i++) ic('ribbon', c.x + 24 + i * 9, ry, 8); t('x' + n, c.x + c.w - 6, ry, 6, P.ink, 'right', {weight: 900});
+      const ry = c.y + 124, n = sv.ros || 0; ic('flowerCrown', c.x + 12, ry, 9); fit(TX('farm.income.hats', 'Season hats') + ' x' + n, c.x + 20, ry, 5.3, 60, P.ink, 'left', {weight: 800});   // a hat is the +10% rosette (fix 5)
+      t('+' + Math.round(n * ((F21.year && F21.year.rosK) || 0.1) * 100) + '%', c.x + c.w - 6, ry, 6, P.rate, 'right', {weight: 900});
       const ks = f('keepsakes', [], now); ks.slice(-6).forEach((k, i) => { const X = c.x + 14 + i * 16.5, Y = c.y + 148; disc(X, Y, 6.5, k.worn ? P.butter : P.card, {sh: 0.6, lw: 0.6}); ic(KID[k.season] || k.kind, X, Y, 9); });
       end(); },
     tap(p, now) { const fe = f('festival', null, now), fy = c.y + FY; if (fe && fe.done && !fe.claimed && p.y >= fy - 11 && p.y < fy + 11) { if (f('claimFestival', 0, now)) { burst('festival', {x: 65, y: fy, stamp: 'rosette'}); pop(65, fy - 10, '+', {k: 3, col: P0.butter}); } return; } return 'close'; }}; }
@@ -393,54 +485,48 @@
   // ---- the screen ----
   U.farm = {
     cap: now => B.idleCap ? B.idleCap(now) : 0,   // Theo: 30 fps when untouched (BB.idleCap)
-    enter(now) { t0 = now; open = true; tab = 'helpers'; scr = {}; pops = []; tufts = []; flies = []; bursts = []; toasts = []; poof = {}; modal = null; queue = []; drag = null; goalT = 0; lastTap = 0; runT = 0;
+    enter(now) { t0 = now; open = true; tab = 'helpers'; scr = {}; pops = []; tufts = []; flies = []; bursts = []; toasts = []; poof = {}; modal = null; queue = []; drag = null; mdrag = null; goalT = 0; lastTap = 0; runT = 0; RB = null; toastT = -1e9; walkers = [];
       shown = fs() ? fs().wool : 0; roll = null; lastPart = part(now);
       const s = fs(); if (s && s.bSeen == null) { s.bSeen = (s.ach || []).length; B.save.set({farm: s}); }   // older saves: no flood of old badges
-      const r = f('open', {gain: 0}, now) || {}, pend = (fs() && fs().pend) || 0;
-      const thr = Math.max(1, f('rate', 0) * 30);   // real time away only: a quick leave-and-return is collected silently
-      if (pend >= thr && (r.away || 0) >= 60) queue.push(sackCard({gain: pend, rested: !!r.rested, away: r.away || 0})); else f('collect', 0);
-      const bk = f('basket', null, now); if (bk && bk.due) queue.push(basketCard(bk));
+      const m = f('morning', null, now), thr = Math.max(1, f('rate', 0) * 30);   // real time away only: a quick leave-and-return is collected silently
+      if (m && ((m.sack >= thr && m.away >= 60) || m.bonus || m.welcome > 0 || m.dream > 0)) queue.push(morningCard(m)); else f('claimMorning', null, now);
       const h = U.farmTabs.helpers; if (h && h.scrollTo) scr.helpers = h.scrollTo(); },
     state: () => ({open, tab, modal: modal ? modal.kind : null, queue: queue.length, scroll: scr[tab] || 0, max: maxS[tab] || 0, pops: pops.length, combo: !!lastTap && Date.now() - lastTap < 1750}),
     zones: () => Z(open), hud: HUD, panelArea: () => PA, flockNow: () => flock(Date.now()), at: k => AT[k] || null,
     draw(x, now) {
       if (B.night.stage() !== 'farm') return;   // the farm never draws outside its own stage
       if (!modal && queue.length) FK.modal(queue.shift());
-      f('tick', 0, now);
+      if (!(modal && modal.kind === 'morning')) f('tick', 0, now);   // the time away stays unpaid until the morning card is collected
       const z = Z(open), P = pal(now), w = fs() ? fs().wool : 0; P0 = P; AT = {};
       if (roll) { const k = Math.min(1, (now - roll.t) / roll.ms); shown = roll.w0 + (w - roll.w0) * (1 - Math.pow(1 - k, 3)); if (k >= 1) roll = null; }
       else shown = Math.abs(w - shown) < 1 ? w : shown + (w - shown) * 0.25;   // rolls toward the real count, never jumps
-      const pt = part(now); if (pt !== lastPart) { lastPart = pt; const tx = B.TEXT && B.TEXT.farm && B.TEXT.farm[pt === 'night' ? 'night' : 'day']; if (tx && tx.length) toast(tx[Math.floor(Math.random() * tx.length)], '', pt === 'night' ? 'moonBack' : SID((f('season', {id: 'spring'}, now) || {}).id)); }
+      lastPart = part(now);   // fix 4: no toast at the day / night switch (the sky shows it)
       if (modal && modal.full) { modal.draw(x, now); U.fadeIn(x, t0, now); return; }   // the prize preview owns the whole screen
       const fl = flock(now), art = scene(x, now, z, fl); x.save(); x.beginPath(); x.rect(0, z.field.y0, B.W, z.field.y1 - z.field.y0); x.clip();
       if (!art) fl.map((s, i) => [s, i]).sort((a, b) => a[0].y - b[0].y).forEach(q => sheep(x, q[0], q[1], now));
       drawEvents(x, now, z, art); x.restore();
       if (!art && ring0 && now - ring0.t < 150) alpha(1 - (now - ring0.t) / 150, () => { const c = u2().ctx; c.strokeStyle = P.wool; c.lineWidth = 1; c.beginPath(); c.ellipse(ring0.x, ring0.y - 4, 11, 8, 0, 0, 7); c.stroke(); });
-      goldRing(now, z); hud(now); goalBar(now, z);
+      goldRing(now, z); hud(now); ribbon(now, z);
       if (open) panel(now, z); else PA = null;
-      if (open && tab === 'badges') { const s = fs(); if (s && s.bSeen !== (s.ach || []).length) { s.bSeen = (s.ach || []).length; B.save.set({farm: s}); } }
       const bd = badges(); tabBar(now, z, bd);
       bub1 = bub0; bub0 = null; fx(x, now); tours(now, z, fl, bd);
       if (modal) modal.draw(x, now);
       U.fadeIn(x, t0, now); u2().shade('#000', 1 - Math.min(1, (now - t0) / (U.FADE || 700)));
     },
     tap(p, now, id) {
-      if (modal) { if (modal.tap(p, now) === 'close') modal = null; return; }
+      if (modal) { if (modal.scroll) { mdrag = {id, y0: p.y, s0: modal.s || 0, moved: false, p, m: modal}; return; }   // a scrolling sheet acts on up
+        if (modal.tap(p, now) === 'close') modal = null; return; }
       const z = Z(open), H = HUD;
-      if (hit(p, H.back)) { doPress('back', now); B.sound && B.sound.farm && B.sound.farm(false); B.night.go('pick'); return; }
+      if (hit(p, H.back)) { doPress('back', now); B.sound && B.sound.farm && B.sound.farm(false); B.night.go(U.menu ? 'menu' : 'pick'); return; }   // back to the main menu
       if (hit(p, H.wool)) { doPress('wool', now); FK.modal(incomeCard()); return; }
-      if (hit(p, H.level)) { doPress('level', now); FK.modal(levelCard()); return; }
-      const qi = H.quest.findIndex(r => inR(p, r)); if (qi >= 0) { const q = f('quests', [])[qi]; if (!q) return; seen('t:quest'); doPress('q' + qi, now);
-        if (q.done) { const n = f('claimQuest', 0, qi, now); if (n) { const r = H.quest[qi]; flyFrom(r.cx, r.cy, 6); pop(r.cx + 4, r.cy + 14, '+' + fmt(n), {k: 2}); burst('quest', {x: r.cx + 4, y: r.cy + 22}); } }
-        else FK.modal(questCard(qi)); return; }
-      if (inR(p, H.season)) { doPress('season', now); FK.modal(seasonCard()); return; }
+      if (hit(p, H.level)) { doPress('level', now); seen('tf:badges'); FK.modal(levelCard()); return; }
       const tb = z.tabs.find(r => inR(p, r)); if (tb) { doPress('tab:' + tb.id, now); setTab(tb.id); return; }
-      if (inR(p, z.goal, 1)) { doPress('goal', now); seen('t:goal'); setTab('prizes', true); const pr = U.farmTabs.prizes; if (pr && pr.scrollTo) scr.prizes = pr.scrollTo(); return; }
+      if (inR(p, z.goal, 1)) { ribbonTap(p, now); return; }
       if (open && inR(p, z.panel)) { drag = {id, y0: p.y, s0: scr[tab] || 0, moved: false, p}; return; }
       if (p.y < z.field.y0 || p.y >= z.field.y1) return;
       if (tapEvents(p, now, z)) return;
       const fl = flock(now); let r = f('tap', 0, now, p.x, p.y); if (typeof r === 'number') r = {n: r, crit: false, combo: 0, sheep: -1};
-      if (!r || !(r.n > 0)) return; seen('t:flock'); taps++; if (!lastTap || now - lastTap >= 1750) runT = now; lastTap = now;
+      if (!r || !(r.n > 0)) return; taps++; if (taps >= 10) seen('t:flock'); if (!lastTap || now - lastTap >= 1750) runT = now; lastTap = now;
       let si = SPOT ? -1 : r.sheep; if (si == null || si < 0 || si >= fl.length) { si = -1; let d = 16; fl.forEach((s, i) => { const q = Math.hypot(s.x - p.x, s.y - 5 - p.y); if (q < d) { d = q; si = i; } }); }
       const s = si >= 0 ? fl[si] : null, cx = s ? s.x : p.x, cy = s ? s.y - 6 : p.y, c = f('combo', {tier: 0}), nT = s ? 3 + Math.min(2, c.tier || 0) : 1;
       if (s) { sq[si] = now; ring0 = {x: s.x, y: s.y, t: now, i: si}; }
@@ -449,9 +535,11 @@
       if (r.crit) { burst('crit', {x: cx, y: cy}); if (si >= 0) poof[si] = now; pop(cx, cy - 22, TX('farm.crit', 'Super fluff!'), {k: 1.5, col: P0.butter}); }
       if (taps % 5 === 0) flyFrom(cx, cy, 1);
     },
-    move(p, now, id) { if (!drag || drag.id !== id) return; const d = p.y - drag.y0; if (Math.abs(d) > 3) drag.moved = true;
+    move(p, now, id) { if (mdrag && mdrag.id === id) { const d = p.y - mdrag.y0; if (Math.abs(d) > 3) mdrag.moved = true; if (mdrag.moved) mdrag.m.s = Math.max(0, Math.min(mdrag.m.max || 0, mdrag.s0 - d)); return; }
+      if (!drag || drag.id !== id) return; const d = p.y - drag.y0; if (Math.abs(d) > 3) drag.moved = true;
       if (drag.moved) scr[tab] = Math.max(0, Math.min(maxS[tab] || 0, drag.s0 - d)); },
-    up(p, now, id) { if (!drag || drag.id !== id) return; const d = drag; drag = null; if (d.moved) return;
+    up(p, now, id) { if (mdrag && mdrag.id === id) { const d = mdrag; mdrag = null; if (!d.moved && modal === d.m && modal.tap(d.p, now) === 'close') modal = null; return; }
+      if (!drag || drag.id !== id) return; const d = drag; drag = null; if (d.moved) return;
       const tb = U.farmTabs[tab], a = PA; if (!tb || !a) return;
       if (d.p.y < a.y) { if (tb.headTap) tb.headTap(d.p, now); return; }
       if (tb.tap) tb.tap({x: d.p.x, y: d.p.y + (scr[tab] || 0)}, now, a);
@@ -464,7 +552,8 @@
     const tt = TX2('toast.level', 'Farm level {n}!\n{feature} unlocked', {n: (e && e.lvl) || '', feature: fe.length ? fe.map(FNAME).join(', ') : ''}); toast(tt[0], fe.length ? tt[1] : '', 'levelStar');
     const TK = {golden: 'gold', upgrades: 'upgrades', festival: 'festival'}; fe.forEach(k => { if (TK[k] && featQ.indexOf(TK[k]) < 0) featQ.push(TK[k]); });
     if ((e && e.lvl) === ((F21.feat && F21.feat.combo) || 2) && featQ.indexOf('combo') < 0) featQ.push('combo'); });
-  B.on('ach', e => { if (!onF()) return; burst('ach', {stamp: 'rosette', y: 70}); const tt = TX2('toast.badge', '{name}\nBadge earned!', {name: T('badges', e && e.id)}); toast(tt[0], tt[1], 'rosette');
+  B.on('ach', e => { if (!onF()) return; burst('ach', {stamp: 'rosette', y: 70}); const n = (e && e.n) || 1;
+    const tt = n > 1 ? TX2('toast.badges', '{n} new badges\nEach adds a little wool', {n}) : TX2('toast.badge', '{name}\nBadge earned!', {name: T('badges', e && e.id)}); toast(tt[0], tt[1], 'rosette', 'badges', n);
     if (featQ.indexOf('badges') < 0) featQ.push('badges'); });
   B.on('prize', e => { if (!onF()) return; burst('prize', {stamp: 'gift'}); const tt = TX2('toast.prize', '{name}\nNow in your bed tonight', {name: T('prizes', e && e.id) || (e && e.id)}); toast(tt[0], tt[1], 'gift'); });
   B.on('season', e => { if (!onF()) return; burst('season', {stamp: SID(e && e.id)}); const tt = TX2('toast.season', '{season} is here!\nNew festival', {season: T('seasons', e && e.id) || SDEF[e && e.id] || ''}); toast(tt[0], f('feature', false, 'festival') ? tt[1] : '', SID(e && e.id)); });

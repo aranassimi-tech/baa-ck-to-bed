@@ -43,8 +43,9 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     ok(await stage() === 'black' && await allBlack(), 'after 10 s: taps and a 1 s hold do not wake');
     await pg.mouse.down(); await sleep(1200); await pg.screenshot({path: path.join(require('os').tmpdir(), 'lock-hold.png')});
     await sleep(1100); await pg.mouse.up(); await sleep(200);
-    ok(await stage() === 'pick', '2 s hold wakes to the pick screen');
-    ok(!(await allBlack()), 'pick screen drawn again');
+    ok(await stage() === 'pick', '2 s hold wakes to the Sleep Mode menu'); await sleep(900);
+    ok(!(await allBlack()), 'Sleep Mode menu drawn again');
+    ok(await pg.evaluate(() => __bb.ui.pick.toasts().length > 0), 'with a good-morning toast');
     // resume after reload: mid-night comes back running (no title or pick); after the end it goes straight to black.
     // A 20 s night so a slow reload still lands mid-night (a 10 s night enters its ending at 5 s); waits are on conditions, not delays.
     await pg.goto(`http://localhost:${PORT}/index.html?t=20`); await pg.waitForFunction(() => __bb.night.stage() === 'pick');

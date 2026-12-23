@@ -63,7 +63,13 @@
       if (!f.fest[se.i]) { const c = festCtr(k);
         f.fest[se.i] = {k, b: k === 'lambs' ? 0 : c, g: k === 'lambs' ? Math.max(25, c + 15) : k === 'fair' ? 5 : k === 'harvest' ? Math.max(1e6, Math.round(_.calm() * 7200)) : 20, claimed: false};
         B.save.set({farm: f}); }
-      const o = f.fest[se.i], n = festCtr(o.k) - o.b; return {id: se.id, season: se.i, kind: o.k, n: Math.min(o.g, Math.max(0, n)), goal: o.g, done: n >= o.g, claimed: o.claimed, reward: 'rosette'}; },
+      const o = f.fest[se.i], n = festCtr(o.k) - o.b;   // fix 5: one reward, the season hat (keepsake) that is the +rosK rosette
+      return {id: se.id, season: se.i, kind: o.k, n: Math.min(o.g, Math.max(0, n)), goal: o.g, done: n >= o.g, claimed: o.claimed, reward: 'rosette', hat: KEEP[se.id], pct: F.year.rosK}; },
+    questsAll(now) {                     // fix 5: the three quests, then the festival pinned as a fourth {id: 'festival', ...festival()}
+      const a = FM.quests(now), fe = FM.festival(now); if (fe) a.push(Object.assign({}, fe, {id: 'festival', season: fe.id, fest: fe.season})); return a; },
+    nextLevel() {                        // fix 6: what the next farm level opens {lvl, xp, feat [names], helpers [ids]} | null at the top
+      const l = FM.level() + 1; if (l > (F.maxLevel || F.levels.length - 1)) return null;
+      return {lvl: l, xp: F.levels[l], feat: Object.keys(F.feat).filter(k => F.feat[k] === l), helpers: F.helpers.filter(h => h.lvl === l).map(h => h.id)}; },
     claimFestival(now) { const fe = FM.festival(now), f = fs(); if (!fe || !fe.done || fe.claimed) return 0;
       f.fest[fe.season].claimed = true; f.ros = Math.min(F.year.rosMax, (f.ros || 0) + 1);
       f.keep.push(KEEP[fe.id] + Math.floor(fe.season / F.year.seasons.length)); B.save.set({farm: f});
@@ -74,21 +80,23 @@
         return {id, kind: m[1], season, year: +m[2], worn: false}; });
       const se = FM.season(now).id, mine = ks.filter(k => k.season === se), w = (mine.length ? mine : ks).slice(-1)[0]; if (w) w.worn = true; return ks; },
     worn: now => (FM.keepsakes(now).find(k => k.worn) || {}).id || null,
-    _check(now) { if (now - chkT < 500 && now >= chkT) return; chkT = now; const f = fs(), have = new Set(f.ach), se = FM.season(now).i; let ch = false;
+    _check(now) { if (now - chkT < 500 && now >= chkT) return; chkT = now; const f = fs(), have = new Set(f.ach), se = FM.season(now).i, nw = []; let ch = false;
       FM.achList().forEach(a => { if (have.has(a.id)) return;
         const v = a.kind === 'total' ? f.total : a.kind === 'own' ? f.own[a.helper] || 0 : a.kind === 'golds' ? f.golds : a.kind === 'seasons' ? se : a.kind === 'taps' ? f.taps : f.flies;
-        if (v >= a.t) { f.ach.push(a.id); ch = true; B.emit('ach', {id: a.id}); } });
-      if (ch) B.save.set({farm: f}); },
-    basket(now) { if (now == null) now = Date.now(); if (!FM.feature('basket')) return null; const f = fs(), b = f.basket, s = sv(), calm = _.calm();
-      if (b.welcome > 0) return {due: true, kind: 'welcome', n: b.welcome, step: b.step, rested: false};
+        if (v >= a.t) { f.ach.push(a.id); ch = true; nw.push(a.id); } });
+      if (ch) { B.save.set({farm: f}); B.emit('ach', {id: nw[0], ids: nw, n: nw.length}); } },   // fix 4: several new badges are one event
+    basket(now, day) { if (now == null) now = Date.now(); if (!FM.feature('basket')) return null; const f = fs(), b = f.basket, s = sv(), calm = _.calm();   // day: skip a pending welcome (morning() peeks both)
+      if (b.welcome > 0 && !day) return {due: true, kind: 'welcome', n: b.welcome, step: b.step, rested: false};
       const today = B.dayOf(now - 5 * 3600e3); if (b.day === today) return null;
       if (!b.day) { b.day = today; b.nights = s.nights; B.save.set({farm: f}); return null; }   // the very first visit: no basket yet
-      const rested = s.nights > (b.nights || 0), t = rested ? F.basket[b.step % F.basket.length] : F.basketNoSleep, n = t.min ? t.min * 60 * calm : 0;
+      const L = F.basket.length, rested = !!b.rest || s.nights > (f.seenNight || 0);   // fix 1: the sack's rested test (open() keeps it in basket.rest)
+      const step = (((s.cal || {}).n || 0) + L - 1) % L;   // the night's place in the moon week (cal.n); basket.step is kept in old saves, unused
+      const t = rested ? F.basket[step] : F.basketNoSleep, n = t.min ? t.min * 60 * calm : 0;
       if (!t.gold && !(n >= 1)) return null;   // nothing to give yet (no helpers): keep it for a day it is worth something
-      return {due: true, kind: t.gold ? 'gold' : rested ? 'min' : 'rest', n, step: b.step, rested}; },
+      return {due: true, kind: t.gold ? 'gold' : rested ? 'min' : 'rest', n, step, rested, moons: (s.cal || {}).n || 0}; },
     openBasket(now) { if (now == null) now = Date.now(); const o = FM.basket(now), f = fs(), b = f.basket; if (!o) return null;
       if (o.kind === 'welcome') b.welcome = 0;
-      else { b.day = B.dayOf(now - 5 * 3600e3); b.nights = sv().nights; if (o.rested) b.step = (b.step + 1) % F.basket.length; _.stat('baskets'); }
+      else { b.day = B.dayOf(now - 5 * 3600e3); b.nights = sv().nights; b.rest = false; _.stat('baskets'); }
       B.save.set({farm: f}); if (o.n) _.add(o.n, 'basket', now, true); if (o.kind === 'gold') _.spawnGolden(now); return {kind: o.kind, n: o.n}; }
   });
 })(window.BB);

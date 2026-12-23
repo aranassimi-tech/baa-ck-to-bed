@@ -206,6 +206,8 @@ window.BB = window.BB || {};
         ['quests', 'ach', 'tours', 'keep'].forEach(k => { if (!Array.isArray(cur.farm[k])) cur.farm[k] = []; });
         if (!Array.isArray(cur.farm.rr)) cur.farm.rr = [0, 0, 0]; if (o.farm.qn == null) cur.farm.qn = cur.farm.xp > 0 ? 3 : 0; }   // v2.3: rerolls, scripted first quests
       cur.v = 4; if (!Array.isArray(cur.unlocked.extras)) cur.unlocked.extras = [];   // v2.3 night extras (additive, v stays 4)
+      if (cur.farm.achFloor == null) cur.farm.achFloor = (Array.isArray(cur.farm.ach) ? cur.farm.ach.length : 0) * 0.01;   // mechanics fix 4: the badge % a save had at
+        // achK 0.01 with all 63 badges; the bonus never drops below it (per-helper badges stop counting, the rest give 2.5%)
       ['consts', 'toursSeen'].forEach(k => { if (!Array.isArray(cur[k])) cur[k] = []; });
       cur.comfort = Object.assign(d.comfort, o.comfort); cur.cal = Object.assign(B.SAVE_DEF().cal, o.cal);   // v1.3 fields
       return cur;
@@ -280,7 +282,8 @@ window.BB = window.BB || {};
   //   golden(now) -> {kind: 'golden' (dawn, day, dusk) | 'star' (night), t0, until, k 0..1 across} | null   catchGolden(now) -> {kind: 'bag' | 'rush' | 'frenzy', n, until} | null
   //   smalls(now) -> [{kind: 'butterfly' | 'firefly', x, y, t0, until}]   catchSmall(i, now) -> wool paid
   //   basket(now) -> {due, kind: 'min' | 'gold' | 'welcome' | 'rest', n, step, rested} | null   openBasket(now) -> that reward, applied
-  //   open(now) -> {gain, rested, away}   collect() -> wool added   canAny(tab) -> true if that tab ('helpers' | 'upgrades' | 'prizes' | 'badges') has something to do
+  //   open(now) -> {gain, rested, away}   collect() -> wool added   (mechanics fixes, docs/mechanics-review.md top: income(), morning(),
+  //   claimMorning(), helpers()[i].gain(k), questsAll(), nextLevel(); goalEta().show; 'ach' carries ids [] when several badges land at once)   canAny(tab) -> true if that tab ('helpers' | 'upgrades' | 'prizes' | 'badges') has something to do
   //   shut(now) -> false always   lockFromNight(now) -> nothing (night.js still calls it)   fmt(n): 950 12.4k 3.1M 4.2B 7.7T 5.0Qa 1.2Qi
   // events: 'wool' {n, wool, src: 'tap' | 'idle' | 'collect' | 'quest' | 'golden' | 'small' | 'basket'}  'crit' {n}  'buy' {id, lvl, k, cost}
   //   'milestone' {id, at}  'level' {lvl, feat [names opened]}  'quest' {i, id, n}  'ach' {id}  'golden' {kind: 'show' | 'catch' | 'gone', ev, reward}
@@ -292,7 +295,7 @@ window.BB = window.BB || {};
     priceK: 1.15, milestones: [10, 25, 50, 100, 150, 200, 300, 400],
     upgAt: [1, 10, 25, 50, 100], upgCost: [10, 50, 500, 5e4, 5e6], upgMul: 2,
     tap: {base: 1, pct: 0.03, upPct: 0.02, upCost: [500, 5e4, 5e6, 5e8, 5e10], comboAvg: 2.2, critP: 0.05, critX: 10},
-    goldTapK: 0.1, flockK: 0.1, achK: 0.01,
+    goldTapK: 0.1, flockK: 0.1, achK: 0.025,
     // big event: golden sheep by day, shooting star by night; same odds and rewards (bag / rush / frenzy)
     gold: {every: 180, pBag: 0.5, pRush: 0.35, bagBank: 0.15, bagMin: 15, rushMul: 7, rushS: 30, frenzyMul: 10, frenzyS: 10},
     // small event: butterflies by day, fireflies by night: one every `every` s, up to `max`, each stays `stay` s, worth `s` seconds of wool/s
@@ -307,7 +310,7 @@ window.BB = window.BB || {};
     quest: {every: 120, min: 5, flat: 50}, xp: {quest: 1, gold: 1, unlock: 3},
     levels: [0, 0, 2, 4, 6, 9, 12, 16, 20, 25, 30, 36, 42, 50, 60, 70, 80, 90, 100, 115, 130],
     feat: {golden: 2, upgrades: 3, basket: 1, festival: 5},
-    ach: {total: [1e3, 1e5, 1e7, 1e9, 1e11, 1e13, 1e15], own: [1, 10, 50, 100, 200], golds: [1, 10, 50, 100], seasons: [1, 3, 5, 10], taps: [100, 1000, 1e4, 1e5]},
+    ach: {total: [1e3, 1e5, 1e7, 1e9, 1e11, 1e13, 1e15], own: [], golds: [1, 10, 50, 100], seasons: [1, 3, 5, 10], taps: [100, 1000, 1e4, 1e5]},
     // 12.4 guaranteed first big event: inS s after farm level 2 (golden feature), again every againS s until one is caught; stays `stay` s
     first: {inS: 15, againS: 30, stay: 12},
     // prizes, bought in order at any time; the 4th value is the season whose look it belongs to (art only, no gate).
@@ -318,7 +321,8 @@ window.BB = window.BB || {};
   }/* /S21 */, {
     combo: {win: 0.8, max: 50, div: 25, drain: 5, tiers: [10, 25, 50]}, goldShow: {jit: 60, stay: 8}, achFlies: [1, 25, 100, 500],
     quests: {shown: 3, rerollS: 600, kinds: ['own', 'milestone', 'taps', 'combo', 'crits', 'gold', 'flies', 'upgrades', 'earn', 'rate', 'sack', 'basket']},
-    pops: {max: 8, ms: 800, rise: 30}, rollMs: 1500, welcomeMin: 60, maxLevel: 20
+    pops: {max: 8, ms: 800, rise: 30}, rollMs: 1500, welcomeMin: 60, maxLevel: 20,
+    etaClockS: 7200, etaMoons: 30   // goal estimate (docs/mechanics-review.md fix 6): the clock under etaClockS, moons for 1..etaMoons nights, else nothing
   });
   B.TUNE.farm21.unlocks.forEach(u => { const c = (B.CATALOG[u[0]] || []).find(o => o.id === u[1]); if (c) c.cost = u[2]; });   // prize prices live in farm21 only
   const F2 = B.TUNE.farm21, fs = () => B.save.get().farm;

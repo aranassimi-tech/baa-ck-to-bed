@@ -28,7 +28,7 @@ Units are logical px (canvas 130×267; 1 unit = 3 phone px). Every target is at 
  MAIN ──[Sleep Mode card]> SLEEP MODE MENU ──[back]──> MAIN
  SLEEP MODE MENU ──[Sleep]──> Puff routine (if on) ──> night ──> black
  night ──[back, top-left]──> SLEEP MODE MENU   (as now)
- black ──[hold to wake]──> MAIN, with the toast "Good morning!"
+ black ──[hold to wake]──> SLEEP MODE MENU, with the toast "Good morning!" (its back goes to MAIN)
 ```
 
 - **Before:**
@@ -36,7 +36,7 @@ Units are logical px (canvas 130×267; 1 unit = 3 phone px). Every target is at 
   2. Pick screen. The Farm button sits on it, and the Farm's back moon returns to the pick screen. Waking also returns to the pick screen.
 - **After:** Main is the hub, and every screen's back button returns to it.
   - The Game and Sleep Mode no longer link to each other directly. That ends the "where am I?" feeling.
-  - Waking lands on Main because by morning the player may want the Game.
+  - Waking lands on the Sleep Mode menu with "Good morning!" (the Director's pick, 23 Dec 2026); its back button goes to Main.
 - **Reopening the app** goes Title, then Main (as at launch), except that a night still running resumes as now.
 - **When Gus's rules shut the Game** (for example after a night has started), the Game card on Main shows the barn asleep and "Opens at 5 am". Tapping it gives the toast "The Game is asleep". The card is never hidden.
 
@@ -48,16 +48,16 @@ Mockup `mock-main.png`. The sunset scene behind it is the title's art (pixel lay
 |---|---|---|---|---|
 | Settings gear | (11, 12) | r 9 | Settings card: sound level, the comfort toggles, replay tours, changelog (version) | — |
 | Sound | (119, 12) | r 9 | Tap cycles Off, Soft, Mid, Loud (as on today's pick screen) | toast `toast.vol` |
-| Logo | (65, 32) | 13 units | — | reuse `title` |
-| Tagline | (65, 43) | 5.3 | — | `title.tag` "Count sheep. Drift off." |
-| **Game card** | box (10, 54, 110×78), r 8, cream sticker | picture 104×52 plus a 22-unit name row | Opens the Game | `menu.game` "Game" (10 units); right of it the yarn icon and the wool count (6 units) |
-| Game card badge | (111, 60) | r 5 | Red dot with a count: things to claim (morning sack, basket, ready quest). It shows only actionable things. | — |
-| **Sleep Mode card** | box (10, 140, 110×78), r 8, night sticker `#2f2a5a` | same | Opens the Sleep Mode menu | `menu.sleep` "Sleep Mode" (10 units, cream); right of it the 7 week moons (r 1.7), which are display only |
+| Logo | (65, 33) | 14.5 units | — | reuse `title` |
+| Tagline | (65, 46) | 5.3 | — | `title.tag` "Count sheep. Drift off." |
+| **Game card** | box (7, 58, 56×132), r 8, cream sticker | tall picture 50×96 (the day farm) | Opens the Game | `menu.game` "Game" (9 units, centred) under the picture; under it the yarn icon and the wool count (6 units) |
+| Game card badge | (57, 64) | r 5 | Red dot with a count: things to claim (morning sack, basket, ready quest). It shows only actionable things. | — |
+| **Sleep Mode card** | box (67, 58, 56×132), r 8, night sticker `#2f2a5a` | tall picture 50×96 (tonight's field at night, a sheep over the fence) | Opens the Sleep Mode menu | `menu.sleep` "Sleep Mode" (9 units, cream, fits 50) under the picture; under it the 7 week moons, display only |
 | Version | bottom-right | 3.7 | Changelog | as now |
 
-- **Why the Game card is on top and the Sleep Mode card below:** the bottom card sits in the thumb zone, so the bedtime choice is the easiest to reach in the dark.
+- **Side by side, equal weight** (the Director's pick, 23 Dec 2026): two tall cards next to each other, the Game left and Sleep Mode right; the logo gets the extra room above.
 - **Press feedback:** each card presses in (scale 0.97, its shadow drops) and the screen cross-fades over 300 ms.
-- **Tour (first launch only):** one bubble on the Sleep Mode card, `tour.menu` "Start with Sleep Mode tonight".
+- **Tour (first launch only):** one bubble under the Sleep Mode card, `tour.menu` "Start with Sleep Mode tonight".
 
 ## 3. Sleep Mode menu (`js/ui/pick.js`)
 
@@ -192,5 +192,5 @@ Theo is in `play.js`, `night.js`, `pick.js`, `core.js` and `content.js` now (Puf
 The only shared contract is the stage name `menu` and `B.ui.menu.enter/draw/tap`; A writes it first in `main.js`. B only changes the Game's back target to `B.night.go('menu')`.
 
 ## 7. Open points
-- **[Q1] Main menu look:** two big picture cards stacked, the Game on top and Sleep Mode at the bottom in the thumb zone (recommended) / two cards side by side (smaller pictures) / one big Sleep Mode card with a smaller Game card.
-- **[Q2] After waking:** go to the Main menu with "Good morning!" (recommended) / go straight to the Game / go to the Sleep Mode menu as now.
+- **[Q1] Main menu look:** decided: two tall cards side by side, equal weight.
+- **[Q2] After waking:** decided: the Sleep Mode menu with "Good morning!".

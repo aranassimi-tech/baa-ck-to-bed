@@ -17,7 +17,7 @@ const dayOf = g => g ? parseInt(g) : 99;
 { const {B} = load(null), F = B.farm, T = B.TUNE.farm21, f = B.save.get().farm;
   if (B.save.get().v !== 4 || f.wool || f.start !== B.dayOf(Date.now()) || Object.keys(f.own).length !== 8 || !(Math.abs(f.last - Date.now()) < 5000)) bad('new save: v4 empty farm, last = now');
   if (F.fmt(950) !== '950' || F.fmt(12400) !== '12.4k' || F.fmt(3.1e6) !== '3.1M' || F.fmt(4.2e9) !== '4.2B' || F.fmt(7.7e12) !== '7.7T' || F.fmt(5e15) !== '5.0Qa' || F.fmt(1.2e18) !== '1.2Qi') bad('fmt');
-  const nA = F.achList().length; if (nA !== 63 || new Set(F.achList().map(a => a.id)).size !== nA) bad(nA + ' badges (want 63 with unique ids)');
+  const nA = F.achList().length; if (nA !== 23 || new Set(F.achList().map(a => a.id)).size !== nA) bad(nA + ' badges (want 23 with unique ids, mechanics fix 4)');
   const sz = F.season(new Date(2027, 0, 1).getTime()); B.save.get().farm.start = '2026-12-10';
   const s2 = F.season(new Date(2026, 11, 24, 12).getTime()); if (s2.id !== T.year.seasons[2] || s2.i !== 2 || s2.day !== 1 || s2.daysLeft !== 6) bad('season calendar ' + JSON.stringify(s2));
   for (const u of T.unlocks) { const c = B.CATALOG[u[0]].find(o => o.id === u[1]); if (!c || c.cost !== u[2]) bad('catalog cost ' + u[1]); }
@@ -69,16 +69,18 @@ const dayOf = g => g ? parseInt(g) : 99;
   const q = F.quests(at(3, 13)); if (q.length !== 3) bad('three quests');
   const fq = f().quests[0]; fq.id = 'taps'; fq.n = f().taps; fq.goal = 1; F.tap(at(3, 13)); const lv = F.xp().xp, pay = F.claimQuest(0, at(3, 13));
   if (!(pay > 0) || F.xp().xp !== lv + 1 || F.quests(at(3, 13)).length !== 3) bad('claim a quest: wool, 1 xp, a new one');
-  if (F.achList().length !== 63 || !f().ach.includes('lamb0') || !f().ach.includes('golds0')) bad('badges earned ' + f().ach);
+  if (F.achList().length !== 23 || f().ach.includes('lamb0') || !f().ach.includes('golds0')) bad('badges earned ' + f().ach);
   f().xp = 9; const fe = F.festival(at(3, 13)); if (!fe || fe.id !== 'spring' || fe.kind !== 'lambs') bad('spring festival ' + JSON.stringify(fe));
   f().wool = 1e9; F.buy('lamb', fe.goal); const r0 = F.rate(); if (!F.claimFestival(at(3, 13)) || f().ros !== 1 || !(F.rate() > r0 * 1.09) || !f().keep.length) bad('festival: rosette +10% and a keepsake');
   if (F.season(at(9, 12)).id !== 'summer' || F.season(at(30, 12)).id !== 'spring') bad('7-day seasons cycle');
   { const k = F.keepsakes(at(3, 13)); if (k.length !== 1 || !k[0].worn || k[0].season !== 'spring' || !F.flockAt(at(3, 13)).some(o => o.hat === k[0].kind)) bad('keepsake worn by the flock ' + JSON.stringify(k)); }
   f().basket = {step: 0, day: '', nights: 3, welcome: 0}; if (F.basket(at(4, 8))) bad('no basket on the first visit');
-  f().basket = {step: 0, day: '2027-01-01', nights: 3, welcome: 0}; let b = F.basket(at(4, 9)); if (!b || b.kind !== 'rest' || !near(b.n, 600 * F._.calm())) bad('basket without a night: 10 min');
+  f().seenNight = 3; B.save.set({cal: {n: 0, day: ''}}); f().basket = {step: 0, day: '2027-01-01', nights: 3, welcome: 0}; let b = F.basket(at(4, 9)); if (!b || b.kind !== 'rest' || !near(b.n, 600 * F._.calm())) bad('basket without a night: 10 min');
   F.openBasket(at(4, 9)); if (F.basket(at(4, 20)) || f().basket.step !== 0) bad('one basket a day');
-  B.save.set({nights: 4}); b = F.basket(at(5, 9)); if (!b || b.kind !== 'min' || !b.rested || !near(b.n, 1800 * F._.calm())) bad('rested basket step 1: 30 min');
-  F.openBasket(at(5, 9)); B.save.set({nights: 5}); b = F.basket(at(6, 4)); if (b) bad('the basket day turns at 05:00');
+  B.save.set({nights: 4, cal: {n: 1, day: ''}}); b = F.basket(at(5, 9)); if (!b || b.kind !== 'min' || !b.rested || b.step !== 0 || !near(b.n, 1800 * F._.calm())) bad('rested basket, moon 1: 30 min');
+  { const m = F.morning(at(5, 9)); if (!m.rested || m.dream !== 1 || !m.bonus || m.bonus.step !== 0) bad('morning peek: rested, 1 new dream sheep, the moon-1 bonus ' + JSON.stringify(m)); }
+  F.open(at(5, 9)); b = F.basket(at(5, 9)); if (!b || !b.rested) bad('the basket stays rested after the sack opens (fix 1)');
+  F.openBasket(at(5, 9)); B.save.set({nights: 5, cal: {n: 2, day: ''}}); b = F.basket(at(6, 4)); if (b) bad('the basket day turns at 05:00');
   b = F.basket(at(6, 9)); if (!b || b.kind !== 'gold') bad('basket step 2: a golden sheep'); F.openBasket(at(6, 9)); if (!F.golden(at(6, 9))) bad('basket golden sheep shows');
   for (const k of ['wool', 'crit', 'buy', 'milestone', 'level', 'quest', 'ach', 'golden', 'small', 'prize']) if (!ev[k]) bad('event ' + k + ' never raised'); }
 // ---- the same player as the 5 min x2 sleeper, played through the real modules (taps, events, quests, buying, prizes) ----
@@ -100,7 +102,7 @@ function real(P) {
         if (!best || 1 / bv > P.payback) break; best();
       }
     }
-    if (h === P.sessions[P.sessions.length - 1]) { rates.push(F._.calm()); if (P.sleeps) B.save.set({nights: B.save.get().nights + 1}); }
+    if (h === P.sessions[P.sessions.length - 1]) { rates.push(F._.calm()); if (P.sleeps) { const s = B.save.get(); B.save.set({nights: s.nights + 1, cal: {n: (s.cal.n + 1) % 7, day: ''}}); } }
   }
   return {got, rates, lvl: F.level(), ach: f().ach.length, ros: f().ros};
 }
@@ -122,7 +124,7 @@ const S21 = {
   priceK: 1.15, milestones: [10, 25, 50, 100, 150, 200, 300, 400],
   upgAt: [1, 10, 25, 50, 100], upgCost: [10, 50, 500, 5e4, 5e6], upgMul: 2,
   tap: {base: 1, pct: 0.03, upPct: 0.02, upCost: [500, 5e4, 5e6, 5e8, 5e10], comboAvg: 2.2, critP: 0.05, critX: 10},
-  goldTapK: 0.1, flockK: 0.1, achK: 0.01,
+  goldTapK: 0.1, flockK: 0.1, achK: 0.025,
   // big event: golden sheep by day, shooting star by night; same odds and rewards (bag / rush / frenzy)
   gold: {every: 180, pBag: 0.5, pRush: 0.35, bagBank: 0.15, bagMin: 15, rushMul: 7, rushS: 30, frenzyMul: 10, frenzyS: 10},
   // small event: butterflies by day, fireflies by night: one every `every` s, up to `max`, each stays `stay` s, worth `s` seconds of wool/s
@@ -137,7 +139,7 @@ const S21 = {
   quest: {every: 120, min: 5, flat: 50}, xp: {quest: 1, gold: 1, unlock: 3},
   levels: [0, 0, 2, 4, 6, 9, 12, 16, 20, 25, 30, 36, 42, 50, 60, 70, 80, 90, 100, 115, 130],
   feat: {golden: 2, upgrades: 3, basket: 1, festival: 5},
-  ach: {total: [1e3, 1e5, 1e7, 1e9, 1e11, 1e13, 1e15], own: [1, 10, 50, 100, 200], golds: [1, 10, 50, 100], seasons: [1, 3, 5, 10], taps: [100, 1000, 1e4, 1e5]},
+  ach: {total: [1e3, 1e5, 1e7, 1e9, 1e11, 1e13, 1e15], own: [], golds: [1, 10, 50, 100], seasons: [1, 3, 5, 10], taps: [100, 1000, 1e4, 1e5]},
   // prizes, bought in order at any time; the 4th value is the season whose look it belongs to (art only, no gate)
   // 12.4 guaranteed first big event: inS s after farm level 2 (golden feature), again every againS s until one is caught; stays `stay` s
   first: {inS: 15, againS: 30, stay: 12},
