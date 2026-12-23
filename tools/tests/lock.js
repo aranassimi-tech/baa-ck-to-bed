@@ -23,8 +23,8 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     await pg.screenshot({path: path.join(require('os').tmpdir(), 'lock-pick.png')});
     const PL = await pg.evaluate(() => __bb.ui.pick.lay()), m = await at(PL.moons[0].x, PL.moons[0].y); await pg.mouse.click(m.x, m.y); const g = await at(PL.go.x, PL.go.y); await pg.mouse.click(g.x, g.y);
     ok(await stage() === 'run', 'moon then sleep button starts the night'); await sleep(100);
-    const skip = async () => { const k = await at(115, 12); await pg.mouse.click(k.x, k.y); await pg.waitForFunction(() => !__bb.night.routine(), null, {timeout: 8000}); };   // Puff's routine: Skip
-    ok(await pg.evaluate(() => !!__bb.night.routine()), 'the night opens with Puff\'s routine'); await skip();
+    const skip = async () => { const k = await at(115, 12); await pg.mouse.click(k.x, k.y); await pg.waitForFunction(() => !__bb.night.guiding(), null, {timeout: 8000}); };   // Puff's guide: Skip (the clock runs from Sleep either way)
+    ok(await pg.evaluate(() => !!__bb.night.guiding() && !!__bb.night.tick(Date.now()).guide), 'the night opens with Puff\'s guide'); await skip();
     ok((await pg.evaluate(() => __wl.held)) === 1, 'wake lock held during the night');
     await pg.waitForFunction(() => __bb.night.stage() === 'black', null, {timeout: 15000});
     const tb = Date.now(); await sleep(200);

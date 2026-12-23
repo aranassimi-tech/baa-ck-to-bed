@@ -1,4 +1,4 @@
-// Baa-ck to Bed: ui/play.js, the night (spec 1.3-1.6). Programmer B.
+// Baa-ck to Bed: ui/play.js, the night (spec 1.3-1.6; Sleep v2, docs/sleep-v2.md). Programmer B.
 // draw() ticks BB.night and paints the view with BB.art.draw (dim fallback until art lands); returns the view so main.js
 // can stop the loop on black. view.drift 0..1 (smooth over the first 60% of the night): art fades the colourful sunset to dark by it. The whole field is one tap zone -> BB.night.tap (it routes dream star, golden sheep, field).
 // Tours (8.2): the first time each special kind appears (dream, gold, capless, stubborn: once it sits), one slow dim pulse follows it; the kind goes into save.toursSeen.
@@ -19,71 +19,72 @@
   }
   function quit() { if (!B.night.quit()) return; document.body.classList.remove('run'); B.lock && (B.lock.unfull && B.lock.unfull(), B.lock.wakeOff && B.lock.wakeOff()); B.sound && B.sound.stop && B.sound.stop(); }
   let t0 = 0, tour = 0, sp = null;   // sp = {kind, t}: the tour pulse on a new special
-  // Breathe with Puff, the bedtime routine (docs/puff-routine.md): drawn over a dimmed field while view.rt is set. #c: veil, bubble, timer arc,
-  // big Puff, thumb pad; ui2: dots, phase word, countdown, pad label, Skip. A touch on the lower half (y > pad.hitY) is BB.night.press at
-  // once (no 300 ms wait: field taps aren't read in the routine); the lift lets go. Skip jumps to the curl. Sound per phase on 'puff' events.
-  const PT = B.TUNE.puff, RL = PT.R, IN = '#d8cfee', MID = '#8a86b8', NAVY = '#2a2547', TAU = Math.PI * 2, DASH = [1.6, 1.6], NODASH = [];
-  let pid = false, dig = {n: -1, t: 0}, rtA = 0;   // pid: the routine touch's pointer id (false = none); dig: the countdown digit and when it changed
-  B.on('puff', e => { if (!e.routine || !(B.sound && B.sound.puff)) return; const s = e.state;
-    if (s === 'in' || s === 'hold' || s === 'out') B.sound.puff(s, e.ms, 1); else if (s === 'rest') B.sound.puff('rest', e.ms, 0.4); });
-  const ease = u => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, u)));
-  const full = (R, now) => R.ph === 'in' ? ease(R.u / R.dur) : R.ph === 'hold' ? 1 : R.ph === 'out' ? 1 - ease(R.u / R.dur) : 0;
-  const paused = R => (R.ph === 'in' || R.ph === 'hold') && !R.down && !R.free;
-  const curlK = (R, now) => R.ph === 'curl' ? Math.max(0, Math.min(1, (now - R.curlT) / 1500)) : 0;   // the layer fades out over 1.5 s of the curl
-  function disc(c, key, col) { return B.cache && B.cache(key, 2, 2, g => { const q = g.createRadialGradient(1, 1, 0, 1, 1, 1); q.addColorStop(0, col + '00'); q.addColorStop(1, col);
-    g.fillStyle = q; g.beginPath(); g.arc(1, 1, 1, 0, TAU); g.fill(); }, 48); }
-  function glowS() { return B.cache && B.cache('pf:glow', 2, 2, g => { const q = g.createRadialGradient(1, 1, 0, 1, 1, 1); q.addColorStop(0, 'rgba(138,134,184,0.45)'); q.addColorStop(0.66, 'rgba(138,134,184,0.3)');
-    q.addColorStop(1, 'rgba(138,134,184,0)'); g.fillStyle = q; g.fillRect(0, 0, 2, 2); }, 48); }
-  const PO = {a: 1, ring: 0, held: false, p: 0.6, glow: null};
-  function routine(x, v, now) {          // the #c part
-    const R = v.rt, k0 = Math.min(1, (now - t0) / 500) * (1 - curlK(R, now)), dm = (v.dimmer || 1) * (1 - (v.fade || 0)), k = k0 * dm; rtA = k;
-    x.save(); x.globalAlpha = 0.74 * k0; x.fillStyle = '#0b0d1e'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1;   // the field stays dim behind
-    const F = full(R, now), id = R.ph === 'wait' || R.ph === 'rest', r = RL.r0 + (RL.r1 - RL.r0) * F + (id ? 0.8 * Math.sin(now / 1100) : 0), cx = RL.x, cy = RL.y;
-    const bs = disc(x, 'pf:bub', MID); if (bs) { x.globalAlpha = (R.ph === 'hold' ? 0.32 + 0.03 * Math.sin(now / 700) : 0.22) * k; x.drawImage(bs, cx - r, cy - r, 2 * r, 2 * r); }
-    x.lineWidth = 1; x.strokeStyle = IN; x.globalAlpha = 0.55 * k; x.beginPath(); x.arc(cx, cy, r, 0, TAU); x.stroke();
-    x.setLineDash(DASH); x.globalAlpha = 0.25 * k; x.lineWidth = 0.6; x.beginPath(); x.arc(cx, cy, RL.r1, 0, TAU); x.stroke(); x.setLineDash(NODASH);
-    const q = PT.sets[R.set] || PT.sets[0];
-    if (q.arc && (R.ph === 'in' || R.ph === 'hold' || R.ph === 'out')) { x.globalAlpha = 0.6 * k; x.lineWidth = 1.3; x.lineCap = 'round'; x.beginPath();
-      x.arc(cx, cy, RL.arcR, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, R.u / R.dur)); x.stroke(); }
-    // Puff, big in the bubble; on the curl it tucks up, then shrinks and floats to its corner
-    const S1 = 0.85 * RL.w / PT.corner.w, C = PT.corner; let px = cx - 1.5 * S1, py = cy + 9 * S1, ps = S1, st = 'idle', ph = 0;
-    if (R.ph === 'in' || R.ph === 'hold' || R.ph === 'out') { st = R.ph; ph = Math.min(1, R.u / R.dur); }
-    else if (R.ph === 'curl') { const u = now - R.curlT; st = 'curl'; ph = Math.min(1, u / PT.curlMs); const m = ease((u - PT.curlMs) / PT.toCornerMs);
-      px += (C.x - px) * m; py += (C.y - py) * m; ps += (1 - ps) * m; }
-    x.globalAlpha = 1; PO.held = !!R.down; PO.p = Math.max(0.55, v.drift || 0); PO.a = dm * Math.min(1, (now - t0) / 500);
-    if (B.art && B.art.puff) B.art.puff(x, px, py, ps, ph, st, now, PO);
-    // the thumb pad: idle dashed with a slow pulse; held glows at once; the glow fades over 0.5 s as the out-breath starts
-    const P = RL.pad, held = R.down && R.ph !== 'out' && R.ph !== 'curl', gk = held ? 1 : R.ph === 'out' && R.down ? Math.max(0, 1 - R.u / 500) : 0;
-    const pu = !held && (R.ph === 'wait' || paused(R)) ? 0.5 - 0.5 * Math.cos(now / 2400 * TAU) : 0, pr = P.r * (1 + 0.04 * pu);
-    if (gk > 0) { const g = glowS(); if (g) { x.globalAlpha = gk * k; x.drawImage(g, P.x - 27, P.y - 27, 54, 54); } }
-    x.globalAlpha = (0.7 + (0.55 - 0.7) * gk) * k; x.fillStyle = gk > 0.5 ? '#5a508c' : NAVY; x.beginPath(); x.arc(P.x, P.y, pr, 0, TAU); x.fill();
-    x.lineWidth = 0.8; x.strokeStyle = gk > 0.5 ? IN : MID; x.globalAlpha = (gk > 0.5 ? 0.8 : 0.6 + 0.3 * pu) * k; if (gk <= 0.5) x.setLineDash(DASH);
-    x.beginPath(); x.arc(P.x, P.y, pr, 0, TAU); x.stroke(); x.setLineDash(NODASH);
-    x.globalAlpha = (0.35 + 0.3 * gk) * k; x.lineWidth = 0.7; x.beginPath(); x.ellipse(P.x, P.y, 9, 12, 0, 0, TAU); x.stroke();
-    x.restore();
+  // Sleep v2 (docs/sleep-v2.md): one breathing night. Every value comes from the view (night.js owns the curves): view.veil is the sleep
+  // veil over the scene (5.1; the frame never brightens), view.guide the breath. Above the veil, at the guide's own alpha x dimmer: the ring
+  // and its hold glow (5.3), then Puff (BB.art.puff with o.f, o.thumb, o.held). ui2: Skip (top right) and, on the first guided night only,
+  // one soft word per phase (8). A touch anywhere on the lower half (y > hitY, not Back or Skip) is BB.night.press at once; the lift lets go.
+  const PT = B.TUNE.puff, RG = PT.ring, IN = '#d8cfee', NAVY = '#2a2547', TAU = Math.PI * 2;
+  const SK = {x: 114, y: 12, w: 26, h: 12, hx: 15, hy: 9};   // Skip: drawn 26 x 12, hit 30 x 18 (>= 51 px)
+  let pid = false, ga = 0, drT = 0, lw = {s: null, t: 0};   // lw: the last soft word drawn (tests)   // pid: the guide touch's pointer id (false = none); ga: the guide layer alpha last drawn; drT: when drift began
+  const muted = () => !!B.save.get().mute;
+  const vib = q => { try { if (!muted() && typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(q); } catch (e) {} };
+  B.on('puff', e => { const s = e && e.state, I = e.I == null ? 1 : e.I, S = B.sound;   // sound and buzz per phase; never a catch-up (night.js emits the current phase only)
+    if (S && S.puff) { const o = {I, at: e.at || 0, inMs: e.inMs};   // play.js is the one caller of B.sound.puff (sound.js scales by 0.4 + 0.6 I; 'out' plays the landing tok)
+      if (s === 'in' || s === 'hold' || s === 'out') S.puff(s, e.ms, 1, o); else if (s === 'settle' || s === 'rest') S.puff('rest', e.ms, 0.4, o); else if (s === 'drift') S.puff('drift', e.ms, 0.4, o); else S.puff(s, e.ms, 0, o); }
+    if (s === 'out' && I > PT.buzzI && !(e.at > 300)) vib(PT.buzzOut); });
+  function glowS() { return B.cache && B.cache('pf:glow2', 2, 2, g => { const q = g.createRadialGradient(1, 1, 0, 1, 1, 1); q.addColorStop(0, 'rgba(216,207,238,0.9)'); q.addColorStop(0.7, 'rgba(216,207,238,0.45)');
+    q.addColorStop(1, 'rgba(216,207,238,0)'); g.fillStyle = q; g.fillRect(0, 0, 2, 2); }, 48); }
+  const PO = {a: 1, ring: 0, glow: 0, held: 0, f: 0, thumb: 0, p: 0.6, I: 1};
+  const RC = {x: 0, y: 0, k: 1}, RT = 191;   // RT: just under the ground line
+  const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), CI = hx(IN), CW = hx(RG.warm);
+  function ringAt(G) {   // the ring rides with Puff: TUNE's ring offset from the guide spot, scaled with Puff as it sinks to its sleeping spot
+    const GS = PT.guideSpot, k = (G.s || GS.s) / GS.s; RC.x = (G.x == null ? GS.x : G.x) + (RG.x - GS.x) * k; RC.y = (G.y == null ? GS.y : G.y) + (RG.y - GS.y) * k; RC.k = k; return RC; }
+  function guide(x, v, now) {           // the #c part, over the veil
+    const G = v.guide, dm = (v.dimmer || 1) * (1 - (v.fade || 0)), k = (G.a == null ? 1 : G.a) * dm; ga = k; if (!(k > 0.003)) return;
+    const f = G.f || 0, rc = ringAt(G), r = (RG.r0 + (RG.r1 - RG.r0) * f) * rc.k, held = Math.max(0, Math.min(1, G.held || 0));
+    x.save(); x.beginPath(); x.rect(0, RT, B.W, B.H - RT); x.clip();   // ring and glow are light on the grass: they fade out toward the ground line, so no sheep is ever crossed
+    const gl = (G.glow || 0) * RG.glowA * k; if (gl > 0.002) { const g = glowS(); if (g) { x.globalAlpha = gl; x.drawImage(g, rc.x - r, rc.y - r, 2 * r, 2 * r); } }
+    const ra = (G.ring || 0) * RG.a * k; if (ra > 0.002) { const m = held, q = x.createLinearGradient(0, RT, 0, RT + 14), c = CI.map((n, i) => Math.round(n + (CW[i] - n) * m)).join(',');
+      q.addColorStop(0, 'rgba(' + c + ',0)'); q.addColorStop(1, 'rgba(' + c + ',1)'); x.globalAlpha = ra; x.lineWidth = 1; x.strokeStyle = q; x.beginPath(); x.arc(rc.x, rc.y, r, 0, TAU); x.stroke(); }
+    x.restore(); x.globalAlpha = 1;
+    if (B.art && B.art.puff && G.x != null) { PO.a = k; PO.f = f; PO.thumb = G.thumb || 0; PO.held = held; PO.I = G.I == null ? 1 : G.I; PO.p = Math.max(0.55, v.drift || 0);
+      const st = G.ph === 'in' || G.ph === 'hold' || G.ph === 'out' ? G.ph : G.ph === 'settle' || G.ph === 'drift' ? 'drift' : 'idle';
+      if (k < 0.995) puffDim(x, G, k, st, now); else B.art.puff(x, G.x, G.y, G.s || 1, G.u || 0, st, now, PO); }
   }
-  function routineUI(u, v, now) {        // the ui2 part: dots, words, countdown, pad label, Skip
-    const R = v.rt, c = u.ctx, k = rtA, T = U.T, D = RL.dots; if (!(k > 0.01)) return;
-    c.save();
-    for (let i = 0; i < R.n; i++) { const dx = 30 + i * D.gap + Math.floor(i / PT.per) * D.setGap, d = R.dots[i], pt = now - R.dotT[i];
-      if (d) { const m = pt < 300 ? (pt < 150 ? 1.2 * pt / 150 : 1.2 - 0.2 * (pt - 150) / 150) : 1;   // the soft pop: 0 -> 1.2 -> 1
-        c.globalAlpha = 0.85 * k; if (d === 1) u.circle(dx, D.y, D.r * m, IN, null); else { u.circle(dx, D.y, D.r * m, null, [IN, 0.5]); u.circle(dx, D.y, 0.6 * m, IN, null); } }
-      else if (i === R.i && R.ph !== 'curl') { c.globalAlpha = 0.25 * k * (0.6 + 0.4 * Math.sin(now / 900)); u.circle(dx, D.y, 3.2, MID, null); c.globalAlpha = 0.9 * k; u.circle(dx, D.y, D.r, null, [IN, 0.55]); }
-      else { c.globalAlpha = 0.5 * k; u.circle(dx, D.y, D.r, null, [MID, 0.5]); } }
-    const wk = R.ph === 'wait' ? 'in' : R.ph === 'in' || R.ph === 'hold' || R.ph === 'out' ? R.ph : null, wa = Math.min(1, (now - R.pt) / 200);
-    if (wk) { c.globalAlpha = 0.9 * k * (R.ph === 'wait' ? 1 : wa); u.text(T('puff.' + wk, {in: 'Breathe in', hold: 'Hold', out: 'Breathe out'}[wk]), 65, RL.word.y, {size: RL.word.size, color: IN, weight: 800}); }
-    if (R.ph === 'curl') { const b = (now - R.curlT) / PT.byeMs; if (b < 1) { c.globalAlpha = Math.min(1, b * 4) * (1 - b) * (v.dimmer || 1); u.text(T('puff.bye', 'Goodnight, Puff'), 65, RL.word.y, {size: 7, color: IN, weight: 800}); } }
-    const q = PT.sets[R.set] || PT.sets[0];
-    if (q.count && (R.ph === 'in' || R.ph === 'hold' || R.ph === 'out')) { const n = Math.max(1, Math.ceil((R.dur - R.u) / 1000)); if (n !== dig.n) { dig.n = n; dig.t = now; }
-      c.globalAlpha = 0.7 * k * (q.count === true ? 1 : q.count) * (paused(R) ? 0.4 / 0.7 : 1) * Math.min(1, (now - dig.t) / 150);
-      u.text(String(n), 65, RL.count.y, {size: RL.count.size, color: IN, weight: 700}); } else dig.n = -1;
-    const lb = R.ph === 'wait' || paused(R) ? 'pad' : R.ph === 'out' ? 'letgo' : (R.ph === 'in' || R.ph === 'hold') && R.down ? 'keep' : null;
-    if (lb) { c.globalAlpha = 0.85 * k; u.text(T('puff.' + lb, {pad: 'Hold here', letgo: 'Let go', keep: 'Keep holding'}[lb]), 65, RL.pad.label, {size: 5.3, color: IN, weight: 800}); }
-    if (R.ph !== 'curl') { const K = RL.skip; c.globalAlpha = 0.8 * k; u.round(K.x - K.w / 2, K.y - K.h / 2, K.w, K.h, K.h / 2, NAVY, ['#514a7a', 0.6]);
-      u.text(T('puff.skip', 'Skip'), K.x, K.y, {size: 5, color: IN, weight: 800}); }
-    c.restore();
+  const WD = {in: ['in', 'Breathe in'], hold: ['hold', 'Hold'], out: ['out', 'Let go']};
+  function guideUI(u, v, now) {         // the ui2 part: Skip, and the first night's soft words (never a number)
+    const G = v.guide, c = u.ctx, dm = (v.dimmer || 1) * (1 - (v.fade || 0));
+    const sa = (G.skip || 0) * dm; if (sa > 0.01) { c.save(); c.globalAlpha = 0.75 * sa; u.round(SK.x - SK.w / 2, SK.y - SK.h / 2, SK.w, SK.h, SK.h / 2, NAVY, ['#514a7a', 0.6]);
+      u.text(U.T('puff.skip', 'Skip'), SK.x, SK.y, {size: 5, color: IN, weight: 800}); c.restore(); }
+    if (!G.words || !(ga > 0.01)) return;
+    const n = Math.max(1, PT.words || 4), fadeB = Math.max(0, 1 - (G.b || 0) / n), uu = G.u || 0, edge = Math.min(1, uu / 0.12, (1 - uu) / 0.12);   // fainter each breath; soft in and out of each phase
+    let str = null, a = 0;
+    if (G.ph === 'invite' || G.ph === 'intro') { str = U.T('puff.guide.invite', 'Rest your thumb on Puff'); a = 0.55 * Math.max(G.thumb ? Math.min(1, G.thumb / ((PT.thumb && PT.thumb.a) || 0.35)) : 0, G.ph === 'intro' ? 0 : 0.6); }
+    else if (WD[G.ph]) { str = U.T('puff.guide.' + WD[G.ph][0], WD[G.ph][1]); a = 0.5 * fadeB * edge; }
+    if (str && a > 0.01) { U.say(u, str, 65, 138, {style: 'night', color: IN, size: 5, a: a * ga, max: 110});   /* above the highest float */ lw = {s: str, t: now}; }
   }
-  const onSkip = p => { const K = RL.skip; return Math.abs(p.x - K.x) <= 15 && Math.abs(p.y - K.y) <= 8.5; };
+  // the veil as drawn: view.veil (night.js, from view.sky), never thinner than the same rule on the sky the art really paints (A.skyAt at
+  // A.drift), so the frame can't brighten when the two skies drift apart. Latched on with the first veiled frame of the night.
+  let vOn = false, vL0 = null, vS = null;
+  const LK = [['mid'], ['zen', 'mid', 'hor', 'ground']], skL = (i, f, ks) => { const k = B.art.skyAt(i / 200, f); return ks.reduce((n, q) => n + B.luma(k[q]), 0) / ks.length; };
+  const lumAt = (d, f, ks) => { const q = Math.max(0, Math.min(1, d)) * 200, i = Math.floor(q), a = skL(i, f, ks); return a + (skL(Math.min(200, i + 1), f, ks) - a) * (q - i); };   // between the cached sky steps, so the veil glides
+  function veilOf(v) {
+    const A = B.art, st = B.night.state && B.night.state(); if (st !== vS) { vS = st; vOn = false; vL0 = null; }   // a new night starts unveiled
+    if (v.veil > 0) vOn = true; if (!vOn) return 0;
+    if (!(A && A.skyAt && A.drift && B.luma)) return v.veil || 0;
+    const f = (st && st.field) || 'meadow', Ln = B.luma(PT.veilCol || '#0b0d1e'), d = A.drift(v); if (vL0 == null) vL0 = LK.map(ks => lumAt(0, f, ks));   // always from the dusk the night began with, also after a reload
+    const a = Math.max(...LK.map((ks, i) => 1 - (1 - PT.veil0) * (vL0[i] - Ln) / Math.max(1, lumAt(d, f, ks) - Ln)));   // held by the middle of the sky and by the whole scene
+    return Math.max(PT.veilMin || 0, Math.min(PT.veil0, a)) * B.smooth(0, PT.veilIn || 1, st ? st.el : 1e9); }
+  // Puff dims by getting darker, never see-through: drawn solid on its own layer, then shaded with black by 1 - k (dimmer, and the fade at the end)
+  let pc = null;
+  function puffDim(x, G, k, st, now) {
+    const s = G.s || 1, bx = G.x - 30 * s, by = G.y - 30 * s, bw = 64 * s, bh = 38 * s, m = x.getTransform(), w = Math.ceil(bw * m.a), h = Math.ceil(bh * m.d);
+    if (!pc) pc = document.createElement('canvas'); if (pc.width < w || pc.height < h) { pc.width = w; pc.height = h; }
+    const c = pc.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, pc.width, pc.height);
+    c.setTransform(m.a, 0, 0, m.d, -bx * m.a, -by * m.d); PO.a = 1; B.art.puff(c, G.x, G.y, s, G.u || 0, st, now, PO);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 1 - k; c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    x.drawImage(pc, 0, 0, w, h, bx, by, w / m.a, h / m.d); }
+  const onSkip = p => Math.abs(p.x - SK.x) <= SK.hx && Math.abs(p.y - SK.y) <= SK.hy;
   B.on('special', e => { const sv = B.save.get(); if (sv.toursSeen.indexOf(e.kind) >= 0) return;
     sp = {kind: e.kind, t: Date.now()}; B.save.set({toursSeen: sv.toursSeen.concat(e.kind)}); });
   function extra(x, v) {             // plain fallback for the v1.1 view fields
@@ -123,7 +124,8 @@
   function words(u, v) {
     const k = (v.dim == null ? 1 : v.dim) * 0.8 * (v.dimmer || 1) * (1 - (v.fade || 0)), d = Math.max(0, Math.min(1, v.drift == null ? v.p || 0 : v.drift));
     const col = (B.mix || ((a, b) => b))('#d8cfee', '#8a86b8', d), sv = B.save.get(), p = v.p || 0;
-    if (!sv.nights && p >= 0.02 && p < 0.1) { const a = Math.min(1, (p - 0.02) / 0.02, (0.1 - p) / 0.03);
+    const G = v.guide, dr = !G || G.ph === 'drift', now = Date.now(); if (!dr) drT = 0; else if (!drT) drT = now;   // the field hint waits for the settle (8)
+    const hu = (now - drT) / 9000; if (!sv.nights && dr && drT && hu < 1 && p < B.TUNE.play.endP) { const a = Math.min(1, hu / 0.15, (1 - hu) / 0.3);
       U.say(u, U.T('night.first', 'Tap softly, if you like'), B.W / 2, 92, {style: 'night', color: col, size: 5, a: k * a, max: 120}); }
     const L = v.line; if (!(L && L.text && L.a > 0)) return;
     const st = B.night.state && B.night.state(), full = (st && st.lineTxt) || L.text, o = {size: 6, weight: 700}, rows = [''];
@@ -138,8 +140,8 @@
     up(p, now, id) { if (bh && (id == null || bh.id == null || bh.id === id)) bh = null;
       if (pid !== false && (id == null || pid == null || pid === id)) { pid = false; B.night.press(false, now); } },
     move(p, now, id) { if (bh && (id == null || bh.id === id) && Math.hypot(p.x - BK.x, p.y - BK.y) > BK.hit + 6) bh = null; },
-    back: () => BK, quit: () => quit(),
-    enter(now) { bh = null; hint = 0; pid = false; dig.n = -1; t0 = now; tour = B.save.get().nights ? 0 : now; },
+    back: () => BK, quit: () => quit(), skipAt: () => SK, veil: v => veilOf(v), word: () => lw,
+    enter(now) { bh = null; hint = 0; pid = false; ga = 0; drT = 0; vOn = false; vL0 = null; t0 = now; tour = B.save.get().nights ? 0 : now; },
     // frame rate (the calm night needs no 60 fps; battery in bed): 30 fps, 20 once dim and drifting; after the first minute, once dim, 1.5x density
     cap(now) { const v = lv; if (!v || v.stage !== 'run' || now - t0 < 800) return 0; const st = B.night.state(), el = st ? st.el : 0, lo = (v.drift || 0) >= 0.5;
       if (B.dprCap) B.dprCap(lo && el > 60000 ? 1.5 : 2); return lo ? 50 : 33; },
@@ -148,9 +150,10 @@
       if (v.stage === 'black') return v;
       if (v.drift == null) v.drift = B.smooth(0, (B.TUNE.night && B.TUNE.night.driftEnd) || DRIFT, v.p || 0);   // 0 colourful sunset -> 1 dark, by ~60% of the night
       if (v.dimmer == null) v.dimmer = U.dimK();   // comfort dim (9.7): art multiplies the scene by view.dimmer; older art, a black overlay
-      const hi = !!B.ui2, va = hi ? Object.assign({}, v, {nums: [], line: {text: '', a: 0}}) : v;   // numbers go to the hi-res layer: crisp, the same fade
+      const hi = !!B.ui2, va = Object.assign({}, v, hi ? {nums: [], line: {text: '', a: 0}} : {}, v.guide ? {puff: null} : {});   // numbers go to the hi-res layer; Puff goes over the veil
       if (B.art && B.art.draw) { try { B.art.draw(x, va); } catch (e) { own(x, va); } } else own(x, va);
-      if (v.rt) { routine(x, v, now); if (hi) routineUI(B.ui2, v, now); if (tour) tour = now; }   // Puff's routine opens the night; the field tour waits for it
+      const vl = veilOf(v); if (vl > 0) { x.globalAlpha = Math.min(1, vl); x.fillStyle = PT.veilCol || '#0b0d1e'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; }   // the sleep veil (5.1)
+      if (v.guide) { guide(x, v, now); if (hi) guideUI(B.ui2, v, now); if (tour && v.guide.ph !== 'drift') tour = now; }   // the field tour waits for the settle
       if (hi) { nums(B.ui2, v); words(B.ui2, v); }
       if (!U.art13()) U.dimmer(x, v.dimmer);
       if (!(B.art && B.art.v11)) extra(x, v);
@@ -159,20 +162,20 @@
         if (sub && o && !sp.sat && sh.sit) { sp.sat = 1; sp.t = now; }
         const u = now - sp.t; if (!o || o.glide > 0 || sh.ring > 0 || (sp.kind === 'capless' && sh.capDrop > 0) || (sub && sp.sat && !sh.sit) || u > (sub && !sp.sat ? 20000 : 8000) || v.p >= B.TUNE.play.endP) sp = null;
         else if (!sub || sp.sat) pulse(x, o.x, o.y, 0.5 - 0.5 * Math.cos(u / 2000 * 2 * Math.PI), v.dim); }
-      if (tour && now - tour < 12000) {   // first-night tour: one slow dim pulse on the field
-        const k = Math.sin(Math.PI * (now - tour) / 12000) * (0.5 - 0.5 * Math.cos((now - tour) / 3000 * 2 * Math.PI));
-        pulse(x, B.W / 2, U.GROUND + 30, k, v.dim);
+      const hT = tour && v.guide ? drT : tour;   // after the breathing, with its words
+      if (hT && now - hT < 12000) {   // first-night tour: one slow dim pulse on the field
+        const k = Math.sin(Math.PI * (now - hT) / 12000) * (0.5 - 0.5 * Math.cos((now - hT) / 3000 * 2 * Math.PI));
+        pulse(x, B.W / 2, 118, k, v.dim);   // in the open sky under the hint words, clear of Puff and the floating sheep
       }
       if (B.ui2) back(B.ui2, v, now); if (bh && now - bh.t >= BK.ms) { bh = null; quit(); return v; }
-      U.fadeIn(x, t0, now);
       B.sound && B.sound.setLevel && B.sound.setLevel(v.dim * (1 - v.fade));
       return v;
     },
     tap(p, now, id) { if (Math.hypot(p.x - BK.x, p.y - BK.y) <= BK.hit) { bh = {t: now, id}; hint = now; return; }   // the back button: hold, never a tap
-      if (B.night.routine && B.night.routine()) {   // Puff's routine: Skip, or a touch on the lower half holds at once
-        if (onSkip(p)) { B.night.skip(now); return; }
-        if (p.y > RL.pad.hitY && pid === false && B.night.press(true, now)) { pid = id == null ? null : id;
-          if (PT.buzzAll && !B.save.get().mute && B.sound && B.sound.buzz) B.sound.buzz(PT.buzzTouch); }
+      if (B.night.guiding && B.night.guiding()) {   // the guide: Skip, or a touch on the lower half breathes in at once; no field taps until the settle
+        if (onSkip(p)) { if ((lv && lv.guide && lv.guide.skip) > 0.05) B.night.skip(now); return; }
+        if (p.y > PT.hitY && pid === false && B.night.press(true, now)) { pid = id == null ? null : id;
+          const G = lv && lv.guide; if (!G || (G.I == null ? 1 : G.I) > PT.buzzI) vib(PT.buzzTouch); }
         return; }
       field(p.x, p.y, now); }
   };

@@ -142,6 +142,7 @@
         name: 'Puff',
         in: 'Breathe in', hold: 'Hold', out: 'Breathe out',
         pad: 'Hold here', keep: 'Keep holding', letgo: 'Let go', skip: 'Skip', bye: 'Goodnight, Puff',
+        guide: {in: 'Breathe in', hold: 'Hold', out: 'Let go', invite: 'Rest your thumb on Puff'},   // Sleep v2: first guided night, breaths 1-4 only; the keys above are kept but unused (Q3)
         toggle: 'Breathe with Puff',
         about: 'Slow 4-7-8 breaths for sleep',
         star: 'Puff sent a dream star'

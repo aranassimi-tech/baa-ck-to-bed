@@ -352,7 +352,7 @@
       B.lock.full(); B.lock.wakeOn(); B.sound && B.sound.start && B.sound.start();
       B.save.set({lastMins: mins});
       document.body.classList.add('run');
-      B.night.start({mins, ms: qt ? qt * 1000 : 0, field: selD(sv), fence: selF(sv), now, routine: true});   // Puff's routine opens the night (comfort.puff)
+      B.night.start({mins, ms: qt ? qt * 1000 : 0, field: selD(sv), fence: selF(sv), now, guide: true});   // Puff guides the start of the night (comfort.puff)
     }
   };
 })(window.BB);

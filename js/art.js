@@ -215,9 +215,14 @@ window.BB = window.BB || {};
     X.quadraticCurveTo(1.6, -2.2, 2.1, -0.4); X.closePath(); fs(col || P.cap);
     alpha(0.5, () => { X.beginPath(); X.moveTo(0.6, -0.8); X.quadraticCurveTo(0.2, -2.4, -0.6, -3.4); X.strokeStyle = colSh || P.capSh; X.lineWidth = 0.5; X.stroke(); });
     rr(-2.5, -0.9, 5, 1.5, 0.75, P.pom);
+    if (RIB > 0.02) {                          // Kai: floating, a thin ribbon streams back from the tip and waves slowly
+      const n = NOW || Date.now(), w1 = 0.7 * Math.sin(n / 1500 * TAU), w2 = 0.7 * Math.sin(n / 1500 * TAU - 1.3), a0 = X.globalAlpha; X.globalAlpha = a0 * RIB;
+      X.beginPath(); X.moveTo(tx - 0.6, ty + 0.2); X.bezierCurveTo(tx - 2.2, ty - 0.4 + w1, tx - 3.4, ty + 1 + w2, tx - 4.8 * RIB, ty + 0.6 + w2 * 1.3);
+      X.strokeStyle = P.out; X.lineWidth = 0.95; X.stroke(); X.strokeStyle = colSh || P.capSh; X.lineWidth = 0.5; X.stroke(); X.globalAlpha = a0; }
     if (star) star5(tx, ty, 1.5, P.moon, 0.4, 0.5); else circ(tx, ty, 1.1, pom || P.pom);
     X.restore();
   }
+  let RIB = 0;                               // ribbon share 0..1 (the floating sheep's cap)
   // o (optional): {sit: 0 stand | 1 plop | 2 sitting, capDrop: 1 cap on | 0 no cap | 0..1 cap floating down onto the head}
   A.sheep = function (ctx, x, y, frame, curl, wob, pal, walk, o) {
     begin(ctx); if (pal) P = pal; curl = curl || 0; frame = frame | 0; wob = wob || 0; o = o || NOO;
@@ -235,13 +240,19 @@ window.BB = window.BB || {};
     const rot = hk >= 0 ? -0.13 * hc : cf < 0 ? (frame === 1 ? -0.12 : frame === 3 ? 0.1 : 0) : 0;
     if (hk >= 0) { const a = hk < 0.5 ? LEGA[1] : LEGA[2], b = hk < 0.5 ? LEGA[2] : LEGA[3], t = hk < 0.5 ? hk * 2 : hk * 2 - 1, e = t * t * (3 - 2 * t);
       for (let i = 0; i < 4; i++) LEGI[i] = a[i] + (b[i] - a[i]) * e; legs(bx, by, LEGI, 3.1 - 1.7 * hs); }
+    else if (cf < 0 && (o.tuck > 0 || o.swing || o.graze > 0)) {   // Kai, Sleep v2: legs from continuous values (walk swing, float tuck)
+      const tk = Math.max(0, Math.min(1, o.tuck || 0)), sw = o.swing || 0;
+      for (let i = 0; i < 4; i++) LEGI[i] = LEGA.w[i] * sw * (1 - tk) + TUCK[i] * tk;
+      legs(bx, by, LEGI, 3.1 - 1.7 * tk); }
     else if (cf < 0) legs(bx, by, frame === 0 && walk ? LEGA.w : LEGA[frame] || LEGA[0], frame === 2 ? 1.4 : 3.1);
     else if (cf === 0) legs(bx, by, LEGA[0], 1.3);
-    body(bx, by, 1, rot);
-    const hx = bx + 6.2 - (cf >= 2 ? 1 : 0), hy = by - 1.2 + hdy;
-    head(hx, hy, cf < 0 ? blink : true, rot);
+    const gz = cf < 0 && hk < 0 ? Math.max(0, Math.min(1, o.graze || 0)) : 0;   // grazing: the body leans in, the head dips to the grass
+    body(bx, by, 1, rot + 0.05 * gz);
+    const hx = bx + 6.2 - (cf >= 2 ? 1 : 0) + 0.7 * gz, hy = by - 1.2 + hdy + 3 * gz;
+    head(hx, hy, cf < 0 ? blink || gz > 0.6 : true, rot + 0.42 * gz);
     capOn(hx - 0.1, hy - 2.2, wob, curl > 0 ? 1 : cd);
   };
+  const TUCK = [-0.75, -0.55, 0.5, 0.7];      // floating: back legs fold forward, front legs back, under the wool
   const NOO = {}, LEGI = [0, 0, 0, 0], FXO = {blink: false, wob: 0, dy: 0}, CAPAT = {off: false, on: 0, x: 0, y: 0};
   function sheepFx(n, curl, frame, walk, o) { const awake = curl === 0; FXO.blink = awake && per(n, MO.blink) < MO.blinkMs * (CALM > 0.05 ? 1 : 0.6); FXO.wob = 0; FXO.dy = 0;
     if (CALM > 0.15) { const f = per(n + 1700, MO.flick); if (f < MO.flickMs) { const k = f / MO.flickMs; FXO.wob = 2 * Math.sin(k * Math.PI * 3) * (1 - k) * CALM; } }   // cap flick
@@ -555,12 +566,49 @@ window.BB = window.BB || {};
   };
 
   // ---------- full view ----------
-  let LSTAGE = '', LDRAW = 0, TT0 = 0; const PFO = {a: 1, ring: 0, held: false, p: 0, field: ''}, SO = {sit: 0, capDrop: 1}, SH = {x: 0, y: 0, fr: 0, cu: 0, wob: 0, gp: null, wk: 0, sx: 1, sy: 1};
+  let LSTAGE = '', LDRAW = 0, TT0 = 0; const PFO = {a: 1, ring: 0, held: false, p: 0, field: ''}, SO = {sit: 0, capDrop: 1}, SH = {x: 0, y: 0, fr: 0, cu: 0, wob: 0, gp: null, wk: 0, sx: 1, sy: 1, rot: 0};
   const FV = {id: '', fill: 0, gold: 0, p: 0, J: null}, HOPH = [9, 6, 3], MPU = [0.65, 0.85, 1, 0.85];
   function fenceNow() { A.fence(X, FV.id, G.fenceX, G.ground, P); }
   function jarNow() { const J = FV.J; jar(J.x, J.y, J.w, J.h, FV.fill, FV.gold, FV.p); }
   const SMO = {x: 0, y: 0, t: 0, ph: ''}; let LAND = -1e9;
-  function sheepNow() { const q = SH.sx !== 1 || SH.sy !== 1; if (q) { X.save(); X.translate(SH.x, SH.y); X.scale(SH.sx, SH.sy); X.translate(-SH.x, -SH.y); }
+  // ---------- Kai, Sleep v2: the night sheep from night.js's values (docs/sleep-v2.md 5.4), smooth at any frame rate ----------
+  // view.sheep {x, y (the ground line), lift (units above it), cloud (alpha 0..1), graze (optional 0..1)}. From those and wall time:
+  //   tuck  legs fold as it leaves the ground (lift 2 -> 8), the cap tip trails back and a ribbon streams from it
+  //   tilt  a slow drift sway while it floats (+-0.04 rad, 5.2 s), nose a touch up
+  //   land  the moment lift reaches 0: one soft squash about the feet (0.65 s, no rebound)
+  //   walk  the legs swing with the distance walked (one stride per 4.2 units), easing out as it slows to a stop
+  //   graze standing still for 0.8 s: the head dips to the grass every 3 s (0.6 s down, 0.7 s nibble, 0.7 s up)
+  const FSN = () => ({x: 0, y: 0, sx: 1, sy: 1, tk: 0, trail: 0, px: 0, pt: 0, v: 0, still: 0, lift: 0, land: -1e9}), FSM = {};   // per sheep id (view.sheep and view.next)
+  let FS = FSN();
+  const sss = u => (u = u < 0 ? 0 : u > 1 ? 1 : u, u * u * u * (u * (u * 6 - 15) + 10));
+  function grazeAt(u) { const a = 600, b = 1300, c = 2000; return u < a ? sss(u / a) : u < b ? 1 - 0.12 * Math.sin((u - a) / (b - a) * Math.PI * 2) * Math.sin((u - a) / (b - a) * Math.PI) : u < c ? 1 - sss((u - b) / (c - b)) : 0; }
+  function floatSheep(s, x, y) {
+    const fk = s.id == null ? 'x' : s.id; FS = FSM[fk] || (FSM[fk] = FSN()); const ks = Object.keys(FSM); if (ks.length > 6) delete FSM[ks[0]];
+    const L = Math.max(0, s.lift || 0), dt = NOW - FS.pt, ok = FS.pt && dt > 0 && dt < 400;
+    if (ok) { const v = Math.abs(x - FS.px) / dt; FS.v += (v - FS.v) * (1 - Math.exp(-dt / 160)); } else FS.v = 0;   // walking speed, eased (units / ms)
+    if (!ok || L > 0.05 || FS.v > 0.0015) FS.still = NOW;
+    if (ok && FS.lift > 0.3 && L <= 0.05) FS.land = NOW;   // touch-down
+    FS.px = x; FS.pt = NOW; FS.lift = L;
+    const tk = sss((L - 2) / 6), sway = Math.sin(NOW / 5200 * TAU);
+    FS.tk = tk; FS.trail = -1.8 * tk + 0.5 * tk * Math.sin(NOW / 1500 * TAU);
+    SH.rot = tk * (-0.03 + 0.04 * sway);
+    SO.tuck = tk; SO.swing = L > 0.05 ? 0 : Math.sin(x / 4.2 * Math.PI) * Math.min(1, FS.v / 0.006);
+    const st = NOW - FS.still; SO.graze = s.graze != null ? s.graze : st > 800 ? grazeAt(per(st - 800, 3000)) : 0;
+    const u = (NOW - FS.land) / 650; let q = 0; if (u >= 0 && u < 1) q = u < 0.18 ? sss(u / 0.18) : 1 - sss((u - 0.18) / 0.82);
+    q *= 0.4 + 0.6 * CALM; FS.sy = 1 - 0.075 * q + 0.025 * tk; FS.sx = 1 + 0.055 * q - 0.012 * tk;   // a soft squash on landing; a hint of stretch aloft
+    FS.x = x; FS.y = y - L; return FS;
+  }
+  // a small soft cloud (16 x 5) under the floating sheep: moonlit lilac at night, cream at dusk; its puffs breathe a little
+  const CLP = [[-4.6, 0.6, 2.4], [-1.4, -0.6, 2.9], [2.2, -0.2, 2.6], [5, 0.8, 1.9], [0.4, 1.2, 2.3]], CLQ = [[0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1], [0, 0, 1]];
+  A.cloudlet = function (ctx, x, y, a, p) {
+    if (!(a > 0.003)) return; begin(ctx); const n = NOW || Date.now(), c = mx('#fff1d8', '#d8cfee', Math.max(0, Math.min(1, ((p || 0) - 0.1) / 0.45)));
+    for (let i = 0; i < 5; i++) { const q = CLP[i]; CLQ[i][0] = x + q[0]; CLQ[i][1] = y + q[1] + 0.25 * Math.sin(n / 1900 * TAU + i * 1.3); CLQ[i][2] = q[2] * (1 + 0.05 * Math.sin(n / 2300 * TAU + i * 2.1)); }
+    const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * Math.min(1, a) * 0.55; ctx.beginPath(); for (let i = 0; i < 5; i++) { const q = CLQ[i]; ctx.moveTo(q[0] + q[2] + 0.5, q[1]); ctx.arc(q[0], q[1], q[2] + 0.5, 0, TAU); }
+    ctx.fillStyle = c; ctx.fill();   // a soft halo first, then the body
+    ctx.globalAlpha = a0 * Math.min(1, a); ctx.beginPath(); for (let i = 0; i < 5; i++) { const q = CLQ[i]; ctx.moveTo(q[0] + q[2], q[1]); ctx.arc(q[0], q[1], q[2], 0, TAU); } ctx.fill();
+    ctx.globalAlpha = a0 * Math.min(1, a) * 0.35; ell(x + 0.4, y + 2, 7, 1.1, 0, mx(c, '#6a5a9a', 0.35), 0); ctx.globalAlpha = a0;
+  };
+  function sheepNow() { const q = SH.sx !== 1 || SH.sy !== 1 || SH.rot; if (q) { X.save(); X.translate(SH.x, SH.y); if (SH.rot) X.rotate(SH.rot); X.scale(SH.sx, SH.sy); X.translate(-SH.x, -SH.y); }
     A.sheep(X, SH.x, SH.y, SH.fr, SH.cu, SH.wob, SH.gp, SH.wk, SO); if (q) X.restore(); HK = -1; }
   // Theo (frame rate): the night sheep as a cached sprite per pose (rim light baked in, so no canvas blur per frame); position, bob and
   //   squash go on the blit. The pose key quantizes the hop to 1/32, curl to 1/16; the cap is baked in unless it swings or drops (then drawn live).
@@ -573,15 +621,16 @@ window.BB = window.BB || {};
   const SB = {w: 36, h: 46, ox: 16, oy: 38}, FX2 = {blink: false, wob: 0, dy: 0};
   function sheepSpr(sk) {
     const T = X.getTransform(); if (!B.cache || T.b || T.c || !(T.a > 0)) return rimmed(sk, sheepNow);
-    const cu = SH.cu || 0, fr = SH.fr | 0, f = sheepFx(NOW || Date.now(), cu, fr, SH.wk, SO), qn = (v, k) => Math.round((v || 0) * k) / k;
+    if (SO.tuck > 0.004 || Math.abs(SO.swing) > 0.004 || SO.graze > 0.004) return rimmed(sk, sheepNow);   // Kai: v2's moving poses are drawn live (a sprite per pose would churn the cache)
+    SO.tuck = 0; SO.swing = 0; SO.graze = 0; const cu = SH.cu || 0, fr = SH.fr | 0, f = sheepFx(NOW || Date.now(), cu, fr, SH.wk, SO), qn = (v, k) => Math.round((v || 0) * k) / k;
     const wl = (SH.wob || 0) + f.wob, cl = cu >= 0.75 || (Math.abs(wl) < 0.0625 && !(SO.capDrop < 1)), wob = cl ? qn(wl, 8) : 0, hk = HK >= 0 && !(cu > 0) ? qn(HK, 32) : -1, cq = qn(cu, 16), dy = f.dy, bl = f.blink;
     const cd = SO.capDrop == null ? 1 : SO.capDrop, rim = sk && sk.rim && sk.rimA > 0.05 ? sk.rim + (Math.round(sk.rimA * 20) / 20) : '';
     const key = ['ar:sh', fr, cq, wob, SH.wk ? 1 : 0, SO.sit | 0, cl ? (cd > 0 ? 1 : 0) : '', hk, bl ? 1 : 0, pid(SH.gp), pid(P), rim, CALM > 0.15 ? 1 : 0].join('|');
     const c = B.cache(key, SB.w, SB.h, g => { const X0 = X, H0 = HK; X = g; HK = hk; FX2.blink = bl; FX2.wob = 0; FX2.dy = 0; SO.fx = FX2; CAPAT.off = !cl; CAPAT.on = 0;
       try { rimmed(rim ? sk : null, () => A.sheep(g, SB.ox, SB.oy, fr, cq, wob, SH.gp, SH.wk, SO)); } finally { X = X0; HK = H0; SO.fx = null; CAPAT.off = false; }
       g.canvas._cap = CAPAT.on ? [CAPAT.x - SB.ox, CAPAT.y - SB.oy] : null; }, T.a);
-    const x0 = SH.x - SB.ox, y0 = SH.y - dy - SB.oy, sq = SH.sx !== 1 || SH.sy !== 1;
-    if (sq) { X.save(); X.translate(SH.x, SH.y); X.scale(SH.sx, SH.sy); X.translate(-SH.x, -SH.y); X.drawImage(c, x0, y0, SB.w, SB.h); }
+    const x0 = SH.x - SB.ox, y0 = SH.y - dy - SB.oy, sq = SH.sx !== 1 || SH.sy !== 1 || SH.rot;   // squash or tilt: blit on sub-pixels
+    if (sq) { X.save(); X.translate(SH.x, SH.y); if (SH.rot) X.rotate(SH.rot); X.scale(SH.sx, SH.sy); X.translate(-SH.x, -SH.y); X.drawImage(c, x0, y0, SB.w, SB.h); }
     else { X.save(); X.setTransform(1, 0, 0, 1, 0, 0); X.drawImage(c, Math.round(T.e + x0 * T.a), Math.round(T.f + y0 * T.d)); X.restore(); X.save(); }
     if (c._cap) rimmed(rim ? sk : null, () => capOn(SH.x + c._cap[0], SH.y - dy + c._cap[1], wl, cu > 0 ? 1 : cd));   // the cap, live: its swing stays smooth
     X.restore(); HK = -1; }
@@ -615,15 +664,17 @@ window.BB = window.BB || {};
       if (ex && EX.on.lanterns) lanterns(G.fenceX, G.ground, sk);
       if (J && v.jar) { FV.fill = v.jar.fill; FV.gold = v.jar.gold; FV.p = p; FV.J = J; rimSpr(sk, 'jr|' + v.jar.fill + '|' + v.jar.gold + '|' + Math.round(p * 40), J.x - 5, J.y - J.h - 7, J.w + 10, J.h + 10, jarNow); }
     }
-    const s = v.sheep;
-    if (s) { const q = P, gp = s.kind === 'gold' ? goldPal(q) : ex && EX.dye ? dyePal(q, EX.dye) : q;
+    for (let si = 0; si < 2; si++) { const s = si ? v.sheep : v.next;   // Sleep v2: the one walking in (view.next) behind, then the hopping or leaving one
+    if (s && (si || s.lift != null)) { const q = P, gp = s.kind === 'gold' ? goldPal(q) : ex && EX.dye ? dyePal(q, EX.dye) : q;
       SO.sit = s.sit; SO.capDrop = s.capDrop; let sx = s.x, sy = s.y, fr = s.frame, cu = s.curl, wk = s.walk;
       if (ti) { const u = NOW - TT0;             // the title sheep hops in from the left: three hops, a landing squat, then it curls up
         if (u < MO.hopIn) { const k = u / MO.hopIn, hop = Math.min(2, Math.floor(k * 3)), hk = k * 3 - hop, hh = HOPH[hop];
           sx = s.x - 54 * (1 - k); sy = s.y - hh * 4 * hk * (1 - hk); fr = hk < 0.15 ? 1 : hk > 0.85 ? 3 : 2; cu = 0; wk = 0; SO.capDrop = 1; }
         else if (u < MO.hopIn + 450) { const k = (u - MO.hopIn) / 450; fr = 0; cu = k < 0.2 ? 0 : Math.min(cu == null ? 1 : cu, (k - 0.2) / 0.8); } }
-      HK = -1;
-      if (!ti) { const dt = NOW - SMO.t;           // Kai: night.js rounds x, y to whole units; ease toward them so the sheep glides at device resolution
+      HK = -1; SH.rot = 0; SO.tuck = 0; SO.swing = 0; SO.graze = 0; RIB = 0; let fl = null;
+      if (!ti && s.lift != null) fl = floatSheep(s, sx, sy);   // Sleep v2: lift, cloud, landing, grazing and walking from the values
+      if (fl) { sx = fl.x; sy = fl.y; fr = 0; wk = 0; }
+      else if (!ti) { const dt = NOW - SMO.t;           // Kai: night.js rounds x, y to whole units; ease toward them so the sheep glides at device resolution
         if (SMO.t && dt > 0 && dt < 250 && Math.abs(s.x - SMO.x) < 8 && Math.abs(s.y - SMO.y) < 12) { const a = 1 - Math.exp(-dt / 40); SMO.x += (s.x - SMO.x) * a; SMO.y += (s.y - SMO.y) * a; }
         else if (dt !== 0 || !SMO.t) { SMO.x = s.x; SMO.y = s.y; }
         SMO.t = NOW; sx = SMO.x; sy = SMO.y;
@@ -633,12 +684,13 @@ window.BB = window.BB || {};
       // squash and stretch about the feet: a squat to take off, a stretch in the air, a soft squash on landing that springs back
       let q2 = 0; if (HK >= 0) q2 = HK < 0.12 ? -0.09 * (1 - HK / 0.12) : HK > 0.9 ? -0.11 * (HK - 0.9) / 0.1 : 0.07 * Math.sin(Math.PI * (HK - 0.12) / 0.78);
       else { const u = NOW - LAND; if (u >= 0 && u < 300) { const k = u / 300; q2 = -0.11 * Math.cos(k * Math.PI * 1.5) * (1 - k); } }
-      q2 *= 0.35 + 0.65 * CALM; SH.sy = 1 + q2; SH.sx = 1 - q2 * 0.8;
-      SH.x = sx; SH.y = sy; SH.fr = fr; SH.cu = cu; SH.wob = s.wobble; SH.gp = gp; SH.wk = wk;
+      q2 *= 0.35 + 0.65 * CALM; SH.sy = 1 + q2; SH.sx = 1 - q2 * 0.8; if (fl) { SH.sx = fl.sx; SH.sy = fl.sy; }
+      SH.x = sx; SH.y = sy; SH.fr = fr; SH.cu = cu; SH.wob = (s.wobble || 0) + (fl ? fl.trail : 0); SH.gp = gp; SH.wk = wk;
+      if (fl && s.cloud > 0.003) A.cloudlet(ctx, sx, s.y - Math.max((s.lift || 0) - 3, 1), s.cloud, p);   // 3 under the feet; landed, a mist at the hooves
       if (s.kind === 'gold') glowAt(sx, sy - 5, 12, P.goldNHi, 0.35);
-      sheepSpr(sk); P = q;
+      if (fl) RIB = fl.tk; sheepSpr(sk); RIB = 0; P = q;
       if (s.ring > 0 && s.ring < 1) { const k = 1 - s.ring;   // ring 1 -> 0: an amber dust ring opens out and fades
-        ripple({x: s.x, y: s.y - 6, r: 4 + 10 * k, a: 0.8 * s.ring * Math.min(1, k * 6)}, P.goldNHi); } }
+        ripple({x: s.x, y: s.y - 6, r: 4 + 10 * k, a: 0.8 * s.ring * Math.min(1, k * 6)}, P.goldNHi); } } }
     if (v.puff && A.puff) { const q = v.puff; PFO.a = q.a; PFO.ring = q.ring; PFO.held = q.held; PFO.p = Math.max(p, 0.55); PFO.field = field;   // Breathe with Puff, under the dim
       A.puff(ctx, q.x, q.y, q.s, q.ph, q.state, NOW, PFO); begin(ctx);
       for (let i = 0; i < q.motes.length; i++) { const m = q.motes[i], a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * m.a; circ(m.x, m.y, 0.9, P.wool, 0.4); ctx.globalAlpha = a0; } }

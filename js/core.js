@@ -60,13 +60,23 @@
 // TUNE.comfort {dimmer: 0.8, vol: [0.6, 1, 1.35]}   TUNE.breath {p0, p1, in0, out0, in1, out1} ms; night.js locks the hop cycle
 //   to in + out from p0 (never faster than the curve), the hop (rise) on the in-breath, the landing tok at the start of the out-breath.
 // view adds: dimmer (1, or TUNE.comfort.dimmer when comfort.dim), breath {ph: 'in' | 'out', k 0..1} | null.
-// ---- Breathe with Puff (docs/sleep-play.md 3) ----
-// Save adds breaths (lifetime counted cycles, never shown at night), comfort.puff (true by default; old saves get it from SAVE_DEF
-//   through the comfort merge) and puffNew (Puff's jar stars from the last night, shown as a pick toast, then 0).
-// The routine (docs/puff-routine.md): BB.night.start({..., routine: true}) from Sleep; BB.night.press(down, now), skip(now), routine() -> state | null.
-// view.puff = {x, y, s, state 'drift' | 'curl', ph, a, ring, held, motes} (one object): the small Puff in its corner after the routine, or null
-//   during it; view.rt = the routine state {ph 'wait' | 'in' | 'hold' | 'out' | 'rest' | 'curl', u, dur, down, free, i, dots [0 | 1 | 2], dotT, set,
-//   curlT} or null. Events: puff {state, ms, set, routine}, breath {n}, catch {kind: 'puff', n: 1}.
+// ---- Sleep v2: one breathing night (docs/sleep-v2.md; replaces the routine) ----
+// Save: breaths (lifetime guided breaths the player touched, never shown at night), comfort.puff (the Breathe toggle, true by default),
+//   puffNew (Puff's jar stars from the last night, a pick toast, then 0). Nothing new is saved.
+// BB.night.start({mins, ms, field, fence, now, guide: true}): the clock starts at Sleep; guide = Puff leads N breaths (Sleep passes it;
+//   sims and old callers without it get no guide). BB.night.press(down, now) -> true if the guide took it (a touch on y > hitY while
+//   guiding); BB.night.skip(now); BB.night.guiding() -> true while touches go to the guide (no field taps then).
+// view.guide = {b (breath 0..N-1, N = settle), N, ph 'intro' | 'invite' | 'in' | 'hold' | 'out' | 'settle' | 'drift', sub (the breath's own
+//   phase: intro | invite | in | hold | out | wait | last | stop), u 0..1 in sub, f fullness, I intensity, held (eased 0..1), g 0..1, x, y, s
+//   (Puff's place: bottom centre, scale), thumb (ghost thumbprint alpha, x I), ring (share 0..1, x ring.a), glow (share 0..1, x ring.glowA),
+//   a (always 1: Puff stays; Skip fades ring, glow, thumb and skip instead), skip (Skip alpha), words (soft words allowed now), touched, curl}
+//   all night when the guide ran (ph 'drift' after the settle), else null (Puff sleeps at sleepSpot: view.puff as before).
+// view.veil = the sleep veil alpha (5.1; never lets the frame brighten). Breathing night: view.sheep {x, y (ground line), lift, cloud, id,
+//   phase, kind, sit, capDrop, ring, curl, wobble, n} is the hopping (or, during an out, the leaving) sheep; view.next the one walking in
+//   during an out (same fields) or null. The old curve (guide off) keeps view.sheep as before, with no lift.
+// BB.breath (pure, night.js): ss(u), sss(u), I(g), fIdle(t), fIn(u, i0), fHold(u), fOut(u), air(t, inMs, holdMs, L) -> {x, lift},
+//   walkIn(u), walkOff(u) -> x, place(k) -> {x, y, s} (0 guideSpot, 1 sleepSpot), count(len, ts, endMs) -> N. One curve each, of time.
+// Events: puff {state, ms, b, I}, breath {n, touched}, catch {kind: 'puff', n: 1}.
 // Canvas #c (main.js) renders at device pixels: CSS size x BB.dpr() (devicePixelRatio capped at 2), contain fit; each frame main.js sets ctx.setTransform(BB.K,
 //   0, 0, BB.KY, 0, 0) so screens and art draw in 130x267 logical units with smoothing on. BB.K = device px per unit (hairline =
 //   1 / BB.K). Offscreen canvases: size them W * K and setTransform(K) too. BB.lock.paint() blacks the whole device canvas.
@@ -130,21 +140,24 @@ window.BB = window.BB || {};
     },
     comfort: {dimmer: 0.8, vol: [0.6, 1, 1.35]},
     breath: {p0: 0.3, p1: 0.8, in0: 5000, out0: 5000, in1: 6000, out1: 6000}, // 9.4: eased from p0 to p1 by smooth()
-    puff: {                                    // Breathe with Puff: the bedtime routine (docs/puff-routine.md 4), 4-7-8, tempo 1.0 throughout
-      routine: true, start: 0,                 // the routine opens the night; the night clock starts after it (or on Skip)
-      R: {x: 65, y: 110, w: 60, h: 32, r0: 30, r1: 44, arcR: 47,   // big Puff + bubble
-        word: {y: 48, size: 10}, count: {y: 164, size: 18}, dots: {y: 30, r: 1.9, gap: 6, setGap: 5},
-        pad: {x: 65, y: 215, r: 18, hitY: 140, label: 239}, skip: {x: 115, y: 12, w: 24, h: 12}},
-      inMs: 4000, keepMs: 7000, outMs: 8000,
-      sets: [{n: 4, count: true, arc: true, cues: ['in', 'hold', 'out']}, {n: 4, count: true, arc: false, cues: ['in', 'hold', 'out']},
-        {n: 4, count: 0.3, arc: false, cues: ['in', 'hold', 'out']}],
-      restMs: 10000, waitMs: 20000, lostMs: 8000,   // rest between sets; hands-free after 20 s untouched; finish the breath after 8 s lifted
-      pressMs: 0, buzzTouch: 12, buzzAll: true,     // a touch is a hold at once (no field taps in the routine); buzz ms on touch, every set
-      curlMs: 1200, toCornerMs: 2500, byeMs: 3000,
-      corner: {x: 65, y: 232, w: 34, h: 18},        // where Puff sleeps after (s = 1 is this size)
-      per: 4, maxStars: 3,
-      x: 65, y: 232, w: 34, h: 18, driftIn: 4000, driftOut: 6000, idleIn: 3000, idleOut: 4000,   // puffart.js reads these
-      swell: 0.12, ringR0: 14, ringR1: 22, ringA: 0.35, glowA: 0.25, glowIn: 1000
+    puff: {                                    // Sleep v2 (docs/sleep-v2.md 9): Puff's 4-7-8 guide opens the night, then melts into slow breaths
+      guide: true,                              // v2: the guide is part of the night; the clock starts at Sleep
+      onTop: false,                             // Q1 alternative, off: true would add the guide's time on top of the chosen minutes
+      N: 12, per: 4, maxStars: 3, cycleMs: 19000, minN: 4, tailMs: 60000,   // N = clamp(floor((len - endMs - tailMs) / cycleMs), 0, N); < minN: no guide
+      inMs: 4000, keepMs: 7000, outMs: 8000,    // 4-7-8, tempo 1.0, never faster
+      wait: [8000, 8000, 8000, 8000, 3000, 3000, 3000, 3000, 0, 0, 0, 0], // invite before the guide leads, by breath
+      words: 4,                                 // soft words on the first 4 breaths of the player's first guided night only (view.guide.words)
+      Imin: 0.35, buzzI: 0.6,                   // intensity at the end of the guide; buzz while I > buzzI
+      buzzTouch: 10, buzzOut: [12, 90, 12],
+      veil0: 0.66, veilIn: 1200, veilMin: 0, veilCol: '#0b0d1e',
+      guideSpot: {x: 65, y: 226, s: 1.6}, sleepSpot: {x: 65, y: 232, s: 1.0}, introMs: 2000, sinkFrom: 0.6, skipMs: 4000, skipFade: 3000,
+      swellH: 0.12, swellW: 0.06, holdBob: 0.012, idleF: 0.15, idleMs: 7000, outPow: 0.85,
+      ring: {x: 65, y: 210, r0: 22, r1: 34, a: 0.55, warm: '#e8c8b0', glowA: 0.25, drainMs: 2000},
+      thumb: {x: 65, y: 214, rx: 4.5, ry: 6, a: 0.35, upTo: 4},
+      sheep: {xWait: 48, xIn: 58, xHold: 74, lift: 22, bob: 1, landMs: 1200, cloud: {w: 16, h: 5, a: 0.5, inMs: 150, outMs: 800}},
+      settle: {n: 3, in1: 4500, out1: 7000}, drift: {in: 4500, out: 7000, in2: 5000, out2: 8000, slowFrom: 0.8},
+      wisp: {at: 0.15, dx: 8, dy: 3, a: 0.5},
+      hitY: 140                                 // the whole lower half is the breath pad (minus Back and Skip)
     },
     flock: {max: 12}, cal: {max: 7},
     play: {                                    // 8.2; nothing interactive at or after endP; at most one thing on screen

@@ -1,10 +1,13 @@
 <!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Puff demo</title>
-<style>html,body{margin:0;background:#111;height:100%}canvas{display:block;width:390px;height:801px;margin:0 auto}</style>
+<title>Puff demo: one breath</title>
+<style>html,body{margin:0;background:#111;height:100%}canvas{display:block;margin:0 auto}</style>
 </head><body>
 <canvas id="c"></canvas>
-<!-- Puff poses (docs/sleep-play.md 3.10). ?p=0.1 sunset | 0.55 starry | 1 deep; ?live=1 runs one 4-7-8 cycle on a loop; ?field=hilltop|pond -->
+<!-- Sleep v2 (docs/sleep-v2.md 4.1, 5.2-5.4): one full guided breath with its sheep, on its own, looping.
+     Walk in 4 s, invite 4 s (grazing, ghost thumb), in 4 s, hold 7 s, out 8 s (lands, walks off). All from wall time.
+     ?p=0.3 colour drift (0 sunset .. 1 deep) | ?I=1 intensity | ?fps=20 cap the frame rate | ?speed=0.5 | ?t=ms freeze at a time
+     ?nopuff=1 the sheep alone | ?poses=1 the old pose grid | ?sheet=1 a contact sheet of 16 frames across the breath (Kai's check) -->
 <script src="../js/changes.js"></script>
 <script src="../js/core.js"></script>
 <script src="../js/content.js"></script>
@@ -12,28 +15,70 @@
 <script src="../js/puffart.js"></script>
 <script>
 (function () {
-  const B = BB, A = B.art, q = new URLSearchParams(location.search), p = q.has('p') ? +q.get('p') : 0.55, live = q.get('live') === '1', field = q.get('field') || 'meadow';
-  const cv = document.getElementById('c'), K = (window.devicePixelRatio || 1) * 3; cv.width = 130 * K; cv.height = 267 * K; B.K = B.KY = K;
-  const ctx = cv.getContext('2d');
-  const POSES = [['idle', 0], ['in', 0.5], ['in', 1], ['hold', 0.5], ['out', 0.3], ['out', 0.7], ['drift', 0.3], ['rest', 0.6], ['curl', 0.4], ['curl', 1]];
-  function panel(x, y, w, h, pp) {
-    const sk = A.skyAt(pp, field), P = A.palAt(pp, field), gy = y + h - 10;
-    const g = ctx.createLinearGradient(0, y, 0, gy); g.addColorStop(0, sk.zen); g.addColorStop(1, sk.hor); ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = P.ground; ctx.fillRect(x, gy, w, h - (gy - y));
+  const B = BB, A = B.art, q = new URLSearchParams(location.search), p = q.has('p') ? +q.get('p') : 0.6, I = q.has('I') ? +q.get('I') : 1;
+  const fps = +q.get('fps') || 0, speed = +q.get('speed') || 1, field = q.get('field') || 'meadow', PT = B.TUNE.puff || {};
+  const cv = document.getElementById('c'), sheet = q.get('sheet') === '1', K = sheet ? (+q.get('k') || 4) : (window.devicePixelRatio || 1) * 3;
+  const ctx = cv.getContext('2d'), TAU = Math.PI * 2;
+  const ss = u => (u = Math.max(0, Math.min(1, u)), u * u * (3 - 2 * u)), sss = u => (u = Math.max(0, Math.min(1, u)), u * u * u * (u * (u * 6 - 15) + 10));
+  // the breath, as night.js computes it (5.2-5.4); spot and sizes from TUNE.puff when present
+  const GS = PT.guideSpot || {x: 65, y: 206, s: 1.6}, SH = PT.sheep || {xWait: 48, xIn: 58, xHold: 74, lift: 22, bob: 1, landMs: 1200};
+  const SEG = [['walk', 4000], ['invite', 4000], ['in', 4000], ['hold', 7000], ['out', 8000]], LOOP = SEG.reduce((a, s) => a + s[1], 0);
+  const V = {ph: '', u: 0, f: 0, held: 0, thumb: 0, sx: 0, lift: 0, cloud: 0, glow: 0, ring: 0};
+  function at(t) {                           // the values at t ms into the loop
+    let c = ((t % LOOP) + LOOP) % LOOP, i = 0; while (c >= SEG[i][1]) { c -= SEG[i][1]; i++; }
+    const ph = SEG[i][0], u = c / SEG[i][1], fIdle = 0.15 * (1 - Math.cos(TAU * t / 7000)) / 2; V.ph = ph; V.u = u; V.thumb = 0; V.glow = 0; V.cloud = 0; V.held = 0;
+    if (ph === 'walk') { V.f = fIdle; V.sx = -12 + (SH.xWait + 12) * ss(u); V.lift = 0; }
+    else if (ph === 'invite') { V.f = fIdle; V.sx = SH.xWait; V.lift = 0; V.thumb = 0.35 * I * (0.5 + 0.5 * fIdle / 0.15) * (u > 0.95 ? (1 - u) / 0.05 : 1); }
+    else if (ph === 'in') { V.f = sss(u); V.sx = SH.xWait + (SH.xIn - SH.xWait) * ss(u); V.lift = SH.lift * sss(u); V.held = Math.min(1, c / 150); V.cloud = 0.5 * I * V.held; }
+    else if (ph === 'hold') { const ms = SEG[i][1], u1 = (ms - SH.landMs) / ms;
+      V.f = 1 + 0.012 * (1 - Math.cos(TAU * u)) / 2; V.sx = SH.xIn + (SH.xHold - SH.xIn) * ss(u); V.held = 1; V.cloud = 0.5 * I; V.glow = u;
+      const bob = k => SH.lift + SH.bob * Math.sin(TAU * k * 0.8) * (1 - k); V.lift = u < u1 ? bob(u) : bob(u1) * (1 - sss((u - u1) / (1 - u1))); }
+    else { V.f = 1 - sss(Math.pow(u, PT.outPow || 0.85)); V.sx = SH.xHold + (142 - SH.xHold) * ss(u); V.lift = 0; V.cloud = 0.5 * I * Math.max(0, 1 - c / 800); V.glow = 1 - ss(c / 2000); }
+    V.ring = ph === 'in' || ph === 'hold' || ph === 'out' ? 1 : 0.6; return V;
   }
-  function label(t, x, y, pp) { if (A.text) A.text(ctx, t, x, y, {k: 0.8, col: A.palAt(pp, field).text, align: 'left', a: 0.9}); }
-  function frame(now) {
-    ctx.setTransform(K, 0, 0, K, 0, 0); ctx.clearRect(0, 0, 130, 267);
-    if (live) {                                 // one 4-7-8 cycle, then a rest breath
-      const c = (now % 19000); let st, ph; if (c < 4000) { st = 'in'; ph = c / 4000; } else if (c < 11000) { st = 'hold'; ph = (c - 4000) / 7000; } else { st = 'out'; ph = (c - 11000) / 8000; }
-      panel(0, 0, 130, 236, p); ctx.fillStyle = A.palAt(p, field).ground; ctx.fillRect(0, 226, 130, 41); A.puff(ctx, 65, 232, 1, ph, st, now, {p, field, held: st !== 'out'}); label(st + ' ' + ph.toFixed(2), 4, 8, p);
-      requestAnimationFrame(frame); return;
-    }
-    const w = 65, h = 267 / 5;
-    POSES.forEach(([st, ph], i) => { const x = (i % 2) * w, y = (i >> 1) * h; panel(x, y, w, h, p);
-      A.puff(ctx, x + 31, y + h - 6, 1, ph, st, 1300, {p, field, held: st === 'in' || st === 'hold'}); label(st + ' ' + ph, x + 3, y + 7, p); });
-    ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(65, 0); ctx.lineTo(65, 267); for (let i = 1; i < 5; i++) { ctx.moveTo(0, i * h); ctx.lineTo(130, i * h); } ctx.stroke();
-    window.__done = true;
+  const VIEW = {p, drift: p, dim: 1, stage: 'play', now: 0, field, fence: 'picket', sheep: {x: 0, y: 0, lift: 0, cloud: 0, curl: 0, frame: 0, wobble: 0, phase: ''},
+    stars: [], nums: [], ripples: [], dream: [], line: {text: '', a: 0}, fade: 0, dimmer: 1, jar: null};
+  const PO = {a: 1, ring: 0, glow: 0, held: 0, f: 0, thumb: 0, p: Math.max(0.55, p), I, field};
+  function scene(g, now, t) {                 // the night view as play.js draws it: scene and sheep (art.js), the ring and glow, then Puff
+    const v = at(t); VIEW.now = now; const s = VIEW.sheep; s.x = v.sx; s.y = B.TUNE.groundY; s.lift = v.lift; s.cloud = v.cloud; s.phase = v.ph;
+    A.draw(g, VIEW);
+    const RG = PT.ring || {x: 65, y: 200, r0: 22, r1: 34, a: 0.55, glowA: 0.25, warm: '#e8c8b0'}, r = RG.r0 + (RG.r1 - RG.r0) * Math.min(1, v.f);
+    g.save(); g.globalAlpha = 0.25 * I * v.glow; const gr = g.createRadialGradient(RG.x, RG.y, 0, RG.x, RG.y, r); gr.addColorStop(0, 'rgba(216,207,238,0.9)'); gr.addColorStop(1, 'rgba(216,207,238,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(RG.x, RG.y, r, 0, TAU); g.fill();
+    g.globalAlpha = RG.a * I * v.ring; g.lineWidth = 1; g.strokeStyle = B.mix ? B.mix('#d8cfee', RG.warm, v.held) : '#d8cfee'; g.beginPath(); g.arc(RG.x, RG.y, r, 0, TAU); g.stroke(); g.restore();
+    PO.f = v.f; PO.held = v.held; PO.thumb = v.thumb;
+    const st = v.ph === 'in' || v.ph === 'hold' || v.ph === 'out' ? v.ph : 'idle';
+    if (q.get('nopuff') !== '1') A.puff(g, GS.x, GS.y, GS.s, v.u, st, now, PO);
+    return v;
+  }
+  function label(g, s) { if (A.text) A.text(g, s, 4, 2, {k: 0.8, col: '#d8cfee', align: 'left', a: 0.8}); }
+
+  if (q.get('poses') === '1') {               // the old pose grid
+    cv.width = 130 * K; cv.height = 267 * K; cv.style.width = '390px'; cv.style.height = '801px'; ctx.setTransform(K, 0, 0, K, 0, 0);
+    const POSES = [['idle', 0], ['in', 0.5], ['in', 1], ['hold', 0.5], ['out', 0.3], ['out', 0.7], ['drift', 0.3], ['rest', 0.6], ['curl', 0.4], ['curl', 1]], w = 65, h = 267 / 5;
+    POSES.forEach(([st, ph], i) => { const x = (i % 2) * w, y = (i >> 1) * h, sk = A.skyAt(p, field); ctx.fillStyle = sk.mid; ctx.fillRect(x, y, w, h);
+      A.puff(ctx, x + 31, y + h - 6, 1, ph, st, 1300, {p, field, held: st === 'in' || st === 'hold'}); label(ctx, st + ' ' + ph); });
+    window.__done = true; return;
+  }
+  if (sheet) {                                // 16 frames across the breath (invite to the end of out), each warmed up at 30 fps for its history
+    const X0 = +q.get('x0') || 0, W = +q.get('w') || 130, Y0 = +q.get('y0') || 150, H = +q.get('h') || 100, cols = 4, rows = 4, off = document.createElement('canvas'), oc = off.getContext('2d'), S = K;
+    off.width = 130 * S; off.height = 267 * S; cv.width = cols * W * S; cv.height = rows * (H + 8) * S; cv.style.width = cv.width / 2 + 'px';
+    const t0 = +q.get('t0') || 6000, t1 = +q.get('t1') || LOOP - 200, base = 1e12;
+    for (let i = 0; i < 16; i++) { const t = t0 + (t1 - t0) * i / 15;
+      for (let w = t - 1200; w < t; w += 33) { oc.setTransform(S, 0, 0, S, 0, 0); scene(oc, base + w, w); }   // fill f's history and the sheep's motion state
+      oc.setTransform(S, 0, 0, S, 0, 0); const v = scene(oc, base + t, t);
+      const cx = (i % cols) * W * S, cy = Math.floor(i / cols) * (H + 8) * S;
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(off, X0 * S, Y0 * S, W * S, H * S, cx, cy + 8 * S, W * S, H * S);
+      ctx.setTransform(S, 0, 0, S, cx, cy); ctx.fillStyle = '#111'; ctx.fillRect(0, 0, W, 8); label(ctx, v.ph + ' ' + v.u.toFixed(2) + '  f ' + v.f.toFixed(2) + '  lift ' + v.lift.toFixed(1)); }
+    ctx.setTransform(1, 0, 0, 1, 0, 0); window.__done = true; return;
+  }
+  cv.width = 130 * K; cv.height = 267 * K; cv.style.width = '390px'; cv.style.height = '801px';
+  const tf = q.has('t') ? +q.get('t') : null, start = performance.now(); let last = 0;
+  function frame(ms) {
+    if (fps && ms - last < 1000 / fps - 1) { requestAnimationFrame(frame); return; } last = ms;
+    const t = tf != null ? tf : (ms - start) * speed, now = Date.now();
+    ctx.setTransform(K, 0, 0, K, 0, 0); ctx.clearRect(0, 0, 130, 267); const v = scene(ctx, now, t); label(ctx, v.ph + ' ' + v.u.toFixed(2));
+    window.__done = true; if (tf == null) requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 })();

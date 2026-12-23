@@ -7,9 +7,12 @@
 //   One-shots follow core events: wool (tap: poff, higher with the combo; collect, basket: sack burst), crit (sparkle),
 //   buy, milestone, level, quest, ach, prize/unlock (jingles, queued so they never pile up), golden (trot or
 //   shooting-star twinkle, catch chime), small (firefly chirp, butterfly flutter).
-// Breathe with Puff (sleep-play 3.9): puff('in' | 'hold' | 'out' | 'rest' | 'drift', ms (or s), level 0..1 = 1;
-//   rest/drift default 0.4) is one breath swell; 'rest'/'drift' are a whole faint out-and-in breath. 'breath' event:
-//   a tiny chime. buzz(ms) is a light Android tick (no-op on iPhone); the caller picks when (set 1).
+// Breathe with Puff (sleep-v2 6), made to be followed with eyes closed:
+//   puff(phase, ms, level = 1, {I, at, tok, inMs}); ms = the whole phase; at = ms already gone (starts there, no catch-up);
+//   I = guide intensity (volume x (0.4 + 0.6 I)); level = extra factor (default 0.4 for rest/drift).
+//   in: air swell + tone rising a fourth. hold: steady hum, down to 60% in its last second. out: the hop tok
+//   (tok: false to leave it to the caller), then a long falling sigh. rest/drift: a faint in (inMs) and out, no tok.
+//   Any other phase just fades the guide away. buzz(ms or [on, off, on]) is Android only.
 // BB.sound: start() (call from a tap), setLevel(0..1), stop(), pause() (hidden page: fade, then suspend), resume(),
 //   setDusk(p 0..1 = share of the timer; night until called), hop(i), catch(gold),
 //   setVol(0 soft | 1 normal | 2 loud; follows save.comfort.vol),
@@ -19,7 +22,8 @@ window.BB = window.BB || {};
   const VOL = 0.45, VOLS = [0.6, 1, 1.35], FADE_IN = 6, FADE_OUT = 0.3, CRICKETS = 0.012;
   let ac = null, master = null, sources = [], vol = 1, level = 1, born = 0, hush = 0;
   let farmOn = false, popped = 0, night = false, busy = 0, bought = 0, puff = null;
-  let air = null, voice = null; // Puff's noise buffer and the swell now playing
+  let air = null, voice = null, waking = false; // Puff's noise buffer and the swell now playing
+  let bed = null; // the night ambience, ducked under the guide
   let dusk = 0, birds = null, crickets = null, call = 0; // dusk: 1 = birds only, 0 = night (crickets only)
   const muted = () => !!B.save.get().mute;
   const target = () => muted() ? 0 : VOL * VOLS[vol] * level * level; // squared: the dim 1 -> 0.55 is clearly heard
@@ -169,63 +173,87 @@ window.BB = window.BB || {};
     night = e.part === 'night';
     if (farmOn && ac && crickets) crickets.gain.setTargetAtTime(night ? CRICKETS : 0, ac.currentTime, 2);
   }
-  // one of Puff's swells: src -> low-pass -> own gain -> master, silent at both ends
-  function swell(type, hz, secs) {
-    const t = ac.currentTime + 0.02, g = gain(0, master), f = lowpass(hz, g);
-    let src;
-    if (type) { src = ac.createOscillator(); src.type = type; }
+  // Puff's guide. An envelope is [[s into the phase, value]...]; `at` seconds are already gone when it starts.
+  function valAt(pts, x) {
+    for (let i = 1; i < pts.length; i++) if (x < pts[i][0]) {
+      const [a, u] = pts[i - 1], [b, v] = pts[i];
+      return x <= a ? u : u + (v - u) * (x - a) / (b - a);
+    }
+    return pts[pts.length - 1][1];
+  }
+  function trace(param, pts, at, t, lead) { // lead > 0: ease up from 0 (volume joining late, never a click)
+    const from = at + lead;
+    param.setValueAtTime(lead ? 0 : valAt(pts, at), t);
+    if (lead) param.linearRampToValueAtTime(valAt(pts, from), t + lead);
+    for (const [x, v] of pts) if (x > from) param.linearRampToValueAtTime(v, t + x - at);
+  }
+  // one voice: noise through a low-pass (hz = its sweep) or a sine (hz = its pitch), with envelope env
+  function swell(isTone, hz, env, at) {
+    const end = env[env.length - 1][0];
+    if (at >= end - 0.3) return;
+    const t = ac.currentTime + 0.02, g = gain(0, master);
+    let src, f = null;
+    if (isTone) { src = ac.createOscillator(); src.connect(g); trace(src.frequency, hz, at, t, 0); }
     else {
       if (!air) {
         air = ac.createBuffer(1, 32000, 8000);
         const d = air.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       }
       src = ac.createBufferSource(); src.buffer = air; src.loop = true;
+      f = lowpass(hz[0][1], g); src.connect(f); trace(f.frequency, hz, at, t, 0);
     }
-    g.gain.setValueAtTime(0, t); src.connect(f); src.onended = () => g.disconnect();
-    src.start(t); src.stop(t + secs + 1);
-    const v = {src, f, g, t, end: t + secs};
-    voice.push(v); return v;
+    trace(g.gain, env, at, t, at > 0 ? 0.3 : 0);
+    src.onended = () => { g.disconnect(); f && f.disconnect(); };
+    src.start(t); src.stop(t + end - at + 0.05);
+    voice.push({src, g, done: t + end - at});
   }
-  function hush1() { // a new phase: ease whatever is still sounding away
+  function hush1(secs) { // a new phase: ease whatever is still sounding away
     const t = ac.currentTime;
     for (const v of voice || []) {
-      if (v.end + 1 <= t) continue;
+      if (v.done <= t) continue;
       const g = v.g.gain;
       if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t);
       else { const x = g.value; g.cancelScheduledValues(t); g.setValueAtTime(x, t); }
-      g.linearRampToValueAtTime(0, t + 0.8); v.src.stop(t + 0.85);
+      g.linearRampToValueAtTime(0, t + secs); v.src.stop(t + secs + 0.05);
     }
     voice = [];
   }
-  function breathIn(secs, k) {
-    const v = swell(null, 400, secs);
-    v.f.frequency.setValueAtTime(400, v.t); v.f.frequency.linearRampToValueAtTime(900, v.end);
-    v.g.gain.linearRampToValueAtTime(0.11 * k, v.end); v.g.gain.linearRampToValueAtTime(0, v.end + 0.9);
+  // make room for the guide: the night dips while a phase sounds and drifts back afterwards
+  function duck(secs) {
+    if (!bed) return;
+    const g = bed.gain, t = ac.currentTime;
+    if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t);
+    else { const v = g.value; g.cancelScheduledValues(t); g.setValueAtTime(v, t); }
+    if (secs > 0) { g.setTargetAtTime(0.5, t, 0.8); g.setTargetAtTime(1, t + secs + 1.5, 2); }
+    else g.setTargetAtTime(1, t, 2);
   }
-  function breathOut(secs, k, wait) {
-    const v = swell(null, 900, secs + wait), at = v.t + wait, top = Math.min(1, secs / 4);
-    v.f.frequency.setValueAtTime(900, at); v.f.frequency.exponentialRampToValueAtTime(300, v.end);
-    v.g.gain.setValueAtTime(0, at); v.g.gain.linearRampToValueAtTime(0.1 * k, at + top);
-    v.g.gain.setTargetAtTime(0, at + top, (secs - top) / 3); v.g.gain.setTargetAtTime(0, v.end, 0.2);
+  const still = (hz, T) => [[0, hz], [T, hz]];
+  // `off` shifts a part later in the phase (the out half of a rest breath)
+  const later = (pts, off) => pts.map(([x, v]) => [x + off, v]);
+  function breathIn(T, k, at) {
+    swell(false, [[0, 400], [T, 900]], [[0, 0], [0.4, 0.035 * k], [T, 0.19 * k], [T + 0.6, 0]], at);
+    [[1, 0.048], [2, 0.02]].forEach(([oct, a]) => // E3 to A3, and an octave up so a phone speaker carries it
+      swell(true, [[0, 165 * oct], [T, 220 * oct]], [[0, 0], [0.8, a * k], [T - 0.2, a * k], [T + 0.5, 0]], at));
   }
-  function hum(secs, k) { // E3 and a fainter A3, one second in and out
-    [[164.81, 0.022], [220, 0.012]].forEach(([hz, a]) => {
-      const v = swell('sine', 1000, secs); v.src.frequency.value = hz;
-      v.g.gain.linearRampToValueAtTime(a * k, v.t + 1); v.g.gain.setValueAtTime(a * k, v.end - 1); v.g.gain.linearRampToValueAtTime(0, v.end);
-    });
+  function breathOut(T, k, at, off) {
+    swell(false, later([[0, 900], [T, 300]], off), later([[0, 0], [0.8, 0.2 * k], [T * 0.4, 0.125 * k], [T * 0.7, 0.054 * k], [T, 0]], off), at);
   }
-  function counted() { if (live() && master && !farmOn) { const t = ac.currentTime + 0.05; note(t, 523.25, 523.25, 0.7, 0.028, master); note(t + 0.16, 659.25, 659.25, 0.9, 0.018, master); } }
+  function hum(T, k, at) { // E3, A3 and a faint E4
+    [[164.81, 0.052], [220, 0.037], [329.63, 0.017]].forEach(([hz, a]) =>
+      swell(true, still(hz, T), [[0, 0], [1, a * k], [T - 1, a * k], [T, 0.6 * a * k], [T + 0.5, 0]], at));
+  }
   function build() {
     master = gain(0, ac.destination);
-    const pad = gain(0.08, master), soft = lowpass(600, pad);
+    bed = gain(1, master);
+    const pad = gain(0.08, bed), soft = lowpass(600, pad);
     osc('triangle', 110, soft); osc('triangle', 164.81, soft); osc('triangle', 220.4, gain(0.6, soft));
     osc('sine', 0.05, gain(0.025, pad.gain));               // 20 s swell
-    const wind = gain(0.05, master);
+    const wind = gain(0.05, bed);
     loop(4, 8000, () => Math.random() * 2 - 1, lowpass(350, wind));
     osc('sine', 0.07, gain(0.02, wind.gain));               // 14 s breath
-    crickets = gain(CRICKETS * (1 - dusk), master);
+    crickets = gain(CRICKETS * (1 - dusk), bed);
     loop(5, 12000, cricket, crickets);
-    birds = gain(dusk, master);
+    birds = gain(dusk, bed);
     bird(5);
   }
 
@@ -259,19 +287,31 @@ window.BB = window.BB || {};
       birds.gain.setTargetAtTime(m, ac.currentTime, 1);
       crickets.gain.setTargetAtTime(CRICKETS * (1 - m), ac.currentTime, 1);
     },
-    puff(phase, dur, lvl) {
-      if (!live() || !master || farmOn) return;
+    puff(phase, ms, lvl, o) {
+      if (!ac || !master || farmOn || muted() || (ac.state !== 'running' && !waking)) return;
+      o = o || {};
+      hush1(0.6);
+      if (!/^(in|hold|out|rest|drift)$/.test(phase)) return duck(0);
       const rest = phase === 'rest' || phase === 'drift';
-      const secs = Math.max(1, Math.min(12, (dur > 100 ? dur / 1000 : +dur) || ({in: 4, hold: 7, out: 8, rest: 7, drift: 10})[phase] || 4));
-      const k = Math.max(0, Math.min(1, lvl == null ? (rest ? 0.4 : 1) : +lvl || 0));
-      hush1(); if (!k) return;
-      if (phase === 'in') breathIn(secs, k);
-      else if (phase === 'hold') hum(secs, k);
-      else if (phase === 'out') breathOut(secs, k, 0);
-      else if (rest) { const n = secs * (phase === 'rest' ? 3 / 7 : 0.4); breathIn(n, k); breathOut(secs - n, k, n); }
+      const T = Math.max(1, Math.min(20, (+ms || ({in: 4000, hold: 7000, out: 8000, rest: 7000, drift: 12000})[phase] || 4000) / 1000));
+      const at = Math.max(0, (+o.at || 0) / 1000);
+      const unit = x => Math.max(0, Math.min(1, +x || 0));
+      const k = unit(lvl == null ? (rest ? 0.4 : 1) : lvl) * (o.I == null ? 1 : 0.4 + 0.6 * unit(o.I));
+      if (!k || at >= T) return duck(0);
+      duck(T - at);
+      if (phase === 'in') breathIn(T, k, at);
+      else if (phase === 'hold') hum(T, k, at);
+      else if (phase === 'out') {
+        if (o.tok !== false && at < 0.25) note(ac.currentTime + 0.02, 247, 173, 0.16, 0.17, master); // "let go": above a dusk hop
+        breathOut(T, k, at, 0);
+      } else if (rest) {
+        const n = o.inMs ? Math.min(T - 1, o.inMs / 1000) : T * (phase === 'rest' ? 3 / 7 : 0.4);
+        breathIn(n, k, at); breathOut(T - n, k, at, n);
+      }
     },
     buzz(ms) { // never more than a tick
-      try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(Math.max(0, Math.min(15, ms == null ? 8 : +ms || 0))); } catch (e) {}
+      try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(Array.isArray(ms) ? ms.slice(0, 5).map(x => Math.max(0, Math.min(100, +x || 0)))
+        : Math.max(0, Math.min(15, ms == null ? 8 : +ms || 0))); } catch (e) {}
     },
     hop(i) { // low "tok" around 250 Hz, five pitches by sheep number plus a little chance; softer after dusk
       if (!live() || !master) return;
@@ -287,7 +327,7 @@ window.BB = window.BB || {};
     stop() {
       clearTimeout(hush); clearTimeout(call); dusk = 0; farmOn = false; if (!ac) return;
       const c = ac, src = sources, close = () => { if (c.state !== 'closed') c.close().catch(() => {}); };
-      ac = null; sources = []; birds = crickets = null; air = voice = null;
+      ac = null; sources = []; birds = crickets = null; air = voice = bed = null; waking = false;
       if (c.state !== 'running' || !master) return close();
       const g = master.gain, t = c.currentTime, v = g.value;
       g.cancelScheduledValues(t); g.setValueAtTime(v, t); g.linearRampToValueAtTime(0, t + FADE_OUT);
@@ -297,10 +337,11 @@ window.BB = window.BB || {};
     pause() {        // page hidden: fade to silence, then suspend the context (no sound, no CPU)
       if (!ac || !master) return; const c = ac, g = master.gain, t = c.currentTime;
       g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + FADE_OUT);
+      waking = false; if (voice) hush1(FADE_OUT); // nothing left frozen to replay on return
       clearTimeout(hush); hush = setTimeout(() => { if (c.state === 'running') c.suspend().catch(() => {}); }, FADE_OUT * 1000 + 50);
     },
     resume() {
-      if (!ac) return; clearTimeout(hush);
+      if (!ac) return; clearTimeout(hush); waking = true;
       const p = ac.resume(); p && p.catch(() => {}); born = ac.currentTime - FADE_IN + 1; ramp(1);
     },
     state: () => ac ? ac.state : 'off',
@@ -313,5 +354,5 @@ window.BB = window.BB || {};
   };
   B.on && B.on('comfort', e => B.sound.setVol(e.comfort.vol));
   if (B.on) Object.entries({wool, crit, buy: buyChime, unlock: unlockChime, prize: unlockChime, milestone, level: levelUp, quest, ach: badge,
-    golden, small, phase, breath: counted}).forEach(([n, f]) => B.on(n, f));
+    golden, small, phase}).forEach(([n, f]) => B.on(n, f));
 })(window.BB);

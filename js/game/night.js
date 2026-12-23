@@ -12,11 +12,9 @@
 //   v1.3 (9.4, 9.7): S.cf = comfort at start. night: skyAt(max(p, duskEnd)), no sun, stars in, moon up, setDusk(1), view.night true.
 //   breath: cycle = max(curve, in + out) from breath.p0; view.breath. dim: view.dimmer. A finished night calls BB.calMark(now).
 //   N.CONST {id: [[dx, dy]]} constellation shapes, N.SLOTS [[x, y]] their sky spots in the order found (pick.js reuses both).
-// Breathe with Puff, the bedtime routine (docs/puff-routine.md): start({routine: true}) (the Sleep button) opens the night with 12 guided 4-7-8
-//   breaths in 3 sets; the night clock (el) stays at 0 until it ends (12 breaths, or skip()), so a 10-min night is still 10 min of sheep.
-//   press(down, now) from play.js: a touch starts or resumes in/hold at once; a lift pauses them; lostMs lifted: Puff finishes the breath
-//   (hollow dot); waitMs untouched in wait: hands-free cycles (hollow dots). A breath counts when in and hold ran with the thumb down.
-//   view.rt = the routine state (read only, one object) or null; view.puff = the small Puff asleep in its corner after it (drift; curl at the end).
+// Sleep v2 (docs/sleep-v2.md): start({guide: true}) (Sleep; routine: true also works) runs one breathing night on one clock from Sleep:
+//   Puff guides N 4-7-8 breaths (press(down, now), skip(now), guiding()), then settle and drift breaths, one sheep per breath, to the
+//   end. N, the curves and the view: see core.js (view.guide, view.next, view.veil, BB.breath). Guide off or N < minN: the old curve.
 (function (B) {
   const T = B.TUNE, N = B.night = {}, KINDS = ['repeat', 'skip', 'back', 'trail', 'stretch'];
   const FX = T.fenceX, GY = T.groundY, X0 = T.sheepX0, X1 = T.sheepX1, HW = T.hopW;
@@ -66,13 +64,17 @@
     S.cf = Object.assign({}, B.comfort ? B.comfort() : {});   // v1.3 comfort, fixed for the night
     S.extra = mkExtra(sv); S.ts = ts; S.skyT = -1e9; S.sky = null; S.kind = 'plain'; S.gcyc = 0; S.ringT = -1e9;
     S.dr = null; S.caught = {dream: 0, gold: 0, cap: 0, stubborn: 0}; S.spawned = {dream: 0, gold: 0, capless: 0, stubborn: 0}; S.stubN = 0; S.prevStub = false;
-    const n = dreamN(mins), endT = PL.endP * len - (DR.fallMsLate + DR.fadeMs) * ts, a = DR.p0 * len, sp = (endT - a) / n;
+    let n = dreamN(mins); const endT = PL.endP * len - (DR.fallMsLate + DR.fadeMs) * ts, a = DR.p0 * len, sp = (endT - a) / n;
     S.dq = []; for (let i = 0; i < n; i++) S.dq.push(Math.max(a, Math.min(endT, a + sp * (i + 0.5 + (rnd() * 2 - 1) * DR.jit))));
     S.dEnd = endT;
     S.goldT = GD.on && rnd() < GD.chance ? (GD.p0 + (GD.p1 - GD.p0) * rnd()) * len : -1;
     S.run = {t0, ms: len, mins: o.mins || 0, seed, field: o.field, fence: o.fence}; S.runT = -1e9;
-    S.rt = o.routine && !o.resume && PT.routine && S.cf.puff !== false ? mkRt(t0) : null; S.pst = null;   // Puff's routine; pst: its star gliding
-    if (S.rt) S.c = T.split[0] * 0.8;    // one sheep waits by the fence while Puff breathes
+    const gOn = !!(o.guide || o.routine), gN = gOn && !o.resume && PT.guide && S.cf.puff !== false ? BR2.count(len, ts, N.endMs()) : 0;   // Sleep v2: the guide
+    S.pst = null; S.vOn = o.resume ? !!o.v : gOn; S.vL0 = o.resume && o.vL ? o.vL : null; S.run.v = S.vOn;   // pst: Puff's jar star gliding; vOn: the sleep veil (5.1)
+    S.G = gN || (o.resume && o.g) ? mkG(gN, !(sv.breaths > 0)) : null; S.run.g = !!S.G;   // a resumed breathing night carries on with drift breaths
+    if (S.G && gN) { const W = PT.wait.slice(0, gN).reduce((a, b) => a + b, 0), gE = Math.min(lb(gN), (PT.introMs + W + gN * PT.cycleMs) * ts);   // dream stars, gold,
+      const a2 = Math.max(DR.p0 * len, gE + 0.02 * len); S.dq = a2 >= endT ? [] : S.dq.map((q, i) => Math.max(a2, Math.min(endT, a2 + (endT - a2) / n * (i + 0.5 + (rnd() * 2 - 1) * DR.jit))));   // capless and stubborn
+      if (S.goldT >= 0) S.goldT = Math.max(S.goldT, a2); }   // sheep come after the guided breaths
     go('run');
   };
   // resume after a reload (save.run, written at start and every RUN_MS): the same night from the same seed, caught up quietly
@@ -82,7 +84,7 @@
   { const r = B.save && B.save.get().run, now = Date.now();   // on load, before main.js reads save.run: undo a clock set back mid-night
     if (r && r.ms > 0 && fixT0(r, now) !== r.t0) B.save.set({run: Object.assign({}, r, {t0: fixT0(r, now)})}); }
   N.resume = (r, now) => { if (!r || !(r.ms > 0)) return st; if (now == null) now = Date.now();
-    N.start({mins: r.mins, ms: r.ms, now: fixT0(r, now), seed: r.seed, field: r.field, fence: r.fence, resume: true}); S.taps = Math.min(T.tapCap, r.taps || 0);
+    N.start({mins: r.mins, ms: r.ms, now: fixT0(r, now), seed: r.seed, field: r.field, fence: r.fence, resume: true, g: r.g, v: r.v, vL: r.vL}); S.taps = Math.min(T.tapCap, r.taps || 0);
     N.tick(now); return st; };
 
   const BR = T.breath, brIn = p => BR.in0 + (BR.in1 - BR.in0) * B.smooth(BR.p0, BR.p1, p), brOut = p => BR.out0 + (BR.out1 - BR.out0) * B.smooth(BR.p0, BR.p1, p);
@@ -144,12 +146,13 @@
     if (c < landC) { const k = (c - a) / (landC - a); return {x: FX - HW + 2 * HW * k, y: GY - h * Math.sin(Math.PI * k), phase: 'hop', k}; }
     return {x: FX + HW + (X1 - FX - HW) * (c - landC) / (1 - landC), y: GY, phase: 'out', k: 1};
   }
-  function landed(t, p, quiet) {
+  function landed(t, p, quiet, lead) {   // lead: a guided out starts here and plays the tok itself
     S.n++; S.wobT = t; B.emit('hop', {n: S.n, quiet: !!quiet});
-    if (!quiet) B.sound && B.sound.hop && B.sound.hop(S.n);   // one sound per sheep as it clears the fence
+    if (!quiet && !lead) B.sound && B.sound.hop && B.sound.hop(S.n);   // one sound per sheep as it clears the fence
     addNum(st === 'run' ? shown(p, true) : null, FX + HW, GY - 16, false, t, p);
   }
   function step(el, quiet) {              // move the world from S.el to el
+    if (S.G) return gStep(el, quiet);
     const endS = len - N.endMs(); S.q = !!quiet;   // quiet catch-up (hidden tab, reload): no 'special' events, so no tours for unseen things
     while (S.el < el) {
       const dt = Math.min(250, el - S.el), t = S.el + dt, p = clamp(t / len);
@@ -195,7 +198,7 @@
     else return;
     S.spawned[S.kind]++; !S.q && B.emit('special', {kind: S.kind});
   }
-  const live = () => S.kind === 'gold' || (S.kind === 'capless' && S.capT == null && S.c < T.split[0]) || (S.kind === 'stubborn' && S.goT == null);
+  const live = () => S.G ? S.kind === 'gold' || (S.kind === 'capless' && S.capT == null && S.G.ph === 'out') || (S.kind === 'stubborn' && S.goT == null) : S.kind === 'gold' || (S.kind === 'capless' && S.capT == null && S.c < T.split[0]) || (S.kind === 'stubborn' && S.goT == null);
   function play(t) {                      // dream-star spawns, falls, settles and glides into the jar
     const d = S.dr, ts = S.ts;
     if (d) {
@@ -227,55 +230,191 @@
   N.jarV = jarV;
   // quit(): the player leaves mid-night (the back button). Back to pick with nothing counted: no nights + 1, no calendar moon, no sack stamp;
   // save.run is cleared so a reload doesn't resume it; a star still gliding is dropped (it never reached the jar)
-  N.quit = () => { if (!S || (st !== 'run' && st !== 'end')) return false; S.dr = null; S.pst = null; S.rt = null; B.save.set({run: null}); go('pick'); B.emit('quit', {}); return true; };
+  N.quit = () => { if (!S || (st !== 'run' && st !== 'end')) return false; S.dr = null; S.pst = null; B.save.set({run: null}); go('pick'); B.emit('quit', {}); return true; };
   function finish() {                     // night's end: a star still gliding lands, a full jar becomes a constellation
     if (S.dr && S.dr.cT != null) land(S.dr); S.dr = null; if (S.pst) pfLand(); B.jarRoll && B.jarRoll(); }
-  // ---------- Breathe with Puff: the routine ----------
-  const DUR = {in: () => PT.inMs, hold: () => PT.keepMs, out: () => PT.outMs, rest: () => PT.restMs};
-  function mkRt(now) { const d = [], dt = []; for (let i = 0; i < PT.sets.length * PT.per; i++) { d.push(0); dt.push(-1e9); }
-    return {ph: 'wait', i: 0, u: 0, dur: 1, t: now, pt: now, waitT: now, upT: now, down: false, free: false, touched: false, lost: false, cnt: 0, stars: 0,
-      dots: d, dotT: dt, n: d.length, set: 0, curlT: 0, doneT: 0}; }
-  function rtPh(R, ph, now, ms) { R.ph = ph; R.u = 0; R.pt = now; R.dur = DUR[ph] ? DUR[ph]() : 1; if (ph === 'in') R.lost = false;
-    B.emit('puff', {state: ph, ms: ms || R.dur, set: R.set, routine: true}); }
-  function rtNext(R, now) { if (R.free && !R.touched) return rtPh(R, 'in', now);   // hands-free carries on until a touch
-    R.free = false; R.touched = false; R.ph = 'wait'; R.u = 0; R.waitT = now; R.pt = now; if (R.down) rtPh(R, 'in', now); }
-  function rtCurl(R, now) { R.ph = 'curl'; R.curlT = now; R.pt = now; R.u = 0; B.emit('puff', {state: 'curl', ms: PT.curlMs, routine: true}); }
-  function rtBreath(R, now) {           // the end of out: a dot, a counted breath, maybe a star
-    const ok = !R.free && !R.lost; R.dots[R.i] = ok ? 1 : 2; R.dotT[R.i] = now; R.i++;
-    if (ok) { R.cnt++; B.save.set({breaths: (B.save.get().breaths || 0) + 1}); B.emit('breath', {n: R.cnt});
-      if (R.cnt % PT.per === 0 && R.stars < PT.maxStars && !S.pst) { R.stars++; S.pst = {t: now}; B.emit('catch', {kind: 'puff', n: 1}); } }
-    R.set = Math.min(PT.sets.length - 1, Math.floor(R.i / PT.per));
-    if (R.i >= R.n) rtCurl(R, now); else if (R.i % PT.per === 0) rtPh(R, 'rest', now); else rtNext(R, now); }
-  function rtStep(now) {
-    const R = S.rt; if (!R || R.ph === 'done') return; const dt = Math.max(0, Math.min(1000, now - R.t)); R.t = now;
-    if (R.ph === 'wait') { if (R.down) rtPh(R, 'in', now); else if (now - R.waitT >= PT.waitMs) { R.free = true; R.touched = false; rtPh(R, 'in', now); } }
-    else if (R.ph === 'in' || R.ph === 'hold') {
-      if (R.free || R.down) R.u += dt; else if (now - R.upT >= PT.lostMs) { R.lost = true; return rtPh(R, 'out', now); }
-      if (R.u >= R.dur) rtPh(R, R.ph === 'in' ? 'hold' : 'out', now); }
-    else if (R.ph === 'out') { R.u += dt; if (R.u >= R.dur) rtBreath(R, now); }
-    else if (R.ph === 'rest') { R.u += dt; if (R.u >= R.dur) rtNext(R, now); }
-    else if (R.ph === 'curl' && now - R.curlT >= PT.curlMs + PT.toCornerMs) { R.ph = 'done'; R.doneT = now;   // the night clock starts now
-      t0 = now - S.el; S.run.t0 = t0; S.runT = -1e9; }
+  // ---------- Sleep v2: one breathing night (docs/sleep-v2.md 3-5, 10) ----------
+  // S.G (null: the old curve) runs one breath at a time on the night clock: guided breaths (intro, invite until a touch or wait(b), in, hold,
+  // out; tempo 1.0, no pauses), then settle breaths (the hold melts), then drift breaths (in, out) to the end. Each breath's lengths are fixed
+  // when it starts and every curve is a pure function of time from its records, so nothing jumps however the frames fall. One sheep per
+  // breath: it waits at xWait, rises on the in, floats over the hold, lands as the out starts and walks off while the next walks in.
+  const PS = PT.sheep, lerp = (a, b, k) => a + (b - a) * k;
+  const ss = u => (u = clamp(u), u * u * (3 - 2 * u)), sss = u => (u = clamp(u), u * u * u * (u * (u * 6 - 15) + 10));
+  const BR2 = B.breath = {ss, sss,
+    I: g => 1 - (1 - PT.Imin) * sss(g),
+    fIdle: t => PT.idleF * (1 - Math.cos(2 * Math.PI * Math.max(0, t) / PT.idleMs)) / 2,
+    fIn: (u, i0) => (i0 || 0) + (1 - (i0 || 0)) * sss(u),            // from the idle breath (i0 at that moment) to full, no kink
+    fHold: u => 1 + PT.holdBob * (1 - Math.cos(2 * Math.PI * clamp(u))) / 2,
+    fOut: u => 1 - sss(Math.pow(clamp(u), PT.outPow)),
+    air(t, a, h, L) {                     // the sheep from the in's start: in a ms, hold h ms, lift L px -> {x, lift}; h 0 is a plain arc hop
+      const k = Math.min(1, h / PS.landMs), Rd = lerp(a / 2, a, k), Fd = lerp(a / 2, PS.landMs, k), fl = Math.max(0, a + h - Rd - Fd),
+        xm = PS.xHold - (PS.xHold - PS.xIn) * Math.min(1, h / PT.keepMs);
+      const x = t < a ? lerp(PS.xWait, xm, ss(t / a)) : h > 0 ? lerp(xm, PS.xHold, ss((t - a) / h)) : PS.xHold;
+      let lift = 0; if (t > 0 && t < Rd) lift = L * sss(t / Rd);
+      else if (t >= Rd && t < Rd + fl) { const v = (t - Rd) / fl, s = Math.sin(Math.PI * v); lift = L + PS.bob * s * s * (1 - v); }   // a soft bob that dies out
+      else if (t >= Rd + fl && t < a + h) lift = L * (1 - sss((t - Rd - fl) / Fd));
+      return {x, lift}; },
+    walkIn: (u, x0) => lerp(x0 == null ? X0 : x0, PS.xWait, ss(u)), walkOff: u => lerp(PS.xHold, X1, ss(u)),
+    place(k) { const g = PT.guideSpot, z = PT.sleepSpot; return {x: lerp(g.x, z.x, k), y: lerp(g.y, z.y, k), s: lerp(g.s, z.s, k)}; },
+    count(len, ts, endMs) { const n = Math.max(0, Math.min(PT.N, Math.floor((len - endMs - PT.tailMs * ts) / (PT.cycleMs * ts)))); return n < PT.minN ? 0 : n; }};
+  function mkG(n, first) { const ie = n ? PT.introMs * S.ts : 0;
+    return {N: n, mode: n ? 'guide' : 'drift', ph: n ? 'intro' : 'out', pt: 0, pm: ie || PT.drift.out * S.ts, ie, rT: 0, b: 0, gb: 0, j: 0, stars: 0,
+      br: {kind: 'pre', t: -1e9, a: 0, h: 0, o: ie || PT.drift.out * S.ts}, lv: null, sid: 1, down: false, fresh: false, hv: 0, hc: -1e9, hd: false,
+      skipT: null, gEnd: n ? null : 0, first, miss: false, th0: 0, LU: 0, land: false}; }
+  function heldAt(t) { const G = S.G, d = t - G.hc; return G.hd ? G.hv + (1 - G.hv) * ss(d / PS.cloud.inMs) : G.hv * (1 - ss(d / PS.cloud.outMs)); }
+  function gAt(t) { const G = S.G, br = G.br; if (!G.N) return 1;   // guided progress 0..1, continuous (it rests during an invite)
+    return Math.min(1, (G.gb + (br.kind === 'guide' && (G.ph === 'in' || G.ph === 'hold' || G.ph === 'out') ? clamp((t - br.t) / (br.a + br.h + br.o)) : 0)) / G.N); }
+  function kAt(t) { const G = S.G, ie = G.ie; let k = !G.N ? 1 : t < ie ? 1 - sss(t / ie) : sss((gAt(t) - PT.sinkFrom) / (1 - PT.sinkFrom));
+    if (G.skipT != null) k += (1 - k) * sss((t - G.skipT) / (PT.skipMs * S.ts)); return k; }
+  function pe(state, ms, at, inMs) { const G = S.G; if (S.q) { G.miss = true; return; }   // sound and buzz per phase; never a catch-up
+    B.emit('puff', {state, ms, b: G.mode === 'guide' ? G.br.b : G.N, I: BR2.I(gAt(S.el)), at: at || 0, inMs}); }
+  function peNow(t) { const G = S.G, br = G.br;   // back from a hidden page: join the current phase only
+    if (G.ph === 'intro' || G.ph === 'invite') return pe('invite', 0);
+    if (G.ph !== 'in' && G.ph !== 'hold' && G.ph !== 'out') return;
+    if (br.kind === 'guide') pe(G.ph, G.ph === 'in' ? br.a : G.ph === 'hold' ? br.h : br.o, t - (G.ph === 'in' ? br.t : G.ph === 'hold' ? br.t + br.a : G.pt));
+    else if (br.kind !== 'pre') pe(G.mode === 'settle' ? 'settle' : 'drift', br.a + br.h + br.o, t - br.t, br.a + br.h); }
+  function lb(b) { const G = S.G; return len - N.endMs() - PT.tailMs * S.ts - (G.N - b) * PT.cycleMs * S.ts; }   // the latest start that still fits
+  function gIn(t, touched) { const G = S.G, ts = S.ts, th = thumbAt(t);
+    G.br = {kind: 'guide', b: G.b, t, a: PT.inMs * ts, h: PT.keepMs * ts, o: PT.outMs * ts, L: PS.lift, amp: 1, touched: !!touched}; G.b++;
+    G.ph = 'in'; G.pt = t; G.th0 = th; G.fresh = false; pe('in', G.br.a); }
+  function gInvite(t) { const G = S.G; G.ph = 'invite'; G.pt = t; G.pm = Math.max(0, Math.min(PT.wait[G.b] == null ? 0 : PT.wait[G.b] * S.ts, lb(G.b) - t));
+    if (G.fresh) return gIn(t, true); pe('invite', 0); }
+  function curve(p) { return Math.min(T.cycMax, (T.cyc0 + T.cycK * Math.pow(p, T.cycE)) * (1 + T.tapK * S.taps)) * 1000; }
+  function gNext(t) {                     // the next settle or drift breath, stretched to meet the ending; or the last sheep
+    const G = S.G, ts = S.ts, p = clamp(t / len);
+    if (G.mode === 'settle' && G.j >= PT.settle.n) G.mode = 'drift';
+    let a, h, o, L, amp;
+    if (G.mode === 'settle') { const k = ss(++G.j / PT.settle.n); a = lerp(PT.inMs, PT.settle.in1, k); h = PT.keepMs * (1 - k); o = lerp(PT.outMs, PT.settle.out1, k);
+      L = lerp(PS.lift, hopH(p), k); amp = lerp(1, 0.6, k); }
+    else { const D = PT.drift, k = ss((p - D.slowFrom) / (1 - D.slowFrom)); a = lerp(D.in, D.in2, k); h = 0; o = lerp(D.out, D.out2, k); L = hopH(p); amp = 0.6; }
+    a *= ts; h *= ts; o *= ts;
+    const c0 = a + h + o, c = ts < 1 ? c0 : Math.max(c0, curve(p)), R = len - N.endMs() - t, k = R / c;
+    if (k < 1) return gLast(t);
+    const m = (k < 2.5 ? R / Math.floor(k) : c) / c0;      // never faster: only stretched
+    G.br = {kind: G.mode, j: G.j, t, a: a * m, h: h * m, o: o * m, L, amp}; G.ph = 'in'; G.pt = t;
+    pe(G.mode, G.br.a + G.br.h + G.br.o, 0, G.br.a + G.br.h); }
+  function gLast(t) { const G = S.G; G.ph = 'last'; G.pt = t; G.LU = (T.endMs - T.curlAt) * sc(); G.land = false; G.br = {kind: 'last', t, a: 0, h: 0, o: 0, L: hopH(clamp(t / len)), amp: 0.6};
+    S.last = true; S.lastT = t; }
+  function gOut(t) {                      // the sheep lands: the out starts, the next sheep walks in (and maybe is special)
+    const G = S.G, br = G.br, p = clamp(t / len), lead = br.kind === 'guide';
+    G.ph = 'out'; G.pt = t; landed(t, p, S.q, lead);
+    G.lv = {id: G.sid++, kind: S.kind}; const was = S.kind; S.kind = 'plain'; S.capT = null; S.sitT = S.goT = null;
+    if (G.mode !== 'guide' && !S.last) {
+      if (S.goldT >= 0 && t >= S.goldT && !S.dr) { if (t <= GD.p1 * len && t + br.o + 15000 * S.ts <= PL.endP * len) { S.kind = 'gold'; S.gHit = false;
+        S.spawned.gold++; !S.q && B.emit('special', {kind: 'gold'}); } S.goldT = -1; }
+      if (S.kind === 'plain' && !S.dr) specialG(t, p, was, br.o); }
+    if (lead) pe('out', br.o); }
+  function specialG(t, p, was, walk) {    // as special(): stubborn sits at the fence until a nudge (or waitMs), capless walks in bare-headed
+    const e = PL.endP * len;
+    if (SB.on && p < SB.pMax && S.stubN < SB.max && was !== 'stubborn' && t + walk + SB.waitMs * S.ts <= e && rnd() < SB.odds) { S.kind = 'stubborn'; S.stubN++; }
+    else if (CL.on && t + walk <= e && rnd() < capCh(p)) S.kind = 'capless';
+    else return;
+    S.spawned[S.kind]++; !S.q && B.emit('special', {kind: S.kind}); }
+  function gDone(t) {                     // the out ends: a guided breath counts (maybe a jar star); then the next invite, settle or drift breath
+    const G = S.G, br = G.br; G.lv = null; G.rT = t;
+    if (br.kind === 'guide') { G.gb++;
+      if (br.touched) B.save.set({breaths: (B.save.get().breaths || 0) + 1});
+      B.emit('breath', {n: G.gb, touched: !!br.touched});
+      if (G.gb % PT.per === 0 && G.stars < PT.maxStars) { G.stars++; const q = BR2.place(kAt(t)); S.pst = {t, x0: q.x + 4, y0: q.y - 14 * q.s}; B.emit('catch', {kind: 'puff', n: 1}); } }
+    if (G.mode === 'guide' && G.b < G.N && G.skipT == null) return gInvite(t);
+    if (G.mode === 'guide') { G.mode = 'settle'; G.j = 0; G.gEnd = t; }
+    if (S.kind === 'stubborn' && S.goT == null) { G.ph = 'wait'; G.pt = t; S.sitT = t; return; }
+    gNext(t); }
+  function gEv(t) {                       // the time of the current phase's next change (or null)
+    const G = S.G, br = G.br;
+    switch (G.ph) {
+      case 'intro': return G.ie;
+      case 'invite': return G.pt + G.pm;
+      case 'in': return br.t + br.a;
+      case 'hold': return br.t + br.a + br.h;
+      case 'out': return G.pt + br.o;
+      case 'wait': return S.goT == null ? S.sitT + SB.waitMs * S.ts : S.goT + SHAKE * S.ts;
+      case 'last': return G.land ? G.pt + G.LU : G.pt + 0.8 * G.LU;
+    }
+    return null; }
+  function gGo(e) {
+    const G = S.G, br = G.br;
+    switch (G.ph) {
+      case 'intro': if (G.skipT != null) { G.mode = 'settle'; G.j = 0; G.gEnd = e; return gNext(e); } return gInvite(e);
+      case 'invite': return gIn(e, false);
+      case 'in': if (br.h > 0) { G.ph = 'hold'; G.pt = e; if (br.kind === 'guide') pe('hold', br.h); return; } return gOut(e);
+      case 'hold': return gOut(e);
+      case 'out': return gDone(e);
+      case 'wait': if (S.goT == null) { S.goT = e; S.wobT = e; return; } return gNext(e);
+      case 'last': if (!G.land) { G.land = true; landed(e, clamp(e / len), S.q); return; } G.ph = 'stop'; S.stop = true; return;
+    } }
+  function gStep(el, quiet) {
+    const endS = len - N.endMs(); S.q = !!quiet;
+    while (S.el < el) {
+      const t = Math.min(el, S.el + 250);
+      for (let i = 0; i < 50; i++) { const e = gEv(t); if (e == null || e > t) break; gGo(Math.max(e, S.el)); }
+      S.el = t; play(t);
+      if (S.pst && t - S.pst.t >= DR.glideMs * S.ts) pfLand();
+      if (st === 'run' && t >= endS) go('end');
+    }
   }
-  N.press = (down, now) => { const R = S && S.rt; if (!R || st !== 'run' || R.ph === 'curl' || R.ph === 'done') return false; if (now == null) now = Date.now();
-    rtStep(now); const was = R.down; R.down = !!down; if (!down) { R.upT = now; return true; }
-    R.touched = true; if (R.ph === 'wait') rtPh(R, 'in', now); else if (!was && !R.free && (R.ph === 'in' || R.ph === 'hold')) B.emit('puff', {state: R.ph, ms: R.dur - R.u, set: R.set, routine: true});   // resumes
+  function thumbAt(t) { const G = S.G, TH = PT.thumb; if (!G.N || G.mode !== 'guide') return 0;
+    const sk = G.skipT == null ? 1 : 1 - ss((t - G.skipT) / (PT.skipFade * S.ts)), I = BR2.I(gAt(t));
+    if (G.ph === 'invite' && G.b < TH.upTo) return TH.a * I * sk * (0.5 + 0.5 * BR2.fIdle(t - G.rT) / PT.idleF) * ss((t - G.pt) / 300);
+    if (G.ph === 'in' && G.br.b < TH.upTo) return G.th0 * sk * (1 - ss((t - G.br.t) / 300));
+    return 0; }
+  function gSheep(t) {                    // {main, next, act}: main the hopping (or leaving) sheep, next the one walking in during an out
+    const G = S.G, br = G.br, I = BR2.I(gAt(t)), cl = br.kind === 'guide' ? PS.cloud.a * I * heldAt(t) : 0;
+    const mk = (id, kind, x, lift, phase, cloud) => ({id, kind, x, lift, phase, cloud});
+    let main = null, next = null;
+    if (G.ph === 'intro') main = mk(G.sid, S.kind, BR2.walkIn(t / G.ie, 6), 0, 'in', 0);   // the first sheep trots in from the left edge as Puff rises
+    else if (G.ph === 'invite' || G.ph === 'wait') main = mk(G.sid, S.kind, PS.xWait, 0, 'in', 0);
+    else if (G.ph === 'in' || G.ph === 'hold') { const q = BR2.air(t - br.t, br.a, br.h, br.L); main = mk(G.sid, S.kind, q.x, q.lift, q.lift > 0.05 ? 'hop' : 'in', cl); }
+    else if (G.ph === 'out') { const u = (t - G.pt) / br.o;
+      if (G.lv) main = mk(G.lv.id, G.lv.kind, BR2.walkOff(u), 0, 'out', cl * (1 - ss(u)));
+      next = mk(G.sid, S.kind, BR2.walkIn(u), 0, 'in', 0); }
+    else { const u = clamp((t - G.pt) / G.LU), v = u / 0.8;   // the last sheep: one soft hop, lands, stops (and curls in the ending)
+      main = mk(G.sid, S.kind, lerp(PS.xWait, FX + HW + 1, ss(u)), v >= 1 ? 0 : br.L * (v < 0.5 ? sss(2 * v) : 1 - sss(2 * v - 1)), G.ph === 'stop' ? 'stop' : v < 1 ? 'hop' : 'out', 0); }
+    if (!main && next) { main = next; next = null; }
+    return {main, next, act: next || main}; }
+  function fAt(t) { const G = S.G, br = G.br, idle = BR2.fIdle(t - G.rT);
+    if (G.ph === 'in') { const A = br.amp || 1; return idle + (A - idle) * sss((t - br.t) / br.a); }   // from the idle breath, no kink
+    if (G.ph === 'hold') return (br.amp || 1) * BR2.fHold((t - br.t - br.a) / br.h);
+    if (G.ph === 'out' && br.kind !== 'pre') return (br.amp || 1) * BR2.fOut((t - G.pt) / br.o);
+    return idle; }
+  function gView(t, curl) {               // view.guide
+    const G = S.G, br = G.br, g = gAt(t), I = BR2.I(g), q = BR2.place(kAt(t)), ts = S.ts;
+    const sk = G.skipT == null ? 1 : 1 - ss((t - G.skipT) / (PT.skipFade * ts));
+    let ph = G.mode === 'guide' ? G.ph : G.mode === 'settle' ? 'settle' : 'drift', u = 0;
+    if (G.ph === 'intro') u = clamp(t / G.ie); else if (G.ph === 'invite') u = G.pm > 0 ? clamp((t - G.pt) / G.pm) : 1;
+    else if (G.ph === 'in') u = clamp((t - br.t) / br.a); else if (G.ph === 'hold') u = clamp((t - br.t - br.a) / br.h); else if (G.ph === 'out') u = clamp((t - G.pt) / br.o);
+    if (G.mode === 'guide' && G.ph === 'out' && br.kind === 'pre') ph = 'invite';
+    const fade = G.mode === 'settle' ? 1 - ss((G.j - 1 + clamp((t - br.t) / (br.a + br.h + br.o))) / PT.settle.n) : G.mode === 'drift' ? 0 : 1;
+    const ring = I * sk * fade, glow = G.ph === 'hold' ? ring * u : G.ph === 'out' && br.kind !== 'pre' && br.kind !== 'drift' ? ring * (1 - ss((t - G.pt) / (PT.ring.drainMs * ts))) : 0;
+    const skip = G.mode === 'guide' && G.skipT == null ? (G.ie ? ss(t / G.ie) : 1) : G.skipT != null ? sk : G.gEnd != null ? 1 - ss((t - G.gEnd) / (PT.skipFade * ts)) : 0;
+    const bi = G.mode !== 'guide' ? G.N : G.ph === 'intro' || G.ph === 'invite' ? G.b : br.b;
+    return {b: bi, N: G.N, ph, sub: G.ph, u, f: fAt(t), I, held: heldAt(t), g, x: q.x, y: q.y, s: q.s, thumb: thumbAt(t), ring, glow, a: 1, skip: Math.max(0, skip),
+      words: !!(G.first && G.mode === 'guide' && G.skipT == null && bi < (PT.words || 0)), touched: !!(br.kind === 'guide' && br.touched), curl}; }
+  N.guiding = () => !!(S && S.G && S.G.mode === 'guide' && S.G.skipT == null && st === 'run');
+  N.press = (down, now) => { if (!N.guiding()) return false; if (now == null) now = Date.now();   // play.js: a touch on the lower half
+    const el = Math.min(len, now - t0); step(el, el - S.el > 1000); if (!N.guiding()) return false;
+    const G = S.G, t = S.el; down = !!down; if (down === G.hd) return true;
+    G.hv = heldAt(t); G.hc = t; G.hd = down; G.down = down; if (!down) return true;
+    if (G.ph === 'intro') G.fresh = true; else if (G.ph === 'invite') gIn(t, true); else if (G.ph === 'in' || G.ph === 'hold') G.br.touched = true;
     return true; };
-  N.skip = now => { const R = S && S.rt; if (!R || R.ph === 'curl' || R.ph === 'done') return false; rtCurl(R, now == null ? Date.now() : now); return true; };
-  N.routine = () => S && S.rt && S.rt.ph !== 'done' ? S.rt : null;
+  N.skip = now => { if (!N.guiding()) return false; if (now == null) now = Date.now(); const el = Math.min(len, now - t0); step(el, el - S.el > 1000);
+    const G = S.G, t = S.el; if (G.mode !== 'guide') return false; G.skipT = t; G.hv = heldAt(t); G.hc = t; G.hd = false;
+    if (G.ph === 'invite') { G.mode = 'settle'; G.j = 0; G.gEnd = t; gNext(t); }   // in the intro: the settle starts as the first sheep reaches the fence
+    return true; };   // mid-breath: that breath finishes on its curve (it counts), then the settle
   function pfLand() { S.pst = null; B.jarAdd(1, false); B.save.set({puffNew: (B.save.get().puffNew || 0) + 1}); }
-  const C = PT.corner;
-  const PV = {x: C.x, y: C.y, s: 1, state: 'drift', ph: 0, a: 1, ring: 0, held: false, motes: []};
-  function pfView(el) {                  // the small Puff asleep in its corner after the routine (or all night when it is off)
+  const PV = {x: PT.sleepSpot.x, y: PT.sleepSpot.y, s: 1, state: 'drift', ph: 0, a: 1, ring: 0, held: false, motes: []};
+  function pfView(el) {                  // guide off: the small Puff asleep at its spot all night (curl at the end)
     const E = sc(), ca = len - T.curlAt * E;
-    if (el >= ca) { PV.state = 'curl'; PV.ph = clamp((el - ca) / (T.curlMs * E)); } else { const pr = PT.driftIn + PT.driftOut; PV.state = 'drift'; PV.ph = (el % pr) / pr; }
+    if (el >= ca) { PV.state = 'curl'; PV.ph = clamp((el - ca) / (T.curlMs * E)); } else { const pr = PT.drift.in + PT.drift.out; PV.state = 'drift'; PV.ph = (el % pr) / pr; }
     return PV; }
+  function veilAt(el) {                  // 5.1: the frame never brightens from Sleep; the veil thins only as the sky under it darkens
+    if (!S.vOn || !S.sky || S.cf.night) return 0; const Ls = B.luma(S.sky.mid); if (S.vL0 == null) S.vL0 = S.run.vL = Ls;   // always night is dark already; vL is saved, so a reload keeps the veil
+    const Ln = B.luma(PT.veilCol), a = 1 - (1 - PT.veil0) * (S.vL0 - Ln) / Math.max(1, Ls - Ln);
+    return Math.max(PT.veilMin, Math.min(PT.veil0, a)) * ss(el / PT.veilIn); }
   N.tick = now => {
     if (!S || (st !== 'run' && st !== 'end')) return idle();
     if (now == null) now = Date.now();
-    if (S.rt && S.rt.ph !== 'done') { rtStep(now); if (S.rt.ph !== 'done') t0 = now - S.el; }   // the routine holds the night clock
-    if (S.pst && now - S.pst.t >= DR.glideMs) pfLand();
-    const el = Math.min(len, now - t0); step(el, el - S.el > 1000);
+    const el = Math.min(len, now - t0), qt = el - S.el > 1000; step(el, qt); if (S.G && S.G.miss && !qt && st !== 'black') { S.G.miss = false; S.q = false; peNow(S.el); }
     if (el >= len) {
       finish(); go('black'); const s = B.save.get(); B.save.set({nights: s.nights + 1, punIdx: s.punIdx + 1, slipIdx: s.slipIdx + 1, run: null});
       B.calMark && B.calMark(now);
@@ -283,12 +422,17 @@
       return idle();
     }
     const p = clamp(el / len), left = len - el, E = sc();
-    if (!S.rt || S.rt.ph === 'done') keep(el, p);   // a reload mid-routine goes back to the moon screen
-    const ps = pos(S.c, hopH(p)), curl = clamp((el - (len - T.curlAt * E)) / (T.curlMs * E));
+    if (!S.G || S.G.mode !== 'guide') keep(el, p);   // a reload mid-guide goes back to the moon screen
+    const curl = clamp((el - (len - T.curlAt * E)) / (T.curlMs * E));
     const wk = (el - S.wobT) / T.wobMs, wob = wk >= 0 && wk < 1 ? T.wob * Math.sin(wk * Math.PI * 2 * T.wobSwings) * (1 - wk) : 0;
-    const sheep = ps.x >= X1 || ps.x <= X0 ? null : {x: Math.round(ps.x), y: Math.round(ps.y),
-      frame: ps.phase === 'hop' ? Math.min(3, Math.floor(ps.k * 4)) : 0, walk: Math.floor(ps.x / 4) & 1,
-      phase: S.stop ? 'stop' : ps.phase, curl, wobble: wob, n: S.n};
+    let sheep, next = null, gh = null;
+    if (S.G) { const q = gSheep(el), I = BR2.I(gAt(el)), sv = s => s && s.x > X0 && s.x < X1 ? {x: s.x, y: GY, lift: s.lift, cloud: s.cloud, frame: 0,
+        walk: Math.floor(s.x / 4) & 1, phase: S.stop && s === q.main ? 'stop' : s.phase, curl: s === q.main ? curl : 0, wobble: s === q.main ? wob : 0, n: S.n, id: s.id, k: s.kind, act: s === q.act} : null;
+      sheep = sv(q.main); next = sv(q.next); gh = gView(el, curl); void I; }
+    else { const ps = pos(S.c, hopH(p));
+      sheep = ps.x >= X1 || ps.x <= X0 ? null : {x: Math.round(ps.x), y: Math.round(ps.y),
+        frame: ps.phase === 'hop' ? Math.min(3, Math.floor(ps.k * 4)) : 0, walk: Math.floor(ps.x / 4) & 1,
+        phase: S.stop ? 'stop' : ps.phase, curl, wobble: wob, n: S.n}; }
     S.nums = S.nums.filter(q => el - q.t < q.life);
     const nums = S.nums.map(q => { const k = (el - q.t) / q.life, r = 1 - Math.pow(1 - k, 2), w = tw(q.text);
       return {x: Math.round(edge(q.x0 + q.dx * r, w)), y: Math.round(q.y0 - T.numRise * r), text: q.text, w,
@@ -312,13 +456,16 @@
     const moon = {x: Math.round(MO.x0 + (MO.x1 - MO.x0) * (1 - (1 - mt) * (1 - mt))), y: Math.round(MO.y0 + (MO.y1 - MO.y0) * mt),   // shallow arc
       a: NT ? MO.a1 : MO.a0 + (MO.a1 - MO.a0) * clamp(p / MO.aTo)};
     const A0 = T.split[0] + T.split[1] / 2;  // breath: in-breath up to the hop's top, out-breath from there (the landing tok is in it)
-    const breath = breathOn(p) && !S.last ? (S.c < A0 ? {ph: 'in', k: S.c / A0} : {ph: 'out', k: (S.c - A0) / (1 - A0)}) : null;
+    const breath = !S.G && breathOn(p) && !S.last ? (S.c < A0 ? {ph: 'in', k: S.c / A0} : {ph: 'out', k: (S.c - A0) / (1 - A0)}) : null;
     const dream = []; if (S.dr) { const q = dpos(S.dr, el); if (q.a > 0) dream.push({x: Math.round(q.x), y: Math.round(q.y), a: q.a, gold: S.dr.gold, glide: q.glide}); }
-    if (S.pst) { const J = N.JAR(), gk = clamp((now - S.pst.t) / DR.glideMs), e = B.smooth(0, 1, gk), x0 = PT.R.x + 4, y0 = PT.R.y - 14;   // Puff's star: up from the routine Puff, into the jar, dim
+    if (S.pst) { const J = N.JAR(), gk = clamp((el - S.pst.t) / (DR.glideMs * S.ts)), e = B.smooth(0, 1, gk), x0 = S.pst.x0, y0 = S.pst.y0;   // Puff's star: up from Puff, into the jar, dim
       dream.push({x: Math.round(x0 + (J.x - x0) * e), y: Math.round(y0 + (J.y - y0) * e - 14 * Math.sin(Math.PI * e)), a: 0.55 * Math.min(1, gk * 4) * (1 - 0.3 * gk), gold: false, glide: gk}); }
     const ST = S.kind === 'stubborn' && S.sitT != null && S.goT == null ? (el - S.sitT < SB.plopMs * S.ts ? 1 : 2) : 0;
     const cd = S.kind !== 'capless' ? 1 : S.capT == null ? 0 : Math.max(0.01, clamp((el - S.capT) / (CL.dropMs * S.ts)));
-    if (sheep) Object.assign(sheep, {kind: S.kind, sit: ST, capDrop: cd, ring: Math.max(0, 1 - (el - S.ringT) / (GD.ringMs * S.ts))});
+    const rg = Math.max(0, 1 - (el - S.ringT) / (GD.ringMs * S.ts));
+    if (S.G) [sheep, next].forEach(s => { if (!s) return; const a = s.act; s.kind = s.k; delete s.k; delete s.act;
+      Object.assign(s, {sit: a ? ST : 0, capDrop: s.kind !== 'capless' ? 1 : a ? cd : 1, ring: s.kind === 'gold' ? rg : 0}); });
+    else if (sheep) Object.assign(sheep, {kind: S.kind, sit: ST, capDrop: cd, ring: rg});
     const fe = T.fadeAt * E, fade = left < fe ? Math.pow(1 - left / fe, 2) : 0;
     let line = {text: '', a: 0}; const lt = el - (len - T.lineAt * E);
     if (lt >= 0) { const P = B.TEXT && B.TEXT.puns && B.TEXT.puns.length ? B.TEXT.puns.concat(B.TEXT.duskPuns || []) : ['Goodnight, little shee...'],
@@ -327,13 +474,14 @@
         S.lineTxt = id && nm && nm[id] ? nm[id] : pun; }   // a full jar tonight: the new constellation's name instead of the pun
       line = {text: S.lineTxt.slice(0, 1 + Math.floor(lt / T.lineMs)), a: T.lineA}; }
     return {p, dim: B.dim(p), stage: st, sheep, nums, ripples, stars, line, fade, sky: S.sky, sun, moon, dream, jar: jarV(),
-      dimmer: S.cf.dim ? T.comfort.dimmer : 1, night: NT, breath, puff: S.rt && S.rt.ph !== 'done' ? null : pfView(el), rt: S.rt && S.rt.ph !== 'done' ? S.rt : null};
+      dimmer: S.cf.dim ? T.comfort.dimmer : 1, night: NT, breath, puff: S.G ? null : pfView(el), guide: gh, next, veil: veilAt(el)};
   };
   function hit(x, y, el, p) {
     const d = S.dr, R = p >= PL.lateP ? PL.hitRLate : PL.hitR;
     if (d && d.cT == null) { const q = dpos(d, el);
       if (q.live && Math.hypot(x - q.x, y - q.y) <= R) { Object.assign(d, {cT: el, cx: q.x, cy: q.y, n: 1});
         S.caught.dream++; B.emit('catch', {kind: 'dream', n: 1}); return; } }
+    if (S.G) return hitG(x, y, el, d);
     if (S.kind === 'gold' && !S.gHit && !d) { const q = pos(S.c, hopH(p));
       if (Math.abs(x - q.x) <= GD.hitW / 2 && y >= q.y - GD.hitH && y <= q.y + 4) { S.gHit = true; S.ringT = el;
         S.dr = {t: el, cT: el, cx: q.x, cy: q.y - 10, gold: true, n: GD.worth};
@@ -347,8 +495,18 @@
       S.goT = el; S.caught.stubborn++; B.emit('catch', {kind: 'stubborn', n: 0});
     }
   }
+  function hitG(x, y, el, d) {           // the breathing night: the golden sheep (hopping, leaving or walking in), then the active sheep
+    const q = gSheep(el), on = s => s && Math.abs(x - s.x) <= GD.hitW / 2 && y >= GY - s.lift - GD.hitH && y <= GY - s.lift + 4;
+    const gq = [q.main, q.next].find(s => s && s.kind === 'gold');
+    if (gq && !S.gHit && !d) { if (on(gq)) { S.gHit = true; S.ringT = el; S.dr = {t: el, cT: el, cx: gq.x, cy: GY - gq.lift - 10, gold: true, n: GD.worth};
+      S.caught.gold++; B.emit('catch', {kind: 'gold', n: GD.worth}); } return; }
+    const s = q.act; if (!on(s) || d || s.kind !== S.kind) return;
+    if (S.kind === 'capless' && S.capT == null && s.phase === 'in') { S.capT = el; S.wobT = el + CL.dropMs * S.ts; B.save.set({caps: B.save.get().caps + 1});
+      S.caught.cap++; B.emit('catch', {kind: 'cap', n: 0}); }
+    else if (S.kind === 'stubborn' && S.sitT != null && S.goT == null) { S.goT = el; S.wobT = el; S.caught.stubborn++; B.emit('catch', {kind: 'stubborn', n: 0}); }
+  }
   N.tap = (x, y, now) => {
-    if (!S || (st !== 'run' && st !== 'end') || (S.rt && S.rt.ph !== 'done')) return;   // no field taps during Puff's routine
+    if (!S || (st !== 'run' && st !== 'end') || N.guiding()) return;   // no field taps while Puff guides (touches go to press)
     if (now == null) now = Date.now(); const el = Math.min(len, now - t0); step(el, el - S.el > 1000);
     const p = clamp(el / len); let counted = false;
     S.rip = {x: Math.round(x), y: Math.round(y), t: el};
@@ -356,7 +514,7 @@
       S.wobT = el;
       if (S.taps < T.tapCap && el - S.lastTap >= T.tapCool) { S.taps++; S.lastTap = el; counted = true; }
       if (p < PL.endP) hit(x, y, el, p);   // dream star first, then the golden sheep; the field tap below always counts
-      const q = pos(S.c, hopH(p)); addNum(shown(p, false), Math.round(Math.max(4, Math.min(B.W - 4, q.x))), Math.round(q.y) - 16, true, el, p);
+      const q = S.G ? (s => ({x: s ? s.x : FX, y: GY - (s ? s.lift : 0)}))(gSheep(el).act) : pos(S.c, hopH(p)); addNum(shown(p, false), Math.round(Math.max(4, Math.min(B.W - 4, q.x))), Math.round(q.y) - 16, true, el, p);
     }
     B.emit('tap', {x, y, counted});
   };
