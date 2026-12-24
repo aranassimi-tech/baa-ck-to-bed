@@ -71,8 +71,8 @@
     S.run = {t0, ms: len, mins: o.mins || 0, seed, field: o.field, fence: o.fence}; S.runT = -1e9;
     const gOn = !!(o.guide || o.routine), gN = gOn && !o.resume && PT.guide && S.cf.puff !== false ? BR2.count(len, ts, N.endMs()) : 0;   // Sleep v2: the guide
     S.pst = null; S.vOn = o.resume ? !!o.v : gOn; S.vL0 = o.resume && o.vL ? o.vL : null; S.run.v = S.vOn;   // pst: Puff's jar star gliding; vOn: the sleep veil (5.1)
-    S.G = gN || (o.resume && o.g) ? mkG(gN, !(sv.breaths > 0)) : null; S.run.g = !!S.G;   // a resumed breathing night carries on with drift breaths
-    if (S.G && gN) { const W = PT.wait.slice(0, gN).reduce((a, b) => a + b, 0), gE = Math.min(lb(gN), (PT.introMs + W + gN * PT.cycleMs) * ts);   // dream stars, gold,
+    S.G = gN || (o.resume && o.g) ? mkG(gN) : null; S.run.g = !!S.G;   // a resumed breathing night carries on with drift breaths
+    if (S.G && gN) { const gE = Math.min(lb(gN), BR2.guideMs(gN) * ts) + PT.settleMs * ts;   // dream stars, gold,
       const a2 = Math.max(DR.p0 * len, gE + 0.02 * len); S.dq = a2 >= endT ? [] : S.dq.map((q, i) => Math.max(a2, Math.min(endT, a2 + (endT - a2) / n * (i + 0.5 + (rnd() * 2 - 1) * DR.jit))));   // capless and stubborn
       if (S.goldT >= 0) S.goldT = Math.max(S.goldT, a2); }   // sheep come after the guided breaths
     go('run');
@@ -233,113 +233,157 @@
   N.quit = () => { if (!S || (st !== 'run' && st !== 'end')) return false; S.dr = null; S.pst = null; B.save.set({run: null}); go('pick'); B.emit('quit', {}); return true; };
   function finish() {                     // night's end: a star still gliding lands, a full jar becomes a constellation
     if (S.dr && S.dr.cT != null) land(S.dr); S.dr = null; if (S.pst) pfLand(); B.jarRoll && B.jarRoll(); }
-  // ---------- Sleep v2: one breathing night (docs/sleep-v2.md 3-5, 10) ----------
-  // S.G (null: the old curve) runs one breath at a time on the night clock: guided breaths (intro, invite until a touch or wait(b), in, hold,
-  // out; tempo 1.0, no pauses), then settle breaths (the hold melts), then drift breaths (in, out) to the end. Each breath's lengths are fixed
-  // when it starts and every curve is a pure function of time from its records, so nothing jumps however the frames fall. One sheep per
-  // breath: it waits at xWait, rises on the in, floats over the hold, lands as the out starts and walks off while the next walks in.
-  const PS = PT.sheep, lerp = (a, b, k) => a + (b - a) * k;
+  // ---------- Build 23: Puff Breathes With You (docs/breath-v3.md version C, "As built") ----------
+  // S.G (null: the old curve) runs one breath at a time on the night clock. Breath 1: Puff shows a breath. Breaths 2-4: your press is
+  // the in, your lift the out (no hold asked); Puff never waits: 1 s after a breath he breathes the next one himself, and a press takes
+  // that breath over at once, from wherever his size is. From breath 5 Puff leads: from your median in and out to 4-7-8, the hold
+  // 2 s -> 7 s by breath 12. Never pressed: the "Ease into 4-7-8" plan (TUNE.puff.rhythm) from breath 1. Then 3 settle breaths and the
+  // drift breaths, one sheep per drift breath, to the end. A breath's record is fixed when it starts (a follow in gets its length at the
+  // lift) and every curve is a pure function of time from its records, so nothing jumps however the frames fall.
+  // Sound marks: the tok as each in starts, the bell as each out starts (never at the top, so a hold reads "not yet").
+  const PS = PT.sheep, RH = PT.rhythm, LD = PT.lead, lerp = (a, b, k) => a + (b - a) * k;
   const ss = u => (u = clamp(u), u * u * (3 - 2 * u)), sss = u => (u = clamp(u), u * u * u * (u * (u * 6 - 15) + 10));
-  const BR2 = B.breath = {ss, sss,
+  const ease = u => (u = clamp(u), 0.35 * u + 0.65 * u * u * (3 - 2 * u));   // moves at once after a turn, still slows into the next one
+  const med = a => { if (!a.length) return null; const s = a.slice().sort((x, y) => x - y), m = s.length >> 1; return s.length & 1 ? s[m] : (s[m - 1] + s[m]) / 2; };
+  const BR2 = B.breath = {ss, sss, ease, med,
     I: g => 1 - (1 - PT.Imin) * sss(g),
     fIdle: t => PT.idleF * (1 - Math.cos(2 * Math.PI * Math.max(0, t) / PT.idleMs)) / 2,
-    fIn: (u, i0) => (i0 || 0) + (1 - (i0 || 0)) * sss(u),            // from the idle breath (i0 at that moment) to full, no kink
-    fHold: u => 1 + PT.holdBob * (1 - Math.cos(2 * Math.PI * clamp(u))) / 2,
-    fOut: u => 1 - sss(Math.pow(clamp(u), PT.outPow)),
+    fIn: (u, f0) => (f0 || 0) + (1 - (f0 || 0)) * ease(u),          // from wherever Puff is to full, no kink
+    fOut: u => 1 - ease(u),
+    fPress: (ms, f0) => 1 - (1 - f0) * Math.exp(-Math.max(0, ms) / PT.pressTau),   // your press: Puff fills at once, never quite stopping
+    fLift: (ms, f0) => f0 * Math.exp(-Math.max(0, ms) / PT.liftTau),               // your lift: he lets the air out
+    len(i) { const k = ss(i / RH.growBy), o = {}; [['a', 'in'], ['h', 'hold'], ['o', 'out'], ['r', 'rest']].forEach(([q, n]) => { o[q] = lerp(RH[n][0], RH[n][1], k); }); return o; },   // ms, x1
+    lead(i, mi, mo, ts, h0) { const k = ss((i - 4) / 7), L0 = BR2.len(i);   // breath i (4..11) after your presses: from your pace to 4-7-8 (the hold from its longest yet)
+      return {a: lerp(mi == null ? L0.a * ts : mi, LD.to.a * ts, k), h: lerp(Math.max(LD.h0 * ts, h0 || 0), LD.to.h * ts, k), o: lerp(mo == null ? L0.o * ts : mo, LD.to.o * ts, k), r: RH.rest[1] * ts}; },
+    planMs: n => { let s = 0; for (let i = 0; i < n; i++) { const l = BR2.len(i); s += l.a + l.h + l.o + l.r; } return s; },   // n planned breaths, x1
+    guideMs: n => PT.introMs + BR2.planMs(n == null ? PT.N : n),
     air(t, a, h, L) {                     // the sheep from the in's start: in a ms, hold h ms, lift L px -> {x, lift}; h 0 is a plain arc hop
       const k = Math.min(1, h / PS.landMs), Rd = lerp(a / 2, a, k), Fd = lerp(a / 2, PS.landMs, k), fl = Math.max(0, a + h - Rd - Fd),
         xm = PS.xHold - (PS.xHold - PS.xIn) * Math.min(1, h / PT.keepMs);
       const x = t < a ? lerp(PS.xWait, xm, ss(t / a)) : h > 0 ? lerp(xm, PS.xHold, ss((t - a) / h)) : PS.xHold;
       let lift = 0; if (t > 0 && t < Rd) lift = L * sss(t / Rd);
-      else if (t >= Rd && t < Rd + fl) { const v = (t - Rd) / fl, s = Math.sin(Math.PI * v); lift = L + PS.bob * s * s * (1 - v); }   // a soft bob that dies out
+      else if (t >= Rd && t < Rd + fl) { const v = (t - Rd) / fl, s = Math.sin(Math.PI * v); lift = L + PS.bob * s * s * (1 - v); }
       else if (t >= Rd + fl && t < a + h) lift = L * (1 - sss((t - Rd - fl) / Fd));
       return {x, lift}; },
     walkIn: (u, x0) => lerp(x0 == null ? X0 : x0, PS.xWait, ss(u)), walkOff: u => lerp(PS.xHold, X1, ss(u)),
     place(k) { const g = PT.guideSpot, z = PT.sleepSpot; return {x: lerp(g.x, z.x, k), y: lerp(g.y, z.y, k), s: lerp(g.s, z.s, k)}; },
-    count(len, ts, endMs) { const n = Math.max(0, Math.min(PT.N, Math.floor((len - endMs - PT.tailMs * ts) / (PT.cycleMs * ts)))); return n < PT.minN ? 0 : n; }};
-  function mkG(n, first) { const ie = n ? PT.introMs * S.ts : 0;
-    return {N: n, mode: n ? 'guide' : 'drift', ph: n ? 'intro' : 'out', pt: 0, pm: ie || PT.drift.out * S.ts, ie, rT: 0, b: 0, gb: 0, j: 0, stars: 0,
-      br: {kind: 'pre', t: -1e9, a: 0, h: 0, o: ie || PT.drift.out * S.ts}, lv: null, sid: 1, down: false, fresh: false, hv: 0, hc: -1e9, hd: false,
-      skipT: null, gEnd: n ? null : 0, first, miss: false, th0: 0, LU: 0, land: false}; }
+    count(len, ts, endMs) { const n = Math.max(0, Math.min(PT.N, Math.floor((len - endMs - (PT.tailMs + PT.introMs) * ts) / (PT.cycleMs * ts)))); return n < PT.minN ? 0 : n; }};
+  function mkG(n) { const ie = n ? PT.introMs * S.ts : 0;   // the words show on the first breaths of every night (the Director, Build 23)
+    return {N: n, mode: n ? 'guide' : 'drift', ph: n ? 'intro' : 'out', pt: 0, ie, rT: 0, b: 0, gb: 0, j: 0, stars: 0,
+      br: {kind: 'pre', t: -1e9, a: 0, h: 0, o: ie || PT.drift.out * S.ts, r: 0, f0: 0}, lv: null, sid: 1, hv: 0, hc: -1e9, hd: false,
+      skipT: null, gEnd: n ? null : 0, miss: false, LU: 0, land: false, ins: [], outs: [], np: 0, fp: null, lastU: null, cap: false, last: null}; }
   function heldAt(t) { const G = S.G, d = t - G.hc; return G.hd ? G.hv + (1 - G.hv) * ss(d / PS.cloud.inMs) : G.hv * (1 - ss(d / PS.cloud.outMs)); }
-  function gAt(t) { const G = S.G, br = G.br; if (!G.N) return 1;   // guided progress 0..1, continuous (it rests during an invite)
-    return Math.min(1, (G.gb + (br.kind === 'guide' && (G.ph === 'in' || G.ph === 'hold' || G.ph === 'out') ? clamp((t - br.t) / (br.a + br.h + br.o)) : 0)) / G.N); }
-  function kAt(t) { const G = S.G, ie = G.ie; let k = !G.N ? 1 : t < ie ? 1 - sss(t / ie) : sss((gAt(t) - PT.sinkFrom) / (1 - PT.sinkFrom));
-    if (G.skipT != null) k += (1 - k) * sss((t - G.skipT) / (PT.skipMs * S.ts)); return k; }
-  function pe(state, ms, at, inMs) { const G = S.G; if (S.q) { G.miss = true; return; }   // sound and buzz per phase; never a catch-up
-    B.emit('puff', {state, ms, b: G.mode === 'guide' ? G.br.b : G.N, I: BR2.I(gAt(S.el)), at: at || 0, inMs}); }
+  const cyc0 = br => br.a + br.h + br.o + (br.r || 0);
+  function gAt(t) { const G = S.G, br = G.br; if (!G.N) return 1;   // guided progress 0..1, continuous: it glides toward (breaths started) / N over 6 s
+    const g1 = G.mode === 'guide' ? G.b / G.N : 1, g0 = G.g0 == null ? 0 : G.g0, t1 = G.gt == null ? 0 : G.gt; void br;
+    return g0 + (g1 - g0) * ss((t - t1) / (6000 * S.ts)); }
+  function gMark(t) { const G = S.G; G.g0 = gAt(t); G.gt = t; }   // call before G.b moves on
+  function hAt(t) { const G = S.G, br = G.br; if (!G.N) return 1; if (G.mode === 'guide') return 0; if (G.mode !== 'settle') return 1;   // the hand-over 0..1 over the settle
+    return clamp((G.j - 1 + clamp((t - br.t) / cyc0(br))) / PT.settle.n); }
+  function kAt(t) { return sss(hAt(t)); }
+  function skB(t) { const G = S.G; return G.N ? ss(t / Math.max(1, G.ie)) * (1 - 0.7 * ss(gAt(t) * G.N / 3.5)) : 0; }   // Skip: in with the intro, down to 0.3 by breath 4
+  function pe(state, ms, at, inMs, mark) { const G = S.G; if (S.q) { G.miss = true; return; }   // sound and buzz per phase; never a catch-up
+    B.emit('puff', {state, ms, b: G.mode === 'guide' ? G.br.b : G.N, I: BR2.I(gAt(S.el)), at: at || 0, inMs, mark: at ? null : mark || null}); }
   function peNow(t) { const G = S.G, br = G.br;   // back from a hidden page: join the current phase only
-    if (G.ph === 'intro' || G.ph === 'invite') return pe('invite', 0);
+    if (G.ph === 'intro' || G.ph === 'rest') return pe('gap', 0);
     if (G.ph !== 'in' && G.ph !== 'hold' && G.ph !== 'out') return;
-    if (br.kind === 'guide') pe(G.ph, G.ph === 'in' ? br.a : G.ph === 'hold' ? br.h : br.o, t - (G.ph === 'in' ? br.t : G.ph === 'hold' ? br.t + br.a : G.pt));
-    else if (br.kind !== 'pre') pe(G.mode === 'settle' ? 'settle' : 'drift', br.a + br.h + br.o, t - br.t, br.a + br.h); }
-  function lb(b) { const G = S.G; return len - N.endMs() - PT.tailMs * S.ts - (G.N - b) * PT.cycleMs * S.ts; }   // the latest start that still fits
-  function gIn(t, touched) { const G = S.G, ts = S.ts, th = thumbAt(t);
-    G.br = {kind: 'guide', b: G.b, t, a: PT.inMs * ts, h: PT.keepMs * ts, o: PT.outMs * ts, L: PS.lift, amp: 1, touched: !!touched}; G.b++;
-    G.ph = 'in'; G.pt = t; G.th0 = th; G.fresh = false; pe('in', G.br.a); }
-  function gInvite(t) { const G = S.G; G.ph = 'invite'; G.pt = t; G.pm = Math.max(0, Math.min(PT.wait[G.b] == null ? 0 : PT.wait[G.b] * S.ts, lb(G.b) - t));
-    if (G.fresh) return gIn(t, true); pe('invite', 0); }
+    if (br.kind === 'guide') { const e = G.ph === 'in' ? br.a : G.ph === 'hold' ? br.h : br.o; pe(G.ph, e == null ? PT.inMs * S.ts : e, Math.max(1, t - G.pt)); }
+    else if (br.kind !== 'pre') pe(G.mode === 'settle' ? 'settle' : 'drift', cyc0(br), Math.max(1, t - br.t), br.a + br.h); }
+  function lb(i) { const G = S.G; return len - N.endMs() - PT.tailMs * S.ts - (G.N - i) * PT.cycleMs * S.ts; }   // the latest start of breath i that still fits
+  function fAt(t) { const G = S.G, br = G.br, A = br.amp || 1;
+    if (G.ph === 'intro') return 0;
+    if (G.ph === 'in') return br.exp ? BR2.fPress(t - br.t, br.f0) : br.f0 + (A - br.f0) * ease((t - br.t) / br.a);
+    if (G.ph === 'hold') return A;            // full and still: not yet
+    if (G.ph === 'out') return br.exp ? BR2.fLift(t - G.pt, br.fu) : br.kind === 'pre' ? BR2.fIdle(t - G.rT) : A * BR2.fOut((t - G.pt) / br.o);
+    if (G.ph === 'rest') return BR2.fLift(t - G.pt, br.fr || 0);
+    return BR2.fIdle(t - G.rT); }
+  // guided breaths: close the last one (it counts), then show, auto, follow or lead
+  function close(t) { const G = S.G, br = G.br; if (br.kind !== 'guide' || br.done) return; br.done = true; G.gb++; G.lv = null; G.rT = t;
+    if (br.touched) B.save.set({breaths: (B.save.get().breaths || 0) + 1});
+    B.emit('breath', {n: G.gb, touched: !!br.touched});
+    if (G.gb % PT.per === 0 && G.stars < PT.maxStars) { G.stars++; const q = BR2.place(kAt(t)); S.pst = {t, x0: q.x + 4, y0: q.y - 14 * q.s}; B.emit('catch', {kind: 'puff', n: 1}); } }
+  function nb(t) {                        // the next breath starts at t (or the hand-over, if skipped, done or out of time)
+    const G = S.G, f0 = fAt(t); close(t);
+    if (G.mode !== 'guide') return gNext(t);
+    const i = G.b;
+    if (G.skipT != null || i >= G.N || t > lb(i)) { G.skA = skB(t); gMark(t); G.mode = 'settle'; G.j = 0; G.gEnd = t; return gNext(t); }
+    if (i >= 1 && i <= 3 && G.hd) return follow(t, f0, true);   // a finger already down takes the breath
+    const ts = S.ts, L0 = BR2.len(i), l = i >= 4 && G.np ? BR2.lead(i, G.ins.length ? med(G.ins) : null, G.outs.length ? med(G.outs) : null, ts, G.hx) : {a: L0.a * ts, h: L0.h * ts, o: L0.o * ts, r: L0.r * ts};
+    gMark(t); G.br = {kind: 'guide', mode: i === 0 ? 'show' : i <= 3 ? 'auto' : 'lead', b: i, t, a: l.a, h: l.h, o: l.o, r: l.r, f0, L: 0, amp: 1, touched: i >= 4 && G.hd};
+    G.b++; G.last = l; G.hx = Math.max(G.hx || 0, l.h); G.ph = 'in'; G.pt = t; pe('in', l.a, 0, 0, 'tok'); }
+  function follow(t, f0, fresh) {         // your press is the in: a new breath (fresh) or the auto breath under way, taken over
+    const G = S.G, ts = S.ts, i = fresh ? G.b : G.br.b, inAlready = !fresh && (G.ph === 'in' || G.ph === 'hold');   // joining him mid-breath: his tok has rung
+    if (G.lastU != null) G.outs.push(Math.max(LD.oMin * ts, Math.min(LD.oMax * ts, t - G.lastU))); G.lastU = null;
+    if (fresh) { gMark(t); G.b++; }
+    G.br = {kind: 'guide', mode: 'follow', b: i, t, a: null, h: 0, o: null, r: 0, f0, exp: true, touched: true, t0: t}; G.np++; G.cap = false;
+    if (!G.fp) G.fp = {d: t, u: null, b: i};
+    G.ph = 'in'; G.pt = t; pe('in', PT.inMs * ts, 0, 0, inAlready ? null : 'tok'); }
+  function again(t) {                     // a press right after a quick tap or lift: the same breath goes on, silently (tap spam is not breathing)
+    const G = S.G, br = G.br; if (br.inp) G.ins.pop(); br.inp = false; G.lastU = null; G.cap = false;
+    br.f0 = fAt(t); br.t = t; br.a = null; br.o = null; br.r = 0; if (G.fp && G.fp.b === br.b) { G.fp.d = t - 400 * S.ts; G.fp.u = null; }
+    G.ph = 'in'; G.pt = t; pe('in', PT.inMs * S.ts, 0, 0, null); }
+  function lift(t) {                      // your lift is the out: Puff lets go; 1 s after the out he breathes on by himself
+    const G = S.G, br = G.br, ts = S.ts, fu = fAt(t), L0 = BR2.len(br.b);
+    br.a = t - br.t; br.fu = fu; br.o = (L0.o + L0.r) * ts; const tap = br.a < PT.tapMs * ts;   // a tap is no breath: no bell, and it teaches Puff no pace
+    br.inp = !tap; if (!tap) G.ins.push(Math.max(LD.aMin * ts, Math.min(LD.aMax * ts, br.a))); G.lastU = tap ? null : t; G.last = {a: br.a, h: 0, o: L0.o * ts, r: L0.r * ts};
+    if (G.fp && G.fp.u == null && G.fp.b === br.b) G.fp.u = t;
+    G.ph = 'out'; G.pt = t; pe('out', L0.o * ts, 0, 0, tap ? null : 'bell'); }
+  function gOutG(t) { const G = S.G, br = G.br; G.ph = 'out'; G.pt = t; pe('out', br.o, 0, 0, 'bell'); }
   function curve(p) { return Math.min(T.cycMax, (T.cyc0 + T.cycK * Math.pow(p, T.cycE)) * (1 + T.tapK * S.taps)) * 1000; }
   function gNext(t) {                     // the next settle or drift breath, stretched to meet the ending; or the last sheep
     const G = S.G, ts = S.ts, p = clamp(t / len);
     if (G.mode === 'settle' && G.j >= PT.settle.n) G.mode = 'drift';
     let a, h, o, L, amp;
-    if (G.mode === 'settle') { const k = ss(++G.j / PT.settle.n); a = lerp(PT.inMs, PT.settle.in1, k); h = PT.keepMs * (1 - k); o = lerp(PT.outMs, PT.settle.out1, k);
-      L = lerp(PS.lift, hopH(p), k); amp = lerp(1, 0.6, k); }
-    else { const D = PT.drift, k = ss((p - D.slowFrom) / (1 - D.slowFrom)); a = lerp(D.in, D.in2, k); h = 0; o = lerp(D.out, D.out2, k); L = hopH(p); amp = 0.6; }
-    a *= ts; h *= ts; o *= ts;
+    if (G.mode === 'settle') { const k = ss(++G.j / PT.settle.n), l = G.last || {a: PT.inMs * ts, h: PT.keepMs * ts, o: PT.outMs * ts};   // from the last guided breath
+      a = lerp(l.a, PT.settle.in1 * ts, k); h = l.h * (1 - k); o = lerp(l.o, PT.settle.out1 * ts, k); L = hopH(p); amp = lerp(1, 0.6, k); }
+    else { const D = PT.drift, k = ss((p - D.slowFrom) / (1 - D.slowFrom)); a = lerp(D.in, D.in2, k) * ts; h = 0; o = lerp(D.out, D.out2, k) * ts; L = hopH(p); amp = 0.6; }
     const c0 = a + h + o, c = ts < 1 ? c0 : Math.max(c0, curve(p)), R = len - N.endMs() - t, k = R / c;
     if (k < 1) return gLast(t);
     const m = (k < 2.5 ? R / Math.floor(k) : c) / c0;      // never faster: only stretched
-    G.br = {kind: G.mode, j: G.j, t, a: a * m, h: h * m, o: o * m, L, amp}; G.ph = 'in'; G.pt = t;
+    G.br = {kind: G.mode, j: G.j, t, a: a * m, h: h * m, o: o * m, r: 0, f0: fAt(t), L, amp}; G.ph = 'in'; G.pt = t;
     pe(G.mode, G.br.a + G.br.h + G.br.o, 0, G.br.a + G.br.h); }
-  function gLast(t) { const G = S.G; G.ph = 'last'; G.pt = t; G.LU = (T.endMs - T.curlAt) * sc(); G.land = false; G.br = {kind: 'last', t, a: 0, h: 0, o: 0, L: hopH(clamp(t / len)), amp: 0.6};
+  function gLast(t) { const G = S.G; G.ph = 'last'; G.pt = t; G.LU = (T.endMs - T.curlAt) * sc(); G.land = false; G.br = {kind: 'last', t, a: 0, h: 0, o: 0, r: 0, f0: 0, L: hopH(clamp(t / len)), amp: 0.6};
     S.last = true; S.lastT = t; }
-  function gOut(t) {                      // the sheep lands: the out starts, the next sheep walks in (and maybe is special)
-    const G = S.G, br = G.br, p = clamp(t / len), lead = br.kind === 'guide';
-    G.ph = 'out'; G.pt = t; landed(t, p, S.q, lead);
+  function gOut(t) {                      // settle or drift: the out starts; in the drift the sheep lands and the next one walks in (maybe special)
+    const G = S.G, br = G.br, p = clamp(t / len), dr = br.kind === 'drift';
+    G.ph = 'out'; G.pt = t; if (!dr) return;
+    landed(t, p, S.q);
     G.lv = {id: G.sid++, kind: S.kind}; const was = S.kind; S.kind = 'plain'; S.capT = null; S.sitT = S.goT = null;
-    if (G.mode !== 'guide' && !S.last) {
+    if (!S.last) {
       if (S.goldT >= 0 && t >= S.goldT && !S.dr) { if (t <= GD.p1 * len && t + br.o + 15000 * S.ts <= PL.endP * len) { S.kind = 'gold'; S.gHit = false;
         S.spawned.gold++; !S.q && B.emit('special', {kind: 'gold'}); } S.goldT = -1; }
-      if (S.kind === 'plain' && !S.dr) specialG(t, p, was, br.o); }
-    if (lead) pe('out', br.o); }
+      if (S.kind === 'plain' && !S.dr) specialG(t, p, was, br.o); } }
   function specialG(t, p, was, walk) {    // as special(): stubborn sits at the fence until a nudge (or waitMs), capless walks in bare-headed
     const e = PL.endP * len;
     if (SB.on && p < SB.pMax && S.stubN < SB.max && was !== 'stubborn' && t + walk + SB.waitMs * S.ts <= e && rnd() < SB.odds) { S.kind = 'stubborn'; S.stubN++; }
     else if (CL.on && t + walk <= e && rnd() < capCh(p)) S.kind = 'capless';
     else return;
     S.spawned[S.kind]++; !S.q && B.emit('special', {kind: S.kind}); }
-  function gDone(t) {                     // the out ends: a guided breath counts (maybe a jar star); then the next invite, settle or drift breath
-    const G = S.G, br = G.br; G.lv = null; G.rT = t;
-    if (br.kind === 'guide') { G.gb++;
-      if (br.touched) B.save.set({breaths: (B.save.get().breaths || 0) + 1});
-      B.emit('breath', {n: G.gb, touched: !!br.touched});
-      if (G.gb % PT.per === 0 && G.stars < PT.maxStars) { G.stars++; const q = BR2.place(kAt(t)); S.pst = {t, x0: q.x + 4, y0: q.y - 14 * q.s}; B.emit('catch', {kind: 'puff', n: 1}); } }
-    if (G.mode === 'guide' && G.b < G.N && G.skipT == null) return gInvite(t);
-    if (G.mode === 'guide') { G.mode = 'settle'; G.j = 0; G.gEnd = t; }
-    if (S.kind === 'stubborn' && S.goT == null) { G.ph = 'wait'; G.pt = t; S.sitT = t; return; }
+  function gDone(t) {                     // a settle or drift out ends: the next breath (a stubborn sheep sits first)
+    const G = S.G; G.lv = null; G.rT = t;
+    if (S.kind === 'stubborn' && S.goT == null && G.mode === 'drift') { G.ph = 'wait'; G.pt = t; S.sitT = t; return; }
     gNext(t); }
   function gEv(t) {                       // the time of the current phase's next change (or null)
     const G = S.G, br = G.br;
     switch (G.ph) {
       case 'intro': return G.ie;
-      case 'invite': return G.pt + G.pm;
-      case 'in': return br.t + br.a;
+      case 'in': return br.exp ? br.t + PT.pressMax * S.ts : br.t + br.a;   // a press held past pressMax: Puff lets go by himself
       case 'hold': return br.t + br.a + br.h;
       case 'out': return G.pt + br.o;
+      case 'rest': return G.pt + br.r;
       case 'wait': return S.goT == null ? S.sitT + SB.waitMs * S.ts : S.goT + SHAKE * S.ts;
       case 'last': return G.land ? G.pt + G.LU : G.pt + 0.8 * G.LU;
     }
     return null; }
   function gGo(e) {
-    const G = S.G, br = G.br;
+    const G = S.G, br = G.br, gd = br.kind === 'guide';
     switch (G.ph) {
-      case 'intro': if (G.skipT != null) { G.mode = 'settle'; G.j = 0; G.gEnd = e; return gNext(e); } return gInvite(e);
-      case 'invite': return gIn(e, false);
-      case 'in': if (br.h > 0) { G.ph = 'hold'; G.pt = e; if (br.kind === 'guide') pe('hold', br.h); return; } return gOut(e);
-      case 'hold': return gOut(e);
-      case 'out': return gDone(e);
+      case 'intro': return nb(e);
+      case 'in': if (br.exp) { G.cap = true; return lift(e); }
+        if (br.h > 0) { G.ph = 'hold'; G.pt = e; if (gd) pe('hold', br.h); return; } return gd ? gOutG(e) : gOut(e);
+      case 'hold': return gd ? gOutG(e) : gOut(e);
+      case 'out': if (gd && br.r > 0) { G.ph = 'rest'; G.pt = e; br.fr = 0; pe('gap', br.r); return; } return gd ? nb(e) : gDone(e);
+      case 'rest': return nb(e);
       case 'wait': if (S.goT == null) { S.goT = e; S.wobT = e; return; } return gNext(e);
       case 'last': if (!G.land) { G.land = true; landed(e, clamp(e / len), S.q); return; } G.ph = 'stop'; S.stop = true; return;
     } }
@@ -353,53 +397,83 @@
       if (st === 'run' && t >= endS) go('end');
     }
   }
-  function thumbAt(t) { const G = S.G, TH = PT.thumb; if (!G.N || G.mode !== 'guide') return 0;
-    const sk = G.skipT == null ? 1 : 1 - ss((t - G.skipT) / (PT.skipFade * S.ts)), I = BR2.I(gAt(t));
-    if (G.ph === 'invite' && G.b < TH.upTo) return TH.a * I * sk * (0.5 + 0.5 * BR2.fIdle(t - G.rT) / PT.idleF) * ss((t - G.pt) / 300);
-    if (G.ph === 'in' && G.br.b < TH.upTo) return G.th0 * sk * (1 - ss((t - G.br.t) / 300));
-    return 0; }
-  function gSheep(t) {                    // {main, next, act}: main the hopping (or leaving) sheep, next the one walking in during an out
-    const G = S.G, br = G.br, I = BR2.I(gAt(t)), cl = br.kind === 'guide' ? PS.cloud.a * I * heldAt(t) : 0;
+  function gSheep(t) {                    // {main, next, act}: no sheep while Puff guides or settles; the first walks in on the last settle out
+    const G = S.G, br = G.br;
     const mk = (id, kind, x, lift, phase, cloud) => ({id, kind, x, lift, phase, cloud});
     let main = null, next = null;
-    if (G.ph === 'intro') main = mk(G.sid, S.kind, BR2.walkIn(t / G.ie, 6), 0, 'in', 0);   // the first sheep trots in from the left edge as Puff rises
-    else if (G.ph === 'invite' || G.ph === 'wait') main = mk(G.sid, S.kind, PS.xWait, 0, 'in', 0);
-    else if (G.ph === 'in' || G.ph === 'hold') { const q = BR2.air(t - br.t, br.a, br.h, br.L); main = mk(G.sid, S.kind, q.x, q.lift, q.lift > 0.05 ? 'hop' : 'in', cl); }
+    if (G.mode === 'guide' || G.ph === 'intro') return {main, next, act: null};
+    if (G.mode === 'settle') { if (G.j >= PT.settle.n && G.ph === 'out') main = mk(G.sid, S.kind, BR2.walkIn((t - G.pt) / br.o), 0, 'in', 0); return {main, next, act: main}; }
+    if (G.ph === 'wait') main = mk(G.sid, S.kind, PS.xWait, 0, 'in', 0);
+    else if (G.ph === 'in' || G.ph === 'hold') { const q = BR2.air(t - br.t, br.a, br.h, br.L); main = mk(G.sid, S.kind, q.x, q.lift, q.lift > 0.05 ? 'hop' : 'in', 0); }
     else if (G.ph === 'out') { const u = (t - G.pt) / br.o;
-      if (G.lv) main = mk(G.lv.id, G.lv.kind, BR2.walkOff(u), 0, 'out', cl * (1 - ss(u)));
+      if (G.lv) main = mk(G.lv.id, G.lv.kind, BR2.walkOff(u), 0, 'out', 0);
       next = mk(G.sid, S.kind, BR2.walkIn(u), 0, 'in', 0); }
-    else { const u = clamp((t - G.pt) / G.LU), v = u / 0.8;   // the last sheep: one soft hop, lands, stops (and curls in the ending)
+    else if (G.ph === 'last' || G.ph === 'stop') { const u = clamp((t - G.pt) / G.LU), v = u / 0.8;   // the last sheep: one soft hop, lands, stops (and curls in the ending)
       main = mk(G.sid, S.kind, lerp(PS.xWait, FX + HW + 1, ss(u)), v >= 1 ? 0 : br.L * (v < 0.5 ? sss(2 * v) : 1 - sss(2 * v - 1)), G.ph === 'stop' ? 'stop' : v < 1 ? 'hop' : 'out', 0); }
     if (!main && next) { main = next; next = null; }
     return {main, next, act: next || main}; }
-  function fAt(t) { const G = S.G, br = G.br, idle = BR2.fIdle(t - G.rT);
-    if (G.ph === 'in') { const A = br.amp || 1; return idle + (A - idle) * sss((t - br.t) / br.a); }   // from the idle breath, no kink
-    if (G.ph === 'hold') return (br.amp || 1) * BR2.fHold((t - br.t - br.a) / br.h);
-    if (G.ph === 'out' && br.kind !== 'pre') return (br.amp || 1) * BR2.fOut((t - G.pt) / br.o);
-    return idle; }
+  // the breath's colour (Puff's soft glow): in lilac, the hold warm cream, out a deeper dusk blue; each phase ramps in from the last one
+  // over 0.8 s (the out over 1 s), and where the phase's end is known its last 0.8 s bleeds 30% toward the next
+  const CI = PT.col.in, CH = PT.col.hold, CO = PT.col.out;
+  const pKey = ph => ph === 'hold' ? CH : ph === 'in' ? CI : CO;
+  function colAt(t) { const G = S.G, br = G.br, ph = G.mode === 'guide' ? G.ph : 'drift', ts = S.ts, mx = B.mix;
+    if (ph === 'intro' || ph === 'drift') return CO;
+    const t0 = ph === 'in' ? br.t : ph === 'hold' ? br.t + br.a : G.pt, d = ph === 'in' ? br.a : ph === 'hold' ? br.h : ph === 'out' ? br.o : br.r;
+    const prev = ph === 'in' ? CO : ph === 'out' ? (br.h > 0 ? CH : CI) : ph === 'hold' ? CI : CO, nx = ph === 'in' ? (br.h > 0 ? CH : CO) : ph === 'hold' ? CO : ph === 'out' ? CO : CI;
+    const el = t - t0, base = mx(mx(prev, pKey(ph), 0.3), pKey(ph), ss(el / ((ph === 'out' ? 1000 : 800) * ts)));
+    return d != null && d > 800 * ts ? mx(base, nx, 0.3 * ss((el - (d - 800 * ts)) / (800 * ts))) : base; }
+  // the words (first two breaths of every night): the rule in the intro; Breathe in / Hold / Breathe out on breath 1; the press cue until
+  // your first press, then Breathe in and the let-go cue on it. Each fades in and out; never a number.
+  function wordAt(t) { const G = S.G, br = G.br, ts = S.ts, E = 450 * ts, w = (k, a) => a > 0.004 ? {k, a} : null;
+    const win = (a, b) => Math.min(ss((t - a) / E), ss((b - t) / E));
+    if (G.mode !== 'guide' || G.skipT != null || !(PT.words > 0)) return null;
+    if (G.ph === 'intro') return w('rule', 0.75 * win(1000 * ts, G.ie));
+    const i = br.b, fp = G.fp, tT = br.t + (br.a || 0), tO = tT + br.h, tR = tO + (br.o || 0);
+    if (fp && i >= fp.b) {               // your first press and its out; the let-go cue goes as the next breath starts
+      if (i > fp.b + 1 || fp.u == null && i > fp.b) return null;
+      const e1 = Math.min(fp.d + 4000 * ts, fp.u == null ? Infinity : fp.u), nx = i > fp.b ? 1 - ss((t - br.t) / (200 * ts)) : 1;
+      if (i === fp.b && t < fp.d + 400 * ts) return w('press', 0.75 * (1 - ss((t - fp.d) / (400 * ts))));
+      if (i === fp.b && t < e1 + 300 * ts) return w('in', 0.75 * ss((t - fp.d - 400 * ts) / (350 * ts)) * (1 - ss((t - e1) / (300 * ts))));
+      return w('letgo', nx * 0.75 * ss((t - e1 - 300 * ts) / (500 * ts)) * (fp.u == null ? 1 : 1 - ss((t - fp.u - 2000 * ts) / (600 * ts)))); }
+    if (i === 0) return G.ph === 'in' ? w('in', 0.75 * win(br.t, tT)) : G.ph === 'hold' ? w('hold', 0.75 * win(tT, tO)) : G.ph === 'out' ? w('out', 0.75 * win(tO, tR))
+      : w('press', 0.75 * ss((t - G.pt) / (600 * ts)));
+    if (i <= 2 && !fp) return G.ph === 'in' ? w('press', 0.75 * ss((tT - t) / E)) : i >= 2 ? null : G.ph === 'hold' ? w('hold', 0.75 * win(tT, tO)) : G.ph === 'out' ? w('out', 0.75 * win(tO, tR))
+      : w('press', 0.75 * ss((t - G.pt) / (600 * ts)));
+    return null; }
   function gView(t, curl) {               // view.guide
-    const G = S.G, br = G.br, g = gAt(t), I = BR2.I(g), q = BR2.place(kAt(t)), ts = S.ts;
-    const sk = G.skipT == null ? 1 : 1 - ss((t - G.skipT) / (PT.skipFade * ts));
-    let ph = G.mode === 'guide' ? G.ph : G.mode === 'settle' ? 'settle' : 'drift', u = 0;
-    if (G.ph === 'intro') u = clamp(t / G.ie); else if (G.ph === 'invite') u = G.pm > 0 ? clamp((t - G.pt) / G.pm) : 1;
-    else if (G.ph === 'in') u = clamp((t - br.t) / br.a); else if (G.ph === 'hold') u = clamp((t - br.t - br.a) / br.h); else if (G.ph === 'out') u = clamp((t - G.pt) / br.o);
-    if (G.mode === 'guide' && G.ph === 'out' && br.kind === 'pre') ph = 'invite';
-    const fade = G.mode === 'settle' ? 1 - ss((G.j - 1 + clamp((t - br.t) / (br.a + br.h + br.o))) / PT.settle.n) : G.mode === 'drift' ? 0 : 1;
-    const ring = I * sk * fade, glow = G.ph === 'hold' ? ring * u : G.ph === 'out' && br.kind !== 'pre' && br.kind !== 'drift' ? ring * (1 - ss((t - G.pt) / (PT.ring.drainMs * ts))) : 0;
-    const skip = G.mode === 'guide' && G.skipT == null ? (G.ie ? ss(t / G.ie) : 1) : G.skipT != null ? sk : G.gEnd != null ? 1 - ss((t - G.gEnd) / (PT.skipFade * ts)) : 0;
-    const bi = G.mode !== 'guide' ? G.N : G.ph === 'intro' || G.ph === 'invite' ? G.b : br.b;
-    return {b: bi, N: G.N, ph, sub: G.ph, u, f: fAt(t), I, held: heldAt(t), g, x: q.x, y: q.y, s: q.s, thumb: thumbAt(t), ring, glow, a: 1, skip: Math.max(0, skip),
-      words: !!(G.first && G.mode === 'guide' && G.skipT == null && bi < (PT.words || 0)), touched: !!(br.kind === 'guide' && br.touched), curl}; }
+    const G = S.G, br = G.br, g = gAt(t), I = BR2.I(g), h = hAt(t), k = sss(h), q = BR2.place(k), ts = S.ts, f = fAt(t);
+    const sk = G.skipT == null ? 1 : 1 - ss((t - G.skipT) / (PT.skipFade * ts)), intro = G.N ? ss((t - 500 * ts) / (1500 * ts)) : 1;
+    const ph = G.mode === 'guide' ? G.ph : G.mode === 'settle' ? 'settle' : 'drift';
+    const d = G.ph === 'in' ? br.a : G.ph === 'hold' ? br.h : G.ph === 'out' ? br.o : G.ph === 'rest' ? br.r : G.ph === 'intro' ? G.ie : null, t0 = G.ph === 'hold' ? br.t + br.a : G.ph === 'in' ? br.t : G.pt;
+    const u = d ? clamp((t - t0) / d) : G.ph === 'in' ? clamp((t - br.t) / (PT.inMs * ts)) : 0;
+    const skip = G.mode === 'guide' && G.skipT == null ? skB(t) : G.skipT != null ? (G.skA || 0) * sk : G.gEnd != null ? (G.skA || 0) * (1 - ss((t - G.gEnd) / (PT.skipFade * ts))) : 0;
+    const held = heldAt(t), plan = G.mode === 'guide' && br.kind === 'guide' && !br.exp, pa = (PT.pillow.a - 0.4 * g) * intro * (1 - ss(h / 0.6)) * sk;
+    const wait = G.mode === 'guide' && !G.fp && (G.ph === 'rest' || (br.mode === 'auto' && G.ph === 'in')) && br.b <= 2;
+    const pulse = wait ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (t - G.pt) / (2400 * ts)) : 0, mirror = plan && (G.ph === 'in' || G.ph === 'hold') ? f : plan && G.ph === 'out' ? 0.6 * f : 0;
+    const warm = plan && (G.ph === 'in' || G.ph === 'hold') ? held : 0, m = (1 + PT.swell * f) * (0.95 + 0.1 * f);   // Puff's breath is a third bigger than his art's own swell
+    const lift = 1 - ss((h - 0.45) / 0.55);
+    return {b: G.mode === 'guide' ? br.b == null ? 0 : br.b : G.N, N: G.N, ph, sub: G.ph, mode: br.mode || br.kind, u, f, I, g, h, x: q.x, y: q.y, s: q.s * lerp(m, 1, k), base: q.s,
+      a: intro * (1 - 0.4 * g), lift, held, warm, skip: Math.max(0, skip), col: colAt(t), word: wordAt(t), touched: !!(br.kind === 'guide' && br.touched),
+      pillow: {a: Math.max(0, pa), held, warm, thumb: Math.max(0, (0.3 + 0.3 * Math.max(pulse, mirror)) * pa / PT.pillow.a * (1 - 0.65 * held))},
+      cloud: {a: PT.cloud.a * intro * (1 - ss((h - 0.3) / 0.6)), w: PT.cloud.w * lerp(1, 0.6, k), y: q.y + 4 - 3 * k}, curl}; }
   N.guiding = () => !!(S && S.G && S.G.mode === 'guide' && S.G.skipT == null && st === 'run');
-  N.press = (down, now) => { if (!N.guiding()) return false; if (now == null) now = Date.now();   // play.js: a touch on the lower half
+  N.press = (down, now) => { if (!N.guiding()) return false; if (now == null) now = Date.now();   // play.js: a touch on the pillow band
     const el = Math.min(len, now - t0); step(el, el - S.el > 1000); if (!N.guiding()) return false;
-    const G = S.G, t = S.el; down = !!down; if (down === G.hd) return true;
-    G.hv = heldAt(t); G.hc = t; G.hd = down; G.down = down; if (!down) return true;
-    if (G.ph === 'intro') G.fresh = true; else if (G.ph === 'invite') gIn(t, true); else if (G.ph === 'in' || G.ph === 'hold') G.br.touched = true;
+    const G = S.G, t = S.el, br = G.br; down = !!down; if (down === G.hd) return true;
+    G.hv = heldAt(t); G.hc = t; G.hd = down;
+    if (!down) { if (br.exp && G.ph === 'in' && !G.cap) lift(t); G.cap = false; return true; }
+    if (G.ph === 'intro') return true;
+    const f0 = fAt(t);
+    if (br.mode === 'auto') follow(t, f0, false);                                  // breaths 2-4: the press takes Puff's breath over at once
+    else if (br.mode === 'follow' && G.ph === 'out') { if (t - br.t0 < PT.pressMax * S.ts && (br.a < PT.tapMs * S.ts || t - G.pt < PT.againMs * S.ts)) again(t); else nb(t); }                         // the next press: the next breath (or the lead, after breath 4)
+    else if (br.mode === 'show' && G.ph === 'rest') nb(t);
+    else if (br.mode === 'lead' && (G.ph === 'in' || G.ph === 'hold')) br.touched = true;   // breathing along with Puff
     return true; };
   N.skip = now => { if (!N.guiding()) return false; if (now == null) now = Date.now(); const el = Math.min(len, now - t0); step(el, el - S.el > 1000);
-    const G = S.G, t = S.el; if (G.mode !== 'guide') return false; G.skipT = t; G.hv = heldAt(t); G.hc = t; G.hd = false;
-    if (G.ph === 'invite') { G.mode = 'settle'; G.j = 0; G.gEnd = t; gNext(t); }   // in the intro: the settle starts as the first sheep reaches the fence
+    const G = S.G, t = S.el; if (G.mode !== 'guide') return false;
+    if (G.br.exp && G.ph === 'in') lift(t);   // a press under way lets go
+    G.skipT = t; G.hv = heldAt(t); G.hc = t; G.hd = false;
+    G.skA = skB(t); if (G.ph === 'intro') { gMark(t); G.mode = 'settle'; G.j = 0; G.gEnd = t; gNext(t); }
     return true; };   // mid-breath: that breath finishes on its curve (it counts), then the settle
   function pfLand() { S.pst = null; B.jarAdd(1, false); B.save.set({puffNew: (B.save.get().puffNew || 0) + 1}); }
   const PV = {x: PT.sleepSpot.x, y: PT.sleepSpot.y, s: 1, state: 'drift', ph: 0, a: 1, ring: 0, held: false, motes: []};

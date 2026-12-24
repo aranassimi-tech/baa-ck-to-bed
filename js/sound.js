@@ -8,10 +8,10 @@
 //   buy, milestone, level, quest, ach, prize/unlock (jingles, queued so they never pile up), golden (trot or
 //   shooting-star twinkle, catch chime), small (firefly chirp, butterfly flutter).
 // Breathe with Puff (sleep-v2 6), made to be followed with eyes closed:
-//   puff(phase, ms, level = 1, {I, at, tok, inMs}); ms = the whole phase; at = ms already gone (starts there, no catch-up);
+//   puff(phase, ms, level = 1, {I, at, mark, inMs}); ms = the whole phase; at = ms already gone (starts there, no catch-up);
 //   I = guide intensity (volume x (0.4 + 0.6 I)); level = extra factor (default 0.4 for rest/drift).
-//   in: air swell + tone rising a fourth. hold: steady hum, down to 60% in its last second. out: the hop tok
-//   (tok: false to leave it to the caller), then a long falling sigh. rest/drift: a faint in (inMs) and out, no tok.
+//   in: air swell + tone rising a fourth. hold: steady hum, down to 60% in its last second. out: a long falling sigh.
+//   o.mark (Build 23): 'tok' a soft wooden tok as an in starts, 'bell' a low bell as an out starts. rest/drift: a faint in (inMs) and out.
 //   Any other phase just fades the guide away. buzz(ms or [on, off, on]) is Android only.
 // BB.sound: start() (call from a tap), setLevel(0..1), stop(), pause() (hidden page: fade, then suspend), resume(),
 //   setDusk(p 0..1 = share of the timer; night until called), hop(i), catch(gold),
@@ -299,12 +299,12 @@ window.BB = window.BB || {};
       const k = unit(lvl == null ? (rest ? 0.4 : 1) : lvl) * (o.I == null ? 1 : 0.4 + 0.6 * unit(o.I));
       if (!k || at >= T) return duck(0);
       duck(T - at);
+      const t0 = ac.currentTime + 0.02, mk = at < 0.25 ? o.mark : null;   // Build 23: the marks always mean the same
+      if (mk === 'tok') { note(t0, 247, 170, 0.18, 0.16 * k, master); note(t0, 520, 360, 0.07, 0.04 * k, master); }   // tok: the breath in starts
+      if (mk === 'bell') { note(t0, 330, 330, 1.2, 0.09 * k, master); note(t0, 660, 660, 0.7, 0.018 * k, master); }   // bell: let it out (never at the top, so a hold is "not yet")
       if (phase === 'in') breathIn(T, k, at);
       else if (phase === 'hold') hum(T, k, at);
-      else if (phase === 'out') {
-        if (o.tok !== false && at < 0.25) note(ac.currentTime + 0.02, 247, 173, 0.16, 0.17, master); // "let go": above a dusk hop
-        breathOut(T, k, at, 0);
-      } else if (rest) {
+      else if (phase === 'out') breathOut(T, k, at, 0); else if (rest) {
         const n = o.inMs ? Math.min(T - 1, o.inMs / 1000) : T * (phase === 'rest' ? 3 / 7 : 0.4);
         breathIn(n, k, at); breathOut(T - n, k, at, n);
       }

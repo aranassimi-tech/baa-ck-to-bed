@@ -19,7 +19,7 @@
     moons: T.mins.map((m, i) => ({m, x: 23 + (i % 3) * 42, y: 101 + Math.floor(i / 3) * 21})),
     cust: {m: 'c', x: 23 + (T.mins.length % 3) * 42, y: 101 + Math.floor(T.mins.length / 3) * 21},   // the 6th pill: a custom length
     cc: {x: 65, y: 124, w: 104, h: 60, minus: {x: 31, y: 122, r: 9}, plus: {x: 99, y: 122, r: 9}, ok: {x: 65, y: 145, w: 50, h: 12}, lo: 5, hi: 120, step: 5},
-    puff: {x: 37, y: 150, w: 56, h: 20}, cfchip: {x: 95, y: 150, w: 52, h: 20},
+    puff: {x: 41, y: 150, w: 68, h: 22}, cfchip: {x: 102, y: 150, w: 48, h: 22},
     go: {x: 65, y: 187, w: 106, h: 30},
     cfc: {x: 65, y: 112, w: 124, h: 56, t: 25.5, gap: 29.5, ty: 107}, toast: {y: 32}};
   const W = (k, fb, v) => U.T(k, fb, v), say = (str, x, y, o) => U.say(B.ui2, str, x, y, o);   // words: B.TEXT.ui (Wren) through U.T, drawn by U.say
@@ -237,8 +237,10 @@
     const c = U2().ctx, pl = pal(), a = P.puff, b = P.cfchip, on = U.comfort().puff !== false;
     juice('puff', a.x, a.y, now, () => { const pr = pressed('puff', now), dy = pr ? 1 : 0; stk(a.x, a.y, a.w, a.h, a.h / 2, pl.panel, {pr});
       disc(a.x - a.w / 2 + 9, a.y + dy, 7, C.night, {shine: false, lw: 0.7}); ic('puff', a.x - a.w / 2 + 9, a.y + dy, 12, on ? 'on' : 'off');
-      say(W('sleep.puff', 'Puff'), a.x - 2, a.y + dy, {style: 'card', color: pl.ink, size: 5.7, max: 20});
-      const sx = a.x + a.w / 2 - 12, sw = 13, sh = 8.5, k = on ? 1 : 0;   // the switch: mint when on, knob right
+      const gm = Math.max(1, Math.round(B.breath && B.breath.guideMs ? B.breath.guideMs() / 60000 : 4));   // the guide's own length for this rhythm
+      say(W('sleep.puff', 'Breathe with Puff'), a.x - 0.5, a.y - 3.6 + dy, {style: 'card', color: pl.ink, size: 4.6, max: 31});
+      c.save(); c.globalAlpha *= 0.7; say(W('sleep.puffMin', '{m} min', {m: gm}), a.x - 0.5, a.y + 4 + dy, {style: 'card', color: pl.ink, size: 4.2, max: 31}); c.restore();
+      const sx = a.x + a.w / 2 - 10, sw = 13, sh = 8.5, k = on ? 1 : 0;   // the switch: mint when on, knob right
       U2().round(sx - sw / 2, a.y - sh / 2 + dy, sw, sh, sh / 2, on ? (C.leaf || '#4fae6c') : C.creamSh, [C.line, 0.7]);
       U2().circle(sx - sw / 2 + sh / 2 + k * (sw - sh), a.y + dy, sh / 2 - 0.9, C.white, [C.line, 0.5]); }, a.w, a.h);
     juice('cfchip', b.x, b.y, now, () => { const pr = pressed('cfchip', now), dy = pr ? 1 : 0; stk(b.x, b.y, b.w, b.h, b.h / 2, cf ? C.butter : pl.panel, {pr});

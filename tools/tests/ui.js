@@ -151,41 +151,48 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     ok(await stage() === 'run', 'sleep button starts the night');
     ok(await pg.evaluate(() => __bb.night.state().fence) === 'stone', 'night starts with the picked fence');
     ok(await pg.evaluate(() => __bb.save.get().lastMins) === 45, 'last moon saved');
-    // Sleep v2 (docs/sleep-v2.md): Puff's guide opens the night, by real touches (CDP). A short test night (ts) keeps it quick.
-    { const GV = () => pg.evaluate(() => { const v = __bb.night.tick(Date.now()), G = v.guide; return G && {ph: G.ph, b: G.b, u: G.u, a: G.ring, sk: G.skip, x: G.x, y: G.y, words: G.words, held: G.held, veil: v.veil}; });
-      const cdp = await pg.context().newCDPSession(pg), pad = await at(65, 215), tch = (type, q) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: q ? [{x: q.x, y: q.y}] : []});
-      const until = (ph, ms) => pg.waitForFunction(ph => { const G = __bb.night.tick(Date.now()).guide; return G && ph.split('|').includes(G.ph); }, ph, {timeout: ms || 8000});
-      let g = await GV(); ok(g && /intro|invite/.test(g.ph) && g.veil > 0 && await pg.evaluate(() => __bb.night.guiding()), 'Sleep opens with Puff\'s guide under the sleep veil');
-      ok(g && g.words === true, 'first guided night: soft words allowed');
-      await until('invite'); await sleep(900); await shot('sleep-invite');
-      ok(await pg.evaluate(() => __bb.ui.play.word().s) === 'Rest your thumb on Puff', 'the invite asks for a thumb on Puff');
-      const night = ms => pg.evaluate(ms => { __bb.night.start({ms, now: Date.now(), field: 'meadow', fence: 'stone', guide: true});
-        window.__pe = []; window.__br = []; window.__tp = 0; }, ms);
-      await pg.evaluate(() => { __bb.on('puff', e => window.__pe && __pe.push(e.state)); __bb.on('breath', e => window.__br && __br.push(e)); __bb.on('tap', () => window.__tp != null && __tp++); });
-      await night(120000); await until('invite');   // ts 0.2: in 0.8 s, hold 1.4 s, out 1.6 s
+    // Build 23 (docs/breath-v3.md, version C): Puff breathes with you, by real touches (CDP). The real night first (the screenshots), then
+    // short test nights (ts) for the rest.
+    { const GV = () => pg.evaluate(() => { const v = __bb.night.tick(Date.now()), G = v.guide; return G && {ph: G.ph, sub: G.sub, b: G.b, mode: G.mode, f: G.f, s: G.s, sk: G.skip,
+        word: G.word && G.word.k, held: G.held, veil: v.veil, lift: G.lift, h: G.h, sheep: !!v.sheep}; });
+      const cdp = await pg.context().newCDPSession(pg), pad = await at(65, 240), tch = (type, q) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: q ? [{x: q.x, y: q.y}] : []});
+      const until = (f, ms) => pg.waitForFunction(f => { const G = __bb.night.tick(Date.now()).guide; return G && (0, eval)('(' + f + ')')(G); }, String(f), {timeout: ms || 12000});
+      const word = () => pg.evaluate(() => __bb.ui.play.word());
+      let g = await GV(); ok(g && g.ph === 'intro' && g.veil > 0 && await pg.evaluate(() => __bb.night.guiding()), 'Sleep opens with Puff under the sleep veil');
+      await sleep(1700); ok((await word()).k === 'rule', 'the rule first: "Breathe with Puff"'); await shot('b23-intro');
+      await until(G => G.sub === 'in' && G.u > 0.5); ok((await GV()).mode === 'show' && (await word()).k === 'in', 'breath 1: Puff shows it, "Breathe in"'); await shot('b23-in');
+      await until(G => G.sub === 'hold'); await sleep(900); ok((await word()).k === 'hold', 'breath 1: "Hold"'); g = await GV(); await sleep(400);
+      ok(Math.abs((await GV()).f - g.f) < 1e-9 && g.f === 1, 'the hold: Puff full and still');
+      await until(G => G.sub === 'out' && G.u > 0.35); ok((await word()).k === 'out', 'breath 1: "Breathe out"'); await shot('b23-out');
+      await until(G => G.sub === 'rest'); await sleep(600); ok((await word()).k === 'press', 'then the press cue'); await shot('b23-press');
+      await until(G => G.b === 1 && G.sub === 'in' && G.u > 0.3); const f0 = (await GV()).f;
+      await tch('touchStart', pad); g = await GV(); ok(g.mode === 'follow' && g.b === 1 && Math.abs(g.f - f0) < 0.12, 'a press takes Puff\'s breath over at once, no jump (' + f0.toFixed(2) + ' -> ' + g.f.toFixed(2) + ')');
+      await sleep(1200); ok((await word()).k === 'in', 'pressed: "Breathe in"'); g = await GV(); ok(g.held > 0.5, 'the pillow feels the thumb');
+      await sleep(3500); ok((await word()).k === 'letgo', 'held on: "Let go to breathe out"'); await shot('b23-letgo');
+      await tch('touchEnd'); await sleep(150); g = await GV(); ok(g.sub === 'out' && g.mode === 'follow', 'the lift breathes out');
+      await pg.touchscreen.tap(...Object.values(await at(115, 12))); await until(G => G.ph === 'settle', 12000); ok(!(await pg.evaluate(() => __bb.night.guiding())), 'after Skip touches are no longer the guide');
+      await until(G => G.h > 0.5, 30000); await shot('b23-handover'); await until(G => G.ph === 'drift' && G.sub === 'in', 30000); await sleep(1500); g = await GV(); ok(g.sheep && g.lift < 0.01, 'the sheep take over, Puff asleep in the scene'); await shot('b23-drift');
+      const night = (ms, sv) => pg.evaluate(([ms, sv]) => { if (sv) __bb.save.set(sv); __bb.night.start({ms, now: Date.now(), field: 'meadow', fence: 'stone', guide: true});
+        window.__pe = []; window.__br = []; window.__tp = 0; window.__bk = 0; window.__t0 = Date.now(); }, [ms, sv || null]);
+      await pg.evaluate(() => { __bb.on('puff', e => window.__pe && __pe.push({s: e.state, m: e.mark, ms: e.ms})); __bb.on('breath', e => window.__br && __br.push(e)); __bb.on('tap', () => window.__tp != null && __tp++);
+        __bb.on('stage', d => { if (d.to === 'black' && window.__t0 && !window.__bk) window.__bk = Date.now() - __t0; }); });
+      // a returning player, never pressing (ts 0.1): the words still show; 11 breaths, the hold 2 -> 7 s, bell only as an out starts; on time
       const b0 = await pg.evaluate(() => __bb.save.get().breaths || 0);
-      await tch('touchStart', pad); g = await GV(); ok(g.ph === 'in', 'a touch on the lower half breathes in at once');
-      await sleep(200); ok(await pg.evaluate(() => __bb.ui.play.word().s) === 'Breathe in', 'first night: a soft "Breathe in"');
-      await until('hold'); g = await GV(); ok(g.held > 0, 'still held: Puff holds, the thumb is felt');
-      await until('out'); await tch('touchEnd'); await pg.waitForFunction(() => __br.length >= 1, null, {timeout: 5000});
-      ok(await pg.evaluate(() => __br[0].touched), 'the touched breath counts'); ok((await pg.evaluate(() => __bb.save.get().breaths)) === b0 + 1, 'one touched breath saved');
-      ok(await pg.evaluate(() => ['in', 'hold', 'out'].every(k => __pe.includes(k)) && __tp === 0), 'puff events in, hold, out; no field tap');
-      await until('in|invite');   // lifting early never pauses: a 0.2 s touch, then the breath carries on to hold and out by itself
-      if ((await GV()).ph === 'invite') { await tch('touchStart', pad); await sleep(200); await tch('touchEnd'); }
-      await until('hold', 4000); await until('out', 4000); ok(true, 'lifting early never pauses the breath');
-      const n0 = await pg.evaluate(() => __br.length); await pg.waitForFunction(n0 => __br.length >= n0 + 2, n0, {timeout: 15000});   // never touching: Puff leads
-      ok(await pg.evaluate(n0 => __br.slice(n0 + 1).every(e => !e.touched), n0), 'never touching still completes breaths');
-      await until('in'); await sleep(250); await shot('sleep-in'); await until('hold'); await sleep(500); await shot('sleep-hold'); await until('out'); await sleep(500); await shot('sleep-out');
-      const sk = await pg.evaluate(() => __bb.ui.play.skipAt()), skp = await at(sk.x, sk.y); const a0 = (await GV()).a; await pg.touchscreen.tap(skp.x, skp.y);
-      const as = []; for (let i = 0; i < 6; i++) { await sleep(70); const q = await GV(); as.push(q ? q.a : 0); }
-      ok(a0 > 0.3 && as[0] > 0.5 * a0 && as.every((a, i) => i === 0 || a <= as[i - 1] + 1e-6) && as[5] < as[0], 'Skip glides: the ring and guide fade, no jump (' + as.map(a => a.toFixed(2)).join(' ') + ')');
-      await until('settle|drift', 8000); await sleep(300); await shot('sleep-settle'); ok(!(await pg.evaluate(() => __bb.night.guiding())), 'after Skip touches are no longer the guide');
-      await until('drift', 20000); await sleep(400); await shot('sleep-drift');
-      // a second guided night: no words at all
-      await pg.evaluate(() => __bb.save.set({nights: 3})); await night(120000); await until('invite'); await sleep(300);
-      g = await GV(); const w0 = await pg.evaluate(() => __bb.ui.play.word().t); await tch('touchStart', pad); await sleep(400); await tch('touchEnd'); await sleep(200);
-      ok(g.words !== true && (await pg.evaluate(() => __bb.ui.play.word().t)) === w0, 'later nights: no words');
-      await pg.touchscreen.tap(skp.x, skp.y); await until('drift', 20000);
+      await pg.evaluate(() => { window.__lk = __bb.lock.black; __bb.lock.black = () => {}; });   // the black lock is lock.js's test; here the night goes on to the next
+      await night(60000, {nights: 6, breaths: b0 + 30}); await until(G => G.sub === 'hold'); await sleep(60); ok((await word()).k === 'hold', 'night 7, returning player: the words still show');
+      await until(G => G.ph === 'settle', 30000); const pe = await pg.evaluate(() => __pe), hs = pe.filter(e => e.s === 'hold').map(e => e.ms / 0.1);
+      ok(await pg.evaluate(() => __br.length === 11 && __br.every(e => !e.touched) && __tp === 0), 'never pressing: Puff breathes all 11 by himself');
+      ok(Math.abs(hs[0] - 2000) < 2 && Math.abs(hs[hs.length - 1] - 7000) < 2 && hs.every((h, i) => !i || h >= hs[i - 1] - 1), 'the hold grows 2 -> 7 s (' + hs.map(h => (h / 1000).toFixed(1)).join(' ') + ')');
+      ok(pe.every(e => e.m !== 'bell' || e.s === 'out') && pe.every(e => e.m !== 'tok' || e.s === 'in') && pe.filter(e => e.s === 'out').length === pe.filter(e => e.m === 'bell').length, 'bell as each out starts, tok as each in, none at the top');
+      await pg.waitForFunction(() => window.__bk > 0, null, {timeout: 40000}); const bk = await pg.evaluate(() => { __bb.lock.black = __lk; return __bk; }); ok(Math.abs(bk - 60000) < 400, 'the night still ends on time (' + bk + ' ms)');
+      // random presses (ts 0.2): Puff's size never jumps
+      await night(120000); await pg.evaluate(() => { window.__fs = []; window.__fi = setInterval(() => { const G = __bb.night.tick(Date.now()).guide; if (G) __fs.push([Date.now(), G.f, G.s]); }, 16); });
+      await until(G => G.b >= 1); let r = 11; const rn = () => (r = (r * 16807) % 2147483647) / 2147483647;
+      for (let i = 0; i < 14; i++) { await tch('touchStart', pad); await sleep(150 + 900 * rn()); await tch('touchEnd'); await sleep(100 + 900 * rn()); }
+      const fs = await pg.evaluate(() => { clearInterval(__fi); return __fs; }); let mx = 0;
+      for (let i = 1; i < fs.length; i++) { const dt = Math.max(1, fs[i][0] - fs[i - 1][0]); mx = Math.max(mx, Math.abs(fs[i][1] - fs[i - 1][1]) / dt * 50 * 0.2); }
+      ok(fs.length > 200 && mx < 0.04, 'random presses: no jump in Puff\'s size (max ' + mx.toFixed(3) + ' per 50 night-ms)');
+      await pg.touchscreen.tap(...Object.values(await at(115, 12))); await until(G => G.ph === 'drift', 30000);
       await pg.evaluate(() => __bb.save.set({nights: 0})); await cdp.detach(); }
     await pg.evaluate(() => { window.__taps = 0; __bb.on('tap', () => __taps++); });
     await pg.mouse.click(195, 790); await sleep(1500); await shot('night');
@@ -236,11 +243,14 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); 
     ok(await pg.evaluate(n0 => { const s = __bb.save.get(); return JSON.stringify([s.nights, s.cal, s.farm && s.farm.rested]) === n0 && !s.run; }, n0), 'the quit night is not counted (nights, calendar, rested, run)');
     // the frame never brightens from the Sleep tap to black (5.1): composite luma (#c under #u), sampled every 2 s on a 40 s test night
     await pg.goto(`http://localhost:${PORT}/index.html?t=40`); await pg.waitForFunction(() => window.__bb && __bb.night.stage() === 'pick'); await sleep(1200);
-    { const lum2 = () => pg.evaluate(() => { const c = document.getElementById('c'), u = document.getElementById('u'), w = 65, h = 134, o = document.createElement('canvas'); o.width = w; o.height = h;
+    { const lum2 = rest => pg.evaluate(async rest => {
+        // rest: the scene dims as Puff fills (PT.veilF) and comes back as he empties, so the scene is compared at the same point of the breath: Puff empty
+        if (rest) for (let t0 = Date.now(), G; Date.now() - t0 < 3000 && (G = __bb.night.tick().guide) && G.f > 0.05;) await new Promise(r => requestAnimationFrame(r));
+        const c = document.getElementById('c'), u = document.getElementById('u'), w = 65, h = 134, o = document.createElement('canvas'); o.width = w; o.height = h;
         const g = o.getContext('2d'); g.drawImage(c, 0, 0, w, h); if (u && getComputedStyle(u).display !== 'none') g.drawImage(u, 0, 0, w, h); const d = g.getImageData(0, 0, w, h).data; let s = 0;
-        const m = y1 => { let s = 0; for (let i = 0; i < w * y1 * 4; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return s / (w * y1); }; return [m(h), m(70)]; });   // the frame, and the scene above Puff's ring (y < 140)
+        const m = y1 => { let s = 0; for (let i = 0; i < w * y1 * 4; i += 4) s += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]; return s / (w * y1); }; return [m(h), m(70)]; }, !!rest);   // the frame, and the scene above Puff's ring (y < 140)
       const L2 = await pg.evaluate(() => __bb.ui.pick.lay()), gp = await at(L2.go.x, L2.go.y); await pg.touchscreen.tap(gp.x, gp.y); await sleep(100);
-      const ls = []; for (let i = 0; i < 25 && await stage() !== 'black'; i++) { ls.push(await lum2()); await sleep(2000); }
+      const ls = []; for (let i = 0; i < 25 && await stage() !== 'black'; i++) { const w = await lum2(), r = await lum2(true); if (await stage() !== 'black') ls.push([w[0], r[1]]); await sleep(1700); }
       ok(ls.length >= 5 && ls.every((l, i) => i === 0 || l[1] <= Math.min(...ls.slice(0, i).map(q => q[1])) + 1.2), 'scene luma never rises from Sleep to black (' + ls.map(l => l[1].toFixed(0)).join(' ') + ')');
       ok(ls.every((l, i) => i === 0 || l[0] <= ls[i - 1][0] + 2.5), 'the whole frame never brightens beyond Puff\'s breath (' + ls.map(l => l[0].toFixed(0)).join(' ') + ')'); }
     ok(errs.length === 0, 'no page errors ' + errs.join('; '));

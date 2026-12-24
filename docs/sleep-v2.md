@@ -225,6 +225,8 @@ What can go wrong:
 - **A 0 s wait in breaths 9-12 may feel rushed** to someone who still wants to lead: a touch during invite still starts at once, and a held thumb is never cut off.
 
 ## Questions for the Director
+**Answered 23 Dec 2026 (final):** inside the minutes; every breath counts; words on the first night only (breaths 1-4); 12 breaths. Build 22 works this way.
+
 1. **Night time:** does the breathing count inside your chosen minutes?
    - Inside the minutes (Recommended): one continuous night; 20 min means 20 min to black.
    - On top: about 4 extra minutes before the night starts.
