@@ -19,49 +19,60 @@
   }
   function quit() { if (!B.night.quit()) return; document.body.classList.remove('run'); B.lock && (B.lock.unfull && B.lock.unfull(), B.lock.wakeOff && B.lock.wakeOff()); B.sound && B.sound.stop && B.sound.stop(); }
   let t0 = 0, tour = 0, sp = null;   // sp = {kind, t}: the tour pulse on a new special
-  // Sleep v2 (docs/sleep-v2.md): one breathing night. Every value comes from the view (night.js owns the curves): view.veil is the sleep
-  // veil over the scene (5.1; the frame never brightens), view.guide the breath. Above the veil, at the guide's own alpha x dimmer: the ring
-  // and its hold glow (5.3), then Puff (BB.art.puff with o.f, o.thumb, o.held). ui2: Skip (top right) and, on the first guided night only,
-  // one soft word per phase (8). A touch anywhere on the lower half (y > hitY, not Back or Skip) is BB.night.press at once; the lift lets go.
-  const PT = B.TUNE.puff, RG = PT.ring, IN = '#d8cfee', NAVY = '#2a2547', TAU = Math.PI * 2;
+  // Build 23, Puff Breathes With You (docs/breath-v3.md version C). Every value comes from the view (night.js owns the curves): view.veil
+  // is the sleep veil over the scene (5.1; the frame never brightens; it dims a touch more as Puff fills), view.guide the breath. Puff
+  // lies big on a small cloud mid-sky with a soft glow in the breath's colour; while he hands over to the night he sinks to his sleeping
+  // spot and melts under the veil (lift). The pillow near the bottom is the pad: a touch anywhere on its band (y > hitY, not Back or Skip)
+  // is BB.night.press at once, the lift lets go; it sinks and glows while pressed, its thumb mark mirrors Puff's in-breath. ui2: Skip
+  // and the soft words of the first two breaths (view.guide.word).
+  const PT = B.TUNE.puff, PW = PT.pillow, IN = '#d8cfee', NAVY = '#2a2547', TAU = Math.PI * 2;
   const SK = {x: 114, y: 12, w: 26, h: 12, hx: 15, hy: 9};   // Skip: drawn 26 x 12, hit 30 x 18 (>= 51 px)
-  let pid = false, ga = 0, drT = 0, lw = {s: null, t: 0};   // lw: the last soft word drawn (tests)   // pid: the guide touch's pointer id (false = none); ga: the guide layer alpha last drawn; drT: when drift began
+  let pid = false, ga = 0, drT = 0, lw = {s: null, t: 0};   // lw: the last soft word drawn (tests)   // pid: the guide touch's pointer id (false = none); ga: Puff's brightness last drawn; drT: when drift began
   const muted = () => !!B.save.get().mute;
   const vib = q => { try { if (!muted() && typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(q); } catch (e) {} };
   B.on('puff', e => { const s = e && e.state, I = e.I == null ? 1 : e.I, S = B.sound;   // sound and buzz per phase; never a catch-up (night.js emits the current phase only)
-    if (S && S.puff) { const o = {I, at: e.at || 0, inMs: e.inMs};   // play.js is the one caller of B.sound.puff (sound.js scales by 0.4 + 0.6 I; 'out' plays the landing tok)
+    if (S && S.puff) { const o = {I, at: e.at || 0, inMs: e.inMs, mark: e.mark || null};   // play.js is the one caller of B.sound.puff (tok as an in starts, bell as an out starts)
       if (s === 'in' || s === 'hold' || s === 'out') S.puff(s, e.ms, 1, o); else if (s === 'settle' || s === 'rest') S.puff('rest', e.ms, 0.4, o); else if (s === 'drift') S.puff('drift', e.ms, 0.4, o); else S.puff(s, e.ms, 0, o); }
-    if (s === 'out' && I > PT.buzzI && !(e.at > 300)) vib(PT.buzzOut); });
-  function glowS() { return B.cache && B.cache('pf:glow2', 2, 2, g => { const q = g.createRadialGradient(1, 1, 0, 1, 1, 1); q.addColorStop(0, 'rgba(216,207,238,0.9)'); q.addColorStop(0.7, 'rgba(216,207,238,0.45)');
-    q.addColorStop(1, 'rgba(216,207,238,0)'); g.fillStyle = q; g.fillRect(0, 0, 2, 2); }, 48); }
+    if (I > PT.buzzI && !(e.at > 300)) { if (e.mark === 'bell') vib(PT.buzzOut); else if (e.mark === 'tok') vib(PT.buzzIn); } });
   const PO = {a: 1, ring: 0, glow: 0, held: 0, f: 0, thumb: 0, p: 0.6, I: 1};
-  const RC = {x: 0, y: 0, k: 1}, RT = 191;   // RT: just under the ground line
-  const hx = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)), CI = hx(IN), CW = hx(RG.warm);
-  function ringAt(G) {   // the ring rides with Puff: TUNE's ring offset from the guide spot, scaled with Puff as it sinks to its sleeping spot
-    const GS = PT.guideSpot, k = (G.s || GS.s) / GS.s; RC.x = (G.x == null ? GS.x : G.x) + (RG.x - GS.x) * k; RC.y = (G.y == null ? GS.y : G.y) + (RG.y - GS.y) * k; RC.k = k; return RC; }
-  function guide(x, v, now) {           // the #c part, over the veil
-    const G = v.guide, dm = (v.dimmer || 1) * (1 - (v.fade || 0)), k = (G.a == null ? 1 : G.a) * dm; ga = k; if (!(k > 0.003)) return;
-    const f = G.f || 0, rc = ringAt(G), r = (RG.r0 + (RG.r1 - RG.r0) * f) * rc.k, held = Math.max(0, Math.min(1, G.held || 0));
-    x.save(); x.beginPath(); x.rect(0, RT, B.W, B.H - RT); x.clip();   // ring and glow are light on the grass: they fade out toward the ground line, so no sheep is ever crossed
-    const gl = (G.glow || 0) * RG.glowA * k; if (gl > 0.002) { const g = glowS(); if (g) { x.globalAlpha = gl; x.drawImage(g, rc.x - r, rc.y - r, 2 * r, 2 * r); } }
-    const ra = (G.ring || 0) * RG.a * k; if (ra > 0.002) { const m = held, q = x.createLinearGradient(0, RT, 0, RT + 14), c = CI.map((n, i) => Math.round(n + (CW[i] - n) * m)).join(',');
-      q.addColorStop(0, 'rgba(' + c + ',0)'); q.addColorStop(1, 'rgba(' + c + ',1)'); x.globalAlpha = ra; x.lineWidth = 1; x.strokeStyle = q; x.beginPath(); x.arc(rc.x, rc.y, r, 0, TAU); x.stroke(); }
-    x.restore(); x.globalAlpha = 1;
-    if (B.art && B.art.puff && G.x != null) { PO.a = k; PO.f = f; PO.thumb = G.thumb || 0; PO.held = held; PO.I = G.I == null ? 1 : G.I; PO.p = Math.max(0.55, v.drift || 0);
-      const st = G.ph === 'in' || G.ph === 'hold' || G.ph === 'out' ? G.ph : G.ph === 'settle' || G.ph === 'drift' ? 'drift' : 'idle';
-      if (k < 0.995) puffDim(x, G, k, st, now); else B.art.puff(x, G.x, G.y, G.s || 1, G.u || 0, st, now, PO); }
-  }
-  const WD = {in: ['in', 'Breathe in'], hold: ['hold', 'Hold'], out: ['out', 'Let go']};
-  function guideUI(u, v, now) {         // the ui2 part: Skip, and the first night's soft words (never a number)
+  const CL = [[-0.36, 0.1, 0.3], [-0.14, -0.22, 0.42], [0.14, -0.1, 0.38], [0.36, 0.12, 0.27], [0, 0.18, 0.4]];
+  function cloud(x, cx, cy, w, h, a) {   // a soft cartoon cloud: one fill of overlapping puffs (even alpha), a small light on top
+    if (!(a > 0.004)) return; x.save(); x.globalAlpha = a; x.fillStyle = '#efe0d2'; x.beginPath();
+    CL.forEach(q => { const r = q[2] * h * 1.15; x.moveTo(cx + q[0] * w + r * 1.25, cy + q[1] * h); x.ellipse(cx + q[0] * w, cy + q[1] * h, r * 1.25, r, 0, 0, TAU); });
+    x.fill(); x.globalAlpha = a * 0.45; x.fillStyle = '#fff6e6'; x.beginPath(); x.ellipse(cx - w * 0.12, cy - h * 0.42, w * 0.16, h * 0.12, 0, 0, TAU); x.fill(); x.restore(); }
+  function pillow(x, P, k) {             // the breath pad: navy, a lilac edge and seam, the thumb mark; sinks 1 and glows while pressed
+    const a = P.a * k; if (!(a > 0.004)) return; const hd = Math.max(0, Math.min(1, P.held || 0)), wm = Math.max(0, Math.min(1, P.warm || 0)), y = PW.y - PW.h / 2 + hd, mx = B.mix;
+    x.save();
+    if (hd > 0.01 && B.art && B.art.glow) B.art.glow(x, PW.x, y + PW.h / 2, PW.w * 0.62, mx('#9d8fd0', '#e8c8b0', wm), 0.35 * hd * a / PW.a);
+    x.globalAlpha = a; x.beginPath(); x.roundRect(PW.x - PW.w / 2, y, PW.w, PW.h, PW.r); x.fillStyle = mx(NAVY, mx('#322c55', '#3a2f4f', wm), hd); x.fill();
+    x.globalAlpha = a * 0.7; x.lineWidth = 0.7; x.strokeStyle = mx('#8a86b8', mx('#b9a3e3', '#e8c8b0', wm), hd); x.stroke();
+    x.globalAlpha = a * 0.35; x.beginPath(); x.moveTo(PW.x - PW.w / 2 + 9, y + 3); x.lineTo(PW.x + PW.w / 2 - 9, y + 3); x.lineWidth = 0.8; x.strokeStyle = '#8a86b8'; x.stroke();
+    const th = (P.thumb || 0) * k; if (th > 0.004) { const cy = y + PW.h / 2; x.globalAlpha = th; x.beginPath(); x.ellipse(PW.x, cy + 0.5, 4.2, 5.4, -0.12, 0, TAU); x.fillStyle = IN; x.fill();
+      x.globalAlpha = Math.min(1, th * 1.2); x.lineWidth = 0.35; x.strokeStyle = '#6a5f9a';
+      for (let i = 0; i < 4; i++) { const r = 0.8 + i * 0.75; x.beginPath(); x.ellipse(PW.x, cy + 0.9, r * 0.75, r, -0.12, Math.PI * (0.95 + i * 0.04), Math.PI * (2.25 - i * 0.05)); x.stroke(); } }
+    x.restore(); }
+  const stOf = G => G.sub === 'in' || G.sub === 'hold' || G.sub === 'out' ? (G.ph === 'settle' || G.ph === 'drift' ? 'drift' : G.sub) : G.ph === 'settle' || G.ph === 'drift' ? 'drift' : 'rest';
+  function under(x, v, now) {           // the #c part under the veil: Puff as part of the scene while he melts into it
+    pp = Math.max(0.55, v.drift || 0); const G = v.guide, dm = (v.dimmer || 1) * (1 - (v.fade || 0)), k = (G.a == null ? 1 : G.a) * dm, lf = G.lift == null ? 1 : G.lift;
+    if (lf > 0.999 || !(B.art && B.art.puff) || !(k > 0.003)) return; pz(x, G, k, stOf(G), now, 1); }
+  function guide(x, v, now) {           // the #c part, over the veil: the pillow, the cloud, the glow, Puff
+    const G = v.guide, dm = (v.dimmer || 1) * (1 - (v.fade || 0)), k = (G.a == null ? 1 : G.a) * dm, lf = G.lift == null ? 1 : G.lift; ga = k * lf;
+    if (G.pillow) pillow(x, G.pillow, dm);
+    if (G.cloud) cloud(x, G.x, G.cloud.y, G.cloud.w, PT.cloud.h, G.cloud.a * dm);
+    if (!(k * lf > 0.003) || !(B.art && B.art.puff) || G.x == null) return;
+    const gl = (0.12 + 0.3 * (G.f || 0)) * lf * k; if (gl > 0.004 && B.art.glow) B.art.glow(x, G.x, G.y - 9 * G.s, 22 * G.s, G.col || '#6f80b4', gl);
+    pz(x, G, k, stOf(G), now, lf); }
+  let pp = 0.55;
+  function pz(x, G, k, st, now, al) {   // Puff, at brightness k (darker, never see-through) and alpha al (the melt)
+    PO.f = G.f || 0; PO.thumb = 0; PO.held = G.warm || 0; PO.I = G.I == null ? 1 : G.I; PO.p = pp;
+    if (k > 0.995 && al > 0.995) { PO.a = 1; B.art.puff(x, G.x, G.y, G.s || 1, G.u || 0, st, now, PO); } else puffDim(x, G, k, st, now, al); }
+  const WK = {rule: ['rule', 'Breathe with Puff'], in: ['in', 'Breathe in'], hold: ['hold', 'Hold'], out: ['out', 'Breathe out'], press: ['press', 'Press while you breathe in'], letgo: ['letgo', 'Let go to breathe out']};
+  function guideUI(u, v, now) {         // the ui2 part: Skip, and the soft words of the first two breaths (never a number)
     const G = v.guide, c = u.ctx, dm = (v.dimmer || 1) * (1 - (v.fade || 0));
     const sa = (G.skip || 0) * dm; if (sa > 0.01) { c.save(); c.globalAlpha = 0.75 * sa; u.round(SK.x - SK.w / 2, SK.y - SK.h / 2, SK.w, SK.h, SK.h / 2, NAVY, ['#514a7a', 0.6]);
       u.text(U.T('puff.skip', 'Skip'), SK.x, SK.y, {size: 5, color: IN, weight: 800}); c.restore(); }
-    if (!G.words || !(ga > 0.01)) return;
-    const n = Math.max(1, PT.words || 4), fadeB = Math.max(0, 1 - (G.b || 0) / n), uu = G.u || 0, edge = Math.min(1, uu / 0.12, (1 - uu) / 0.12);   // fainter each breath; soft in and out of each phase
-    let str = null, a = 0;
-    if (G.ph === 'invite' || G.ph === 'intro') { str = U.T('puff.guide.invite', 'Rest your thumb on Puff'); a = 0.55 * Math.max(G.thumb ? Math.min(1, G.thumb / ((PT.thumb && PT.thumb.a) || 0.35)) : 0, G.ph === 'intro' ? 0 : 0.6); }
-    else if (WD[G.ph]) { str = U.T('puff.guide.' + WD[G.ph][0], WD[G.ph][1]); a = 0.5 * fadeB * edge; }
-    if (str && a > 0.01) { U.say(u, str, 65, 138, {style: 'night', color: IN, size: 5, a: a * ga, max: 110});   /* above the highest float */ lw = {s: str, t: now}; }
+    const w = G.word, q = w && WK[w.k]; if (!q || !(w.a > 0.01)) return;
+    const str = U.T('puff.guide.' + q[0], q[1]); U.say(u, str, 65, PT.guideSpot.y - 56, {style: 'night', color: IN, size: 7.5, a: w.a * dm, max: 124}); lw = {s: str, t: now, k: w.k};
   }
   // the veil as drawn: view.veil (night.js, from view.sky), never thinner than the same rule on the sky the art really paints (A.skyAt at
   // A.drift), so the frame can't brighten when the two skies drift apart. Latched on with the first veiled frame of the night.
@@ -77,13 +88,13 @@
     return Math.max(PT.veilMin || 0, Math.min(PT.veil0, a)) * B.smooth(0, PT.veilIn || 1, st ? st.el : 1e9); }
   // Puff dims by getting darker, never see-through: drawn solid on its own layer, then shaded with black by 1 - k (dimmer, and the fade at the end)
   let pc = null;
-  function puffDim(x, G, k, st, now) {
+  function puffDim(x, G, k, st, now, al) {
     const s = G.s || 1, bx = G.x - 30 * s, by = G.y - 30 * s, bw = 64 * s, bh = 38 * s, m = x.getTransform(), w = Math.ceil(bw * m.a), h = Math.ceil(bh * m.d);
     if (!pc) pc = document.createElement('canvas'); if (pc.width < w || pc.height < h) { pc.width = w; pc.height = h; }
     const c = pc.getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1; c.clearRect(0, 0, pc.width, pc.height);
     c.setTransform(m.a, 0, 0, m.d, -bx * m.a, -by * m.d); PO.a = 1; B.art.puff(c, G.x, G.y, s, G.u || 0, st, now, PO);
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = 'source-atop'; c.globalAlpha = 1 - k; c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
-    x.drawImage(pc, 0, 0, w, h, bx, by, w / m.a, h / m.d); }
+    const a0 = x.globalAlpha; x.globalAlpha = a0 * (al == null ? 1 : al); x.drawImage(pc, 0, 0, w, h, bx, by, w / m.a, h / m.d); x.globalAlpha = a0; }
   const onSkip = p => Math.abs(p.x - SK.x) <= SK.hx && Math.abs(p.y - SK.y) <= SK.hy;
   B.on('special', e => { const sv = B.save.get(); if (sv.toursSeen.indexOf(e.kind) >= 0) return;
     sp = {kind: e.kind, t: Date.now()}; B.save.set({toursSeen: sv.toursSeen.concat(e.kind)}); });
@@ -152,7 +163,8 @@
       if (v.dimmer == null) v.dimmer = U.dimK();   // comfort dim (9.7): art multiplies the scene by view.dimmer; older art, a black overlay
       const hi = !!B.ui2, va = Object.assign({}, v, hi ? {nums: [], line: {text: '', a: 0}} : {}, v.guide ? {puff: null} : {});   // numbers go to the hi-res layer; Puff goes over the veil
       if (B.art && B.art.draw) { try { B.art.draw(x, va); } catch (e) { own(x, va); } } else own(x, va);
-      const vl = veilOf(v); if (vl > 0) { x.globalAlpha = Math.min(1, vl); x.fillStyle = PT.veilCol || '#0b0d1e'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; }   // the sleep veil (5.1)
+      let vl = veilOf(v); if (v.guide) { const G = v.guide; under(x, v, now); vl = vl <= 0 ? 0 : Math.min(0.9, vl + (PT.veilF || 0) * (G.f || 0) * (G.a == null ? 1 : G.a) * (G.lift == null ? 1 : G.lift)); }
+      if (vl > 0) { x.globalAlpha = Math.min(1, vl); x.fillStyle = PT.veilCol || '#0b0d1e'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; }   // the sleep veil (5.1)
       if (v.guide) { guide(x, v, now); if (hi) guideUI(B.ui2, v, now); if (tour && v.guide.ph !== 'drift') tour = now; }   // the field tour waits for the settle
       if (hi) { nums(B.ui2, v); words(B.ui2, v); }
       if (!U.art13()) U.dimmer(x, v.dimmer);
@@ -174,8 +186,7 @@
     tap(p, now, id) { if (Math.hypot(p.x - BK.x, p.y - BK.y) <= BK.hit) { bh = {t: now, id}; hint = now; return; }   // the back button: hold, never a tap
       if (B.night.guiding && B.night.guiding()) {   // the guide: Skip, or a touch on the lower half breathes in at once; no field taps until the settle
         if (onSkip(p)) { if ((lv && lv.guide && lv.guide.skip) > 0.05) B.night.skip(now); return; }
-        if (p.y > PT.hitY && pid === false && B.night.press(true, now)) { pid = id == null ? null : id;
-          const G = lv && lv.guide; if (!G || (G.I == null ? 1 : G.I) > PT.buzzI) vib(PT.buzzTouch); }
+        if (p.y > PT.hitY && pid === false && B.night.press(true, now)) pid = id == null ? null : id;   // the press's tok and buzz come with its phase
         return; }
       field(p.x, p.y, now); }
   };

@@ -1,4 +1,4 @@
-// Breath sim (docs/sleep-v2.md): node tools/sim/breathsim.js
+// Breath sim (docs/breath-v3.md, Build 23 "As built"): node tools/sim/breathsim.js
 // Every night length x touch style, ticked at 50 ms: Puff's fullness f, Puff's place and each sheep's x / lift never jump in value or speed
 // (second difference per step under a small bound), the night reaches black exactly on time, N and the jar stars are as specified.
 const fs = require('fs'), path = require('path'), vm = require('vm'), root = path.join(__dirname, '..', '..');
@@ -13,67 +13,103 @@ function load(lsData) {
   }
   return {B: win.BB, store};
 }
-const DT = 50, TOL = {x: 0.25, lift: 0.3, f: 0.004, px: 0.05, py: 0.05, ps: 0.003};
-// touch styles: each gets (view.guide, t, state) and returns 1 (press), -1 (lift) or 0
+// the curves may turn sharply only where the design turns them: ease() starts and ends a phase at 0.35 of its mean speed (the Director's
+// "movement shows at once", docs/breath-v3.md), so f's second difference may reach 0.35 * DT / (shortest planned phase, 2 s at ts 1);
+// a press or a lift turns Puff at once (that is the point), so there only the value is checked: no step bigger than his fastest speed
+const DT = 50, TOL = {x: 0.25, lift: 0.3, f: 0.35 * DT / 2000 * 1.2, px: 0.05, py: 0.05, ps: 0.35 * DT / 2000 * 1.2 * 0.8}, STEP = {f: 0.04, ps: 0.035};
+let rs = 7; const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
+// touch styles: each gets (view.guide, t, state) and returns 1 (press), -1 (lift), 9 (skip) or 0
 const STYLES = {
-  touched: (G, t, m) => (G.sub === 'invite' && t - m.ph >= 400 || G.sub === 'in' && t - m.ph < 100) && !m.down ? 1 : G.sub === 'out' && m.down && t - m.ph >= 200 ? -1 : 0,
-  early: (G, t, m) => G.sub === 'invite' && !m.down && t - m.ph >= 400 ? 1 : G.sub === 'in' && m.down && t - m.ph >= 1500 ? -1 : 0,
   never: () => 0,
-  held: (G, t, m) => !m.once && t >= 3000 ? (m.once = 1) : 0,
-  skipped: (G, t, m) => G.b >= 2 && G.sub === 'hold' && !m.sk ? (m.sk = 1, 9) : G.sub === 'invite' && !m.down && t - m.ph >= 400 ? 1 : G.sub === 'out' && m.down && t - m.ph >= 200 ? -1 : 0,
-  skipInvite: (G, t, m) => G.b >= 1 && G.sub === 'invite' && t - m.ph >= 1000 && !m.sk ? (m.sk = 1, 9) : G.sub === 'invite' && !m.down && t - m.ph >= 1500 ? 1 : G.sub === 'out' && m.down ? -1 : 0,
+  follow: (G, t, m) => !m.down && t - m.u >= 5000 && t > 15500 ? 1 : m.down && t - m.d >= 3500 ? -1 : 0,                 // breathes 3.5 in, 5 out all along
+  slow: (G, t, m) => !m.down && t - m.u >= 12000 && t > 15500 ? 1 : m.down && t - m.d >= 12000 ? -1 : 0,                // the longest case: presses held past the cap, long outs
+  random: (G, t, m) => rnd() < (m.down ? 0.012 : 0.008) ? (m.down ? -1 : 1) : 0,                                         // presses at any moment
+  spam: (G, t, m) => t > 15500 && t < 17500 ? (m.down ? -1 : 1) : 0,                                                    // tap spam: one breath, not eight
+  held: (G, t, m) => !m.once && t >= 3000 ? (m.once = 1) : 0,                                                           // a thumb down from the intro on
+  skipped: (G, t, m) => G.b >= 2 && G.sub === 'hold' && !m.sk ? (m.sk = 1, 9) : 0,
+  skipIntro: (G, t, m) => G.sub === 'intro' && t >= 1500 && !m.sk ? (m.sk = 1, 9) : 0,
 };
 const MAX = {};
-function run(mins, style) {
-  const {B} = load(), N = B.night, PT = B.TUNE.puff, len = mins * 60000, ev = {breath: [], puff: 0, black: -1, tap: 0, star: 0};
-  B.on('breath', e => ev.breath.push(e)); B.on('catch', e => { if (e.kind === 'puff') ev.star++; });
+function run(mins, style, o) {
+  o = o || {}; const {B} = load(o.ls), N = B.night, PT = B.TUNE.puff, len = o.ms || mins * 60000, ev = {breath: [], puff: [], black: -1, tap: 0, star: 0, words: {}};
+  B.on('breath', e => ev.breath.push(e)); B.on('catch', e => { if (e.kind === 'puff') ev.star++; }); B.on('puff', e => ev.puff.push(Object.assign({T}, e)));
   B.on('stage', d => { if (d.to === 'black' && ev.black < 0) ev.black = T; }); B.on('tap', () => ev.tap++);
-  let T = 0; N.start({mins, field: 'meadow', fence: 'picket', now: 0, seed: 5, guide: true});
-  const exp = B.breath.count(len, 1, N.endMs()), m = {down: false, ph: 0, sub: ''}, hist = {}, tag = mins + 'm ' + style;
+  let T = 0; N.start({mins, ms: o.ms, field: 'meadow', fence: 'picket', now: 0, seed: 5, guide: true}); rs = 7;
+  const ts = o.ms ? Math.min(1, len / 600000) : 1, exp = B.breath.count(len, ts, N.endMs()), m = {down: false, d: -1e9, u: -1e9, sub: '', turn: -1e9}, hist = {}, tag = (o.tag || mins + 'm') + ' ' + style;
   const chk = (k, id, v, q) => { const h = hist[k + id] || (hist[k + id] = []); h.push(v); if (h.length > 3) h.shift();
-    if (h.length === 3) { const d2 = Math.abs(h[2] - 2 * h[1] + h[0]); if (d2 > (MAX[q] || 0)) MAX[q] = d2; if (d2 > TOL[q]) bad(tag + ' ' + k + ' jumps ' + d2.toFixed(4) + ' at ' + T + ' (' + m.sub + ')'); } };
+    if (STEP[q] && h.length >= 2 && Math.abs(h[h.length - 1] - h[h.length - 2]) > STEP[q]) bad(tag + ' ' + k + ' steps ' + Math.abs(h[h.length - 1] - h[h.length - 2]).toFixed(4) + ' at ' + T + ' (' + m.sub + ')');
+    if (h.length === 3 && T - m.turn > 2 * DT * ts) { const d2 = Math.abs(h[2] - 2 * h[1] + h[0]); if (d2 > (MAX[q] || 0)) MAX[q] = d2; if (d2 > TOL[q]) bad(tag + ' ' + k + ' jumps ' + d2.toFixed(4) + ' at ' + T + ' (' + m.sub + ')'); } };
   let guided = 0;
-  for (T = 0; T <= len + 200; T += DT) {
+  const dt = DT * ts;   // test nights: the same steps in the night's own time
+  for (T = 0; T <= len + 200; T += dt) {
     const v = N.tick(T); if (N.stage() === 'black') break;
     const G = v.guide; if (!G) { if (exp) bad(tag + ' no guide view'); break; }
-    if (G.sub !== m.sub) { m.sub = G.sub; m.ph = T; }
-    if (N.guiding()) { guided = T; const a = STYLES[style](G, T, m);
-      if (a === 9) N.skip(T); else if (a === 1) { N.press(true, T); m.down = true; } else if (a === -1) { N.press(false, T); m.down = false; }
+    if (G.sub !== m.sub || G.mode !== m.mode) { if (G.mode === 'follow' || m.mode === 'follow') m.turn = T; m.sub = G.sub; m.mode = G.mode; }   // a turn your press or its cap made
+    if (G.word) ev.words[G.word.k] = (ev.words[G.word.k] || 0) + 1;
+    if (N.guiding()) { guided = T; const a = STYLES[style](G, T / ts, m);
+      if (a === 9) N.skip(T); else if (a === 1) { N.press(true, T); m.down = true; m.d = T / ts; m.turn = T; } else if (a === -1) { N.press(false, T); m.down = false; m.u = T / ts; m.turn = T; }
       if (T % 5000 === 0) N.tap(60, 60, T); }
+    else if (m.down) { N.press(false, T); m.down = false; }
     chk('f', '', G.f, 'f'); chk('px', '', G.x, 'px'); chk('py', '', G.y, 'py'); chk('ps', '', G.s, 'ps');
     const seen = {}; [v.sheep, v.next].forEach(s => { if (!s || s.id == null) return; seen[s.id] = 1; chk('x', s.id, s.x, 'x'); chk('lift', s.id, s.lift, 'lift'); });
     for (const k in hist) { const id = k.replace(/^(x|lift)/, ''); if ((k.startsWith('x') || k.startsWith('lift')) && !seen[id]) delete hist[k]; }   // off screen: a new run
     if (G.I < PT.Imin - 1e-9 || G.I > 1 + 1e-9) bad(tag + ' I out of range');
+    if (N.guiding() && v.sheep) bad(tag + ' a sheep while Puff guides at ' + T);
   }
   if (ev.black !== len) bad(tag + ' black at ' + ev.black + ' not ' + len);
-  const n = ev.breath.length, stars = Math.min(PT.maxStars, Math.floor(exp / PT.per));
-  if (n !== exp && !/skip/.test(style)) bad(tag + ' guided breaths ' + n + ' (want ' + exp + ')');
-  if (style !== 'skipped' && style !== 'skipInvite' && ev.star !== stars) bad(tag + ' jar stars ' + ev.star + ' (want ' + stars + ')');
+  if (style === 'spam') { const q = ev.puff.filter(e => e.mark && e.T >= 15500 * ts && e.T < 17600 * ts); if (q.length > 1) bad(tag + ' tap spam rings ' + q.length + ' marks'); }
+  const n = ev.breath.length, stars = Math.min(PT.maxStars, Math.floor(n / PT.per));
+  if (n !== exp && !/skip/.test(style) && style !== 'slow') bad(tag + ' guided breaths ' + n + ' (want ' + exp + ')');
+  if (style === 'slow' && exp && (n > exp || n < Math.min(exp, PT.minN))) bad(tag + ' slow breather got ' + n + ' of ' + exp);   // too slow for a short night: Puff hands over early, on time
+  if (ev.star !== stars) bad(tag + ' jar stars ' + ev.star + ' (want ' + stars + ')');
   if (ev.tap) bad(tag + ' field taps during the guide ' + ev.tap);
   const tch = ev.breath.filter(e => e.touched).length, sv = B.save.get();
   if (style === 'never' && tch) bad(tag + ' untouched breaths counted as touched');
-  if (style === 'touched' && tch !== n) bad(tag + ' touched ' + tch + '/' + n);
-  if ((sv.breaths || 0) !== tch) bad(tag + ' save.breaths ' + sv.breaths + ' != ' + tch);
-  if (guided > len - N.endMs() - PT.tailMs + PT.introMs) bad(tag + ' guide runs into the tail ' + guided);
-  return {n, stars: ev.star, tch, end: Math.round(guided / 1000)};
+  if (style === 'follow' && exp && tch < n - 1) bad(tag + ' touched ' + tch + '/' + n);
+  if ((sv.breaths || 0) - (o.b0 || 0) !== tch) bad(tag + ' save.breaths ' + sv.breaths + ' != ' + tch);
+  if (guided > len - N.endMs() - PT.tailMs * ts) bad(tag + ' guide runs into the tail ' + guided);
+  const gp = ev.puff.filter(e => e.T <= guided + DT);   // marks: tok only as an in starts, bell only as an out starts, never at the top
+  gp.forEach(e => { if (e.mark === 'bell' && e.state !== 'out' || e.mark === 'tok' && e.state !== 'in' || e.state === 'hold' && e.mark) bad(tag + ' ' + e.mark + ' on ' + e.state); });
+  const outs = gp.filter(e => e.state === 'out' && !(style === 'spam' && !e.mark && e.T >= 15500 * ts && e.T < 17600 * ts)).length, bells = gp.filter(e => e.mark === 'bell').length; if (outs !== bells) bad(tag + ' outs ' + outs + ' bells ' + bells);
+  const holds = gp.filter(e => e.state === 'hold').map(e => e.ms / ts);
+  if (exp && !/skip/.test(style) && !o.ms) { if (Math.abs(holds[0] - 2000) > 1) bad(tag + ' first hold ' + holds[0]);
+    if (style !== 'slow' && style !== 'random' && n === PT.N && Math.abs(holds[holds.length - 1] - 7000) > 1) bad(tag + ' last hold ' + holds[holds.length - 1]);
+    for (let i = 1; i < holds.length; i++) if (holds[i] < holds[i - 1] - 1) bad(tag + ' the hold shrinks ' + holds.join(','));
+    if (!ev.words.rule || !ev.words.in || !ev.words.hold || !ev.words.out) bad(tag + ' words ' + JSON.stringify(ev.words)); }
+  if (style === 'follow' && exp && (!ev.words.press || !ev.words.letgo)) bad(tag + ' press words ' + JSON.stringify(ev.words));
+  return {n, stars: ev.star, tch, end: Math.round(guided / 1000), holds: holds.map(h => (h / 1000).toFixed(1)).join(' '), words: ev.words};
 }
-console.log('night  style       N  stars touched  guide-end');
+console.log('night  style       N  stars touched  guide-end  holds');
 for (const m of [3, 5, 10, 20, 60, 120]) for (const s of Object.keys(STYLES)) { const r = run(m, s);
-  console.log(String(m).padStart(4) + 'm  ' + s.padEnd(10) + String(r.n).padStart(3) + String(r.stars).padStart(7) + String(r.tch).padStart(8) + String(r.end).padStart(9) + 's'); }
-const {B: b0} = load(); const want = {3: 4, 5: 11, 10: 12, 20: 12};
-for (const k in want) if (b0.breath.count(k * 60000, 1, Math.min(30000, k * 30000)) !== want[k]) bad('N for ' + k + ' min');
+  console.log(String(m).padStart(4) + 'm  ' + s.padEnd(10) + String(r.n).padStart(3) + String(r.stars).padStart(7) + String(r.tch).padStart(8) + String(r.end).padStart(9) + 's  ' + r.holds); }
+for (const ms of [60000, 120000, 300000]) for (const s of ['never', 'follow', 'random']) run(0, s, {ms, tag: 'test ' + ms / 1000 + 's'});   // test speed (?t=, ts < 1)
+const {B: b0} = load(); const want = {3: 4, 5: 10, 10: 12, 20: 12};
+for (const k in want) if (b0.breath.count(k * 60000, 1, Math.min(30000, k * 30000)) !== want[k]) bad('N for ' + k + ' min ' + b0.breath.count(k * 60000, 1, Math.min(30000, k * 30000)));
+// a returning player (night 2 and on): the words still show on the first two breaths
+{ const ls = {bb_save: JSON.stringify({nights: 7, breaths: 40})}, r = run(20, 'never', {ls, tag: 'returning', b0: 40});
+  if (!r.words.in || !r.words.hold || !r.words.rule || !r.words.press) bad('returning player gets no words ' + JSON.stringify(r.words)); }
+// the hold grows 2 -> 7 s, never pressed: the plan; pressed: the lead from breath 5 to 4-7-8
+{ const r = run(20, 'never', {tag: 'plan'}), h = r.holds.split(' ').map(Number); if (h[0] !== 2 || h[h.length - 1] !== 7 || h.length !== 12) bad('plan holds ' + r.holds); }
+{ const r = run(20, 'follow', {tag: 'lead'}), h = r.holds.split(' ').map(Number); if (h[1] !== 2 || h[h.length - 1] !== 7) bad('lead holds ' + r.holds); }
 // hidden page: a 40 s gap mid-guide joins the current phase (one puff event, with at), and no sounds are replayed
 { const {B} = load(), N = B.night, pe = []; B.on('puff', e => pe.push(Object.assign({T}, e))); let T = 0;
   N.start({mins: 20, now: 0, seed: 2, guide: true}); for (T = 0; T <= 30000; T += 50) N.tick(T);
   const k = pe.length; T = 70000; N.tick(T); for (T = 70050; T <= 71000; T += 50) N.tick(T);
-  const after = pe.slice(k); if (after.length !== 1 || !(after[0].at > 0 || after[0].state === 'invite')) bad('hidden page rejoin ' + JSON.stringify(after)); }
+  const after = pe.slice(k); if (after.length !== 1 || !(after[0].at > 0) || after[0].mark) bad('hidden page rejoin ' + JSON.stringify(after)); }
 // guide off (comfort.puff false): no guide, the old curve
 { const {B} = load({bb_save: JSON.stringify({comfort: {puff: false}})}), N = B.night; N.start({mins: 20, now: 0, guide: true}); const v = N.tick(5000);
   if (v.guide || v.puff == null || N.guiding()) bad('guide off still guides'); if (!(v.veil > 0)) bad('veil off on Sleep'); }
-// the veil never lets the frame brighten: veil alpha falls only while the sky darkens
-{ const {B} = load(), N = B.night; N.start({mins: 20, now: 0, guide: true}); let pv = null, pl = null;
+// the veil never lets the frame brighten: veil alpha falls only while the sky darkens (play.js adds veilF * f on top while Puff fills)
+{ const {B} = load(), N = B.night; N.start({mins: 20, now: 0, guide: true}); let pl = null;
   for (let t = 1300; t < 20 * 60000; t += 2000) { const v = N.tick(t), L = B.luma(v.sky.mid), F = L * (1 - v.veil) + B.luma('#0b0d1e') * v.veil;
-    if (pv != null && F > pl + 0.5) bad('frame brightens at ' + t + ' ' + pl.toFixed(1) + ' -> ' + F.toFixed(1)); pv = v.veil; pl = F; } }
+    if (pl != null && F > pl + 0.5) bad('frame brightens at ' + t + ' ' + pl.toFixed(1) + ' -> ' + F.toFixed(1)); pl = F; } }
+// a reload mid-guide goes back to the moon screen (no save.run yet); a reload after it resumes with drift breaths, black on time
+{ const {B} = load(), N = B.night; N.start({mins: 10, now: 0, seed: 3, guide: true}); let T = 0; for (; T < 40000; T += 50) N.tick(T);
+  if (B.save.get().run && B.save.get().run.p > 0.05) bad('save.run mid-guide'); for (; T < 330000; T += 50) N.tick(T);
+  const r = B.save.get().run; if (!r) bad('no save.run after the guide'); else { const {B: B2} = load({bb_save: JSON.stringify(B.save.get())}), N2 = B2.night; let bl = -1;
+    B2.on('stage', d => { if (d.to === 'black' && bl < 0) bl = T; }); N2.resume(r, 340000);
+    for (T = 340000; T <= 600200; T += 50) { const v = N2.tick(T); if (N2.stage() === 'black') break; if (!v.guide || N2.guiding()) { bad('resume: no drift view'); break; } }
+    if (bl !== 600000) bad('resume black at ' + bl); } }
 console.log('max second difference per 50 ms: ' + Object.keys(MAX).map(k => k + ' ' + MAX[k].toFixed(4)).join(', '));
 console.log('errs ' + errs);
 process.exitCode = errs ? 1 : 0;

@@ -129,7 +129,7 @@
         how: 'How long tonight?', min: '{m} min', custom: 'Custom', customTitle: 'Your own night', customOk: 'Snuggle in', hour: '1 hour', start: 'Sleep', startSub: '{m} min', startPuff: '{m} min · with Puff', farm: 'Farm', farmShut: 'Opens at 5 am', jar: 'Dream Jar', week: 'This week'
       },
       menu: {game: 'Game', sleep: 'Sleep Mode', gameShut: 'Opens at 5 am', tours: 'Tours', log: 'News'},   // the main menu (docs/menu-declutter.md 2)
-      sleep: {title: 'Sleep Mode', puff: 'Puff'},
+      sleep: {title: 'Sleep Mode', puff: 'Breathe with Puff', puffMin: '{m} min'},
       goal: {claim: 'Claim', get: 'Get it', ready: '{name} is ready'}, goals: {title: 'Goals'}, help: {more: 'Next x2 at level {n}'},   // the Game's goal ribbon and helper card (section 4)
       comfort: {
         title: 'Comfort',
@@ -142,7 +142,7 @@
         name: 'Puff',
         in: 'Breathe in', hold: 'Hold', out: 'Breathe out',
         pad: 'Hold here', keep: 'Keep holding', letgo: 'Let go', skip: 'Skip', bye: 'Goodnight, Puff',
-        guide: {in: 'Breathe in', hold: 'Hold', out: 'Let go', invite: 'Rest your thumb on Puff'},   // Sleep v2: first guided night, breaths 1-4 only; the keys above are kept but unused (Q3)
+        guide: {rule: 'Breathe with Puff', in: 'Breathe in', hold: 'Hold', out: 'Breathe out', press: 'Press while you breathe in', letgo: 'Let go to breathe out'},   // Build 23: the first two breaths of every night
         toggle: 'Breathe with Puff',
         about: 'Slow 4-7-8 breaths for sleep',
         star: 'Puff sent a dream star'

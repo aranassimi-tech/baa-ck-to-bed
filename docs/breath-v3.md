@@ -338,3 +338,15 @@ What changed because of it:
 - No sheep hop the fence in A and C until the drift.
 
 The Director's stars before playing: C 5, B 4, A 2.
+
+## As built (Build 23, 24 Dec 2026): version C in the game
+- **Rhythm:** "Ease into 4-7-8" (`TUNE.puff.rhythm`): in 4 s; hold 2 s growing to 7 s; out 6 s growing to 8 s; 1 s rest. Breath i uses a + (b - a) ss(i / 4).
+- **Breath 1:** Puff shows it, with the words. **Breaths 2-4:** your press is the in and your lift is the out; no hold is asked. Puff never waits: 1 s after an out he breathes the next one himself, and a press takes that breath over at once, from his current size (fill 1 - e^(-t/1.6 s), empty e^(-t/2.2 s)). A press held past 10 s lets go by itself.
+- **From breath 5 Puff leads:** from your median in and out (clamped 2-7 s and 2.5-10 s) to 4-7-8. The hold glides from 2 s (or from the longest hold so far) to 7 s by breath 12, with no jumps. Pressing then only marks the breath "breathed along". Never pressed: the plan from breath 1. The lab's give-way-after-misses adaptation was left out, because it would fight the glide to 4-7-8.
+- **The hold reads "not yet":** Puff stays full and perfectly still (no bob); his glow turns warm cream; the hum plays; "Hold" shows on breaths 1-2; there is no sound at the top. The bell rings only as the out starts, and the tok only as an in starts.
+- **Words:** these show on the first two breaths of every night, for returning players too: "Breathe with Puff" (intro), then "Breathe in", "Hold", "Breathe out". The press cue "Press while you breathe in" shows until your first press; then "Breathe in" and "Let go to breathe out".
+- **Timing:** `cycleMs` 20 s (the longest planned breath, 4+7+8+1); N = floor((len - end - tail 60 s - intro 3 s) / 20 s), capped at 12, and no guide if it comes out below 4 (3 min: 4, 5 min: 10, 10 min and longer: 12). A breath starts only by lb(i), so a slow breather gets fewer breaths and Puff hands over early, never late. Then come 3 settle breaths (Puff sinks to his sleeping spot and melts under the veil) and the drift, with one sheep per drift breath.
+- **Stars:** still one jar star per 4 guided breaths, up to 3 (open question: "a jar star every breath").
+- **Look:** Puff at (65,128), scale 1.5, a third bigger at full; a cloud under him; the pillow pad at (65,240) (touch band y > 214); a glow by phase (in lilac, hold cream, out dusk blue). The veil thickens by 0.08 f so his breath never brightens the frame. The dotted ring is gone.
+- **Menu:** the switch reads "Breathe with Puff · 4 min" (the guide's own length for this rhythm).
+- After Bea's play-test: a press shorter than 0.6 s is a tap, not a breath (no bell, no pace learned); a press within 0.7 s of a lift, or after a tap, goes on with the same breath for up to 10 s. A press that joins Puff mid-in or mid-hold rings no second tok. "Hold" and "Breathe out" show on breaths 1-2 only.
