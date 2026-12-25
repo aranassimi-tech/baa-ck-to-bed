@@ -53,10 +53,13 @@
     x.restore(); }
   const stOf = G => G.sub === 'in' || G.sub === 'hold' || G.sub === 'out' ? (G.ph === 'settle' || G.ph === 'drift' ? 'drift' : G.sub) : G.ph === 'settle' || G.ph === 'drift' ? 'drift' : 'rest';
   function under(x, v, now) {           // the #c part under the veil: Puff as part of the scene while he melts into it
-    pp = Math.max(0.55, v.drift || 0); const G = v.guide, dm = (v.dimmer || 1) * (1 - (v.fade || 0)), k = (G.a == null ? 1 : G.a) * dm, lf = G.lift == null ? 1 : G.lift;
-    if (lf > 0.999 || !(B.art && B.art.puff) || !(k > 0.003)) return; pz(x, G, k, stOf(G), now, 1); }
+    pp = Math.max(0.55, v.drift || 0); const G = v.guide, dm = (v.dimmer || 1) * (1 - (v.fade || 0)), k = (G.a == null ? 1 : G.a) * dm, lf = G.lift == null ? 1 : G.lift, fa = G.fa == null ? 1 : G.fa;
+    if (!(B.art && B.art.puff)) return; const z = G.zz;
+    if (z && z.a > 0.003 && dm > 0.003) { ZZ.x = z.x; ZZ.y = z.y; ZZ.s = z.s; ZZ.f = 0; ZZ.u = 0; ZZ.warm = 0; ZZ.I = G.I; pz(x, ZZ, dm, 'drift', now, z.a); }   // Puff asleep, in the scene
+    if (lf > 0.999 || !(k > 0.003) || !(fa > 0.003)) return; pz(x, G, k, stOf(G), now, fa); }
+  const ZZ = {x: 0, y: 0, s: 1, f: 0, u: 0, warm: 0, I: 1};
   function guide(x, v, now) {           // the #c part, over the veil: the pillow, the cloud, the glow, Puff
-    const G = v.guide, dm = (v.dimmer || 1) * (1 - (v.fade || 0)), k = (G.a == null ? 1 : G.a) * dm, lf = G.lift == null ? 1 : G.lift; ga = k * lf;
+    const G = v.guide, dm = (v.dimmer || 1) * (1 - (v.fade || 0)), k = (G.a == null ? 1 : G.a) * dm, lf = (G.lift == null ? 1 : G.lift) * (G.fa == null ? 1 : G.fa); ga = k * lf;
     if (G.pillow) pillow(x, G.pillow, dm);
     if (G.cloud) cloud(x, G.x, G.cloud.y, G.cloud.w, PT.cloud.h, G.cloud.a * dm);
     if (!(k * lf > 0.003) || !(B.art && B.art.puff) || G.x == null) return;
@@ -163,7 +166,7 @@
       if (v.dimmer == null) v.dimmer = U.dimK();   // comfort dim (9.7): art multiplies the scene by view.dimmer; older art, a black overlay
       const hi = !!B.ui2, va = Object.assign({}, v, hi ? {nums: [], line: {text: '', a: 0}} : {}, v.guide ? {puff: null} : {});   // numbers go to the hi-res layer; Puff goes over the veil
       if (B.art && B.art.draw) { try { B.art.draw(x, va); } catch (e) { own(x, va); } } else own(x, va);
-      let vl = veilOf(v); if (v.guide) { const G = v.guide; under(x, v, now); vl = vl <= 0 ? 0 : Math.min(0.9, vl + (PT.veilF || 0) * (G.f || 0) * (G.a == null ? 1 : G.a) * (G.lift == null ? 1 : G.lift)); }
+      let vl = veilOf(v); if (v.guide) { const G = v.guide; under(x, v, now); vl = vl <= 0 ? 0 : Math.min(0.9, vl + (PT.veilF || 0) * (G.f || 0) * (G.a == null ? 1 : G.a) * (G.lift == null ? 1 : G.lift) * (G.fa == null ? 1 : G.fa)); }
       if (vl > 0) { x.globalAlpha = Math.min(1, vl); x.fillStyle = PT.veilCol || '#0b0d1e'; x.fillRect(0, 0, B.W, B.H); x.globalAlpha = 1; }   // the sleep veil (5.1)
       if (v.guide) { guide(x, v, now); if (hi) guideUI(B.ui2, v, now); if (tour && v.guide.ph !== 'drift') tour = now; }   // the field tour waits for the settle
       if (hi) { nums(B.ui2, v); words(B.ui2, v); }

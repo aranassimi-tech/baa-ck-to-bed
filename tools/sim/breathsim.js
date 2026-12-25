@@ -17,6 +17,7 @@ function load(lsData) {
 // "movement shows at once", docs/breath-v3.md), so f's second difference may reach 0.35 * DT / (shortest planned phase, 2 s at ts 1);
 // a press or a lift turns Puff at once (that is the point), so there only the value is checked: no step bigger than his fastest speed
 const DT = 50, TOL = {x: 0.25, lift: 0.3, f: 0.35 * DT / 2000 * 1.2, px: 0.05, py: 0.05, ps: 0.35 * DT / 2000 * 1.2 * 0.8}, STEP = {f: 0.04, ps: 0.035};
+const XSTEP = 2;   // the sheep's fastest step per 50 ms (walking up, or leaving the fence top as Puff lets go)
 let rs = 7; const rnd = () => (rs = (rs * 16807) % 2147483647) / 2147483647;
 // touch styles: each gets (view.guide, t, state) and returns 1 (press), -1 (lift), 9 (skip) or 0
 const STYLES = {
@@ -31,8 +32,8 @@ const STYLES = {
 };
 const MAX = {};
 function run(mins, style, o) {
-  o = o || {}; const {B} = load(o.ls), N = B.night, PT = B.TUNE.puff, len = o.ms || mins * 60000, ev = {breath: [], puff: [], black: -1, tap: 0, star: 0, words: {}};
-  B.on('breath', e => ev.breath.push(e)); B.on('catch', e => { if (e.kind === 'puff') ev.star++; }); B.on('puff', e => ev.puff.push(Object.assign({T}, e)));
+  o = o || {}; const {B} = load(o.ls), N = B.night, PT = B.TUNE.puff, len = o.ms || mins * 60000, ev = {breath: [], puff: [], black: -1, tap: 0, star: 0, words: {}, hop: []}, PS = PT.sheep, sx = {}, sb = {}, sm = {}, hmax = {};
+  B.on('breath', e => ev.breath.push(Object.assign({T}, e))); B.on('hop', () => ev.hop.push(T)); B.on('catch', e => { if (e.kind === 'puff') ev.star++; }); B.on('puff', e => ev.puff.push(Object.assign({T}, e)));
   B.on('stage', d => { if (d.to === 'black' && ev.black < 0) ev.black = T; }); B.on('tap', () => ev.tap++);
   let T = 0; N.start({mins, ms: o.ms, field: 'meadow', fence: 'picket', now: 0, seed: 5, guide: true}); rs = 7;
   const ts = o.ms ? Math.min(1, len / 600000) : 1, exp = B.breath.count(len, ts, N.endMs()), m = {down: false, d: -1e9, u: -1e9, sub: '', turn: -1e9}, hist = {}, tag = (o.tag || mins + 'm') + ' ' + style;
@@ -54,8 +55,24 @@ function run(mins, style, o) {
     const seen = {}; [v.sheep, v.next].forEach(s => { if (!s || s.id == null) return; seen[s.id] = 1; chk('x', s.id, s.x, 'x'); chk('lift', s.id, s.lift, 'lift'); });
     for (const k in hist) { const id = k.replace(/^(x|lift)/, ''); if ((k.startsWith('x') || k.startsWith('lift')) && !seen[id]) delete hist[k]; }   // off screen: a new run
     if (G.I < PT.Imin - 1e-9 || G.I > 1 + 1e-9) bad(tag + ' I out of range');
-    if (N.guiding() && v.sheep) bad(tag + ' a sheep while Puff guides at ' + T);
+    if (!(G.held >= 0 && G.held <= 1) || !(G.fa >= 0 && G.fa <= 1) || !(G.zz && G.zz.a >= 0 && G.zz.a <= 1)) bad(tag + ' guide view out of range (held ' + G.held + ') at ' + T);
+    // Build 24: the sheep jumps with the breath. A sheep on every guided breath; its lift moves only the way Puff's fullness moves (up
+    // as he fills, still in a hold, down as he empties) and is 0 while he is nearly empty; x never runs backwards or jumps; one sheep
+    // moving at a time; never touching Puff, his cloud or the pillow.
+    const s = v.sheep, nx = v.next, gm = G.mode !== 'settle' && G.mode !== 'drift' && G.ph !== 'settle' && G.ph !== 'drift';
+    [s, nx].forEach(q => { if (!q) return; const p0 = sx[q.id]; if (p0 != null && (q.x < p0 - 1e-9 || q.x - p0 > XSTEP)) bad(tag + ' sheep x ' + (q.x < p0 ? 'backwards ' : 'jumps ') + (q.x - p0).toFixed(3) + ' at ' + T); sx[q.id] = q.x; });
+    if (gm && G.sub === 'in' && s) sb[G.b] = 1;
+    if (gm && s) { if (s.id === sm.id && sm.f != null) { const df = G.f - sm.f, dl = s.lift - sm.lift; if (df * dl < -1e-9 || (Math.abs(df) < 1e-12 && Math.abs(dl) > 1e-9)) bad(tag + ' sheep lift against Puff (df ' + df.toFixed(4) + ' dl ' + dl.toFixed(4) + ') at ' + T + ' ' + G.sub); }
+      if (s.lift > 0.05 && G.f <= PS.fl + 1e-9) bad(tag + ' sheep aloft with Puff empty at ' + T);
+      if (G.sub === 'hold') hmax[G.b] = Math.max(hmax[G.b] || 0, s.lift);
+      if (190 - s.lift - 15 < G.y + 8 || 190 > PT.pillow.y - PT.pillow.h / 2) bad(tag + ' sheep touches Puff or the pillow at ' + T); }
+    sm.id = s ? s.id : null; sm.f = G.f; sm.lift = s ? s.lift : 0;
+    if (s && nx && s.a > 0.99 && nx.a > 0.1) bad(tag + ' two sheep moving at ' + T);
   }
+  const hb = {}; ev.hop.forEach(h => { const i = ev.breath.filter(e => e.T < h).length; if (i < ev.breath.length) hb[i] = (hb[i] || 0) + 1; });
+  for (let i = 0; i < ev.breath.length; i++) { if ((hb[i] || 0) > 1) bad(tag + ' breath ' + i + ' hops ' + hb[i]);
+    if (!hb[i] && /never|follow|slow|held/.test(style) && !(o.ms && style !== 'never')) bad(tag + ' breath ' + i + ' no hop'); if (!sb[i]) bad(tag + ' breath ' + i + ' no sheep'); }
+  if (style === 'never') for (const i in hmax) if (hmax[i] < 0.95 * PS.lift) bad(tag + ' hold lift ' + hmax[i].toFixed(1));
   if (ev.black !== len) bad(tag + ' black at ' + ev.black + ' not ' + len);
   if (style === 'spam') { const q = ev.puff.filter(e => e.mark && e.T >= 15500 * ts && e.T < 17600 * ts); if (q.length > 1) bad(tag + ' tap spam rings ' + q.length + ' marks'); }
   const n = ev.breath.length, stars = Math.min(PT.maxStars, Math.floor(n / PT.per));

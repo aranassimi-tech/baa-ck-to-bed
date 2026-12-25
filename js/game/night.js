@@ -198,7 +198,7 @@
     else return;
     S.spawned[S.kind]++; !S.q && B.emit('special', {kind: S.kind});
   }
-  const live = () => S.G ? S.kind === 'gold' || (S.kind === 'capless' && S.capT == null && S.G.ph === 'out') || (S.kind === 'stubborn' && S.goT == null) : S.kind === 'gold' || (S.kind === 'capless' && S.capT == null && S.c < T.split[0]) || (S.kind === 'stubborn' && S.goT == null);
+  const live = t => S.G ? S.kind === 'gold' || (S.kind === 'capless' && S.capT == null && S.G.ph !== 'last' && S.G.ph !== 'stop' && t >= S.G.cs.tW) || (S.kind === 'stubborn' && S.goT == null) : S.kind === 'gold' || (S.kind === 'capless' && S.capT == null && S.c < T.split[0]) || (S.kind === 'stubborn' && S.goT == null);
   function play(t) {                      // dream-star spawns, falls, settles and glides into the jar
     const d = S.dr, ts = S.ts;
     if (d) {
@@ -207,7 +207,7 @@
     }
     if (!S.dr && S.dq.length && t >= S.dq[0]) {
       const at = S.dq.shift(), late = at / len >= PL.lateP;
-      if (live()) { if (t + 250 <= S.dEnd) S.dq.unshift(t + 250); return; }   // wait while a special sheep can be tapped
+      if (live(t)) { if (t + 250 <= S.dEnd) S.dq.unshift(t + 250); return; }   // wait while a special sheep can be tapped
       const fall = (late ? DR.fallMsLate : DR.fallMs) * ts;
       if (t - at > fall) return;            // missed while hidden: it fell and faded unseen
       S.dr = {t, fall, x0: 20 + Math.floor(rnd() * 90), y0: 12 + Math.floor(rnd() * 30), y1: GY + 6 + Math.floor(rnd() * 30), gold: false};
@@ -257,20 +257,15 @@
       return {a: lerp(mi == null ? L0.a * ts : mi, LD.to.a * ts, k), h: lerp(Math.max(LD.h0 * ts, h0 || 0), LD.to.h * ts, k), o: lerp(mo == null ? L0.o * ts : mo, LD.to.o * ts, k), r: RH.rest[1] * ts}; },
     planMs: n => { let s = 0; for (let i = 0; i < n; i++) { const l = BR2.len(i); s += l.a + l.h + l.o + l.r; } return s; },   // n planned breaths, x1
     guideMs: n => PT.introMs + BR2.planMs(n == null ? PT.N : n),
-    air(t, a, h, L) {                     // the sheep from the in's start: in a ms, hold h ms, lift L px -> {x, lift}; h 0 is a plain arc hop
-      const k = Math.min(1, h / PS.landMs), Rd = lerp(a / 2, a, k), Fd = lerp(a / 2, PS.landMs, k), fl = Math.max(0, a + h - Rd - Fd),
-        xm = PS.xHold - (PS.xHold - PS.xIn) * Math.min(1, h / PT.keepMs);
-      const x = t < a ? lerp(PS.xWait, xm, ss(t / a)) : h > 0 ? lerp(xm, PS.xHold, ss((t - a) / h)) : PS.xHold;
-      let lift = 0; if (t > 0 && t < Rd) lift = L * sss(t / Rd);
-      else if (t >= Rd && t < Rd + fl) { const v = (t - Rd) / fl, s = Math.sin(Math.PI * v); lift = L + PS.bob * s * s * (1 - v); }
-      else if (t >= Rd + fl && t < a + h) lift = L * (1 - sss((t - Rd - fl) / Fd));
-      return {x, lift}; },
-    walkIn: (u, x0) => lerp(x0 == null ? X0 : x0, PS.xWait, ss(u)), walkOff: u => lerp(PS.xHold, X1, ss(u)),
+    hf: v => (v = clamp((v - PS.fl) / (1 - PS.fl)), (1 - (1 - v) * (1 - v)) * sss(v / PS.knee)),   // Build 24: the sheep's lift share from Puff's fullness share (on the ground below fl; a soft take-off)
+    easeInv: y => { let a = 0, b = 1; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (ease(m) < y) a = m; else b = m; } return (a + b) / 2; },
+    trot: (ms, ts) => PS.trotV / ts * (ms - PS.trotT * ts * (1 - Math.exp(-Math.max(0, ms) / (PS.trotT * ts)))),   // the landed sheep trots off: from standing to trotV
     place(k) { const g = PT.guideSpot, z = PT.sleepSpot; return {x: lerp(g.x, z.x, k), y: lerp(g.y, z.y, k), s: lerp(g.s, z.s, k)}; },
     count(len, ts, endMs) { const n = Math.max(0, Math.min(PT.N, Math.floor((len - endMs - (PT.tailMs + PT.introMs) * ts) / (PT.cycleMs * ts)))); return n < PT.minN ? 0 : n; }};
   function mkG(n) { const ie = n ? PT.introMs * S.ts : 0;   // the words show on the first breaths of every night (the Director, Build 23)
     return {N: n, mode: n ? 'guide' : 'drift', ph: n ? 'intro' : 'out', pt: 0, ie, rT: 0, b: 0, gb: 0, j: 0, stars: 0,
-      br: {kind: 'pre', t: -1e9, a: 0, h: 0, o: ie || PT.drift.out * S.ts, r: 0, f0: 0}, lv: null, sid: 1, hv: 0, hc: -1e9, hd: false,
+      br: {kind: 'pre', t: -1e9, a: 0, h: 0, o: ie || PT.drift.out * S.ts, r: 0, f0: 0}, lv: null, sid: 2,
+      cs: {id: 1, x0: PS.xIn0, xT: PS.xWait, tW: (n ? PS.introW : 0) * S.ts, fresh: true}, hv: 0, hc: -1e9, hd: false,   // cs: the current sheep (Build 24), walks up, then jumps with each breath
       skipT: null, gEnd: n ? null : 0, miss: false, LU: 0, land: false, ins: [], outs: [], np: 0, fp: null, lastU: null, cap: false, last: null}; }
   function heldAt(t) { const G = S.G, d = t - G.hc; return G.hd ? G.hv + (1 - G.hv) * ss(d / PS.cloud.inMs) : G.hv * (1 - ss(d / PS.cloud.outMs)); }
   const cyc0 = br => br.a + br.h + br.o + (br.r || 0);
@@ -297,62 +292,89 @@
     if (G.ph === 'out') return br.exp ? BR2.fLift(t - G.pt, br.fu) : br.kind === 'pre' ? BR2.fIdle(t - G.rT) : A * BR2.fOut((t - G.pt) / br.o);
     if (G.ph === 'rest') return BR2.fLift(t - G.pt, br.fr || 0);
     return BR2.fIdle(t - G.rT); }
+  // Build 24: the sheep jumps with the breath. The current sheep G.cs walks up W(t) (x0 -> xT), plus J(t), its jump: during an in J goes
+  // from Js to Jt (over the fence top) as Puff fills, still in a hold, and over the out to the landing spot as he empties; its lift is
+  // L * hf(f / amp) all through, so sheep and Puff move as one. A breath that never got high enough (fu / amp < fc) comes down where it
+  // is, and that sheep tries again on the next breath. On a real landing (a hop, counted) it trots off and fades (G.lv), and the next
+  // sheep walks up. x only ever moves forward: each term only grows; J is recorded at every turn.
+  const eo = u => (u = clamp(u), 1 - (1 - u) * (1 - u));
+  function wAt(t) { const c = S.G.cs; return lerp(c.x0, c.xT, ss((t - c.tW) / (PS.walkMs * S.ts))); }
+  function jAt(t) { const G = S.G, br = G.br;
+    if (!br.sj) return br.Jr || 0;
+    if (br.land && br.cl) return 0;
+    if (G.ph === 'in' || G.ph === 'hold') { const top = br.exp ? 1 : br.amp || 1, d = top - br.f0, u = G.ph === 'hold' || d < 1e-6 ? 1 : clamp((fAt(t) - br.f0) / d); return br.Js + (br.Jt - br.Js) * Math.pow(u, 1.5); }   // slow off the ground, over the fence when high
+    if (G.ph === 'out') return !br.cl ? br.Jl : br.Jl + (br.Jd - br.Jl) * eo((1 - fAt(t) / br.fu) / br.rl);
+    return br.Jr || 0; }
+  const csX = t => wAt(t) + jAt(t);
+  const airP = (G, br) => br.sj && !(br.land && br.cl) && (G.ph === 'in' || G.ph === 'hold' || G.ph === 'out');
+  function liftAt(t) { const G = S.G, br = G.br; if (!airP(G, br)) return 0;   // L * hf(f / amp), from the fullness it left the ground at (fb), so it never jumps
+    const A = br.amp || 1, hb = BR2.hf((br.fb || 0) / A); return br.L * Math.max(0, BR2.hf(fAt(t) / A) - hb) / Math.max(1e-6, 1 - hb); }
+  const fbAt = t => liftAt(t) > 1e-6 ? S.G.br.fb : fAt(t);   // the base of the next jump: kept while aloft, else Puff's fullness now
+  function sj(br, J0, L, fb) { br.sj = true; br.Js = J0; br.Jt = Math.max(J0, PS.xTop - S.G.cs.xT); br.L = L; br.fb = fb; br.land = false; br.cl = false; br.tL = null; return br; }
+  function outS(t, J0, fu) {             // an out starts at t (G.pt = t set): where and when the sheep lands
+    const G = S.G, br = G.br, A = br.amp || 1; if (!br.sj) return; br.Jl = J0; br.fu = fu; br.land = false; br.tL = null;
+    const th = Math.max(PS.fl * A, br.fb || 0); br.cl = fu / A >= PS.fc && fu > th; br.rl = 1 - th / fu; br.Jd = Math.max(J0, PS.xLand - G.cs.xT);
+    if (!(fu > th)) return;
+    br.tL = br.exp ? t + PT.liftTau * Math.log(fu / th) : t + BR2.easeInv(1 - th / fu) * br.o; }
+  function landG(t) {                     // the sheep touches down: over the fence (a hop, counted; the next walks up) or back where it rose
+    const G = S.G, br = G.br, c = G.cs, x = csX(t), p = clamp(t / len), dr = br.kind === 'drift'; br.land = true;
+    if (!br.cl) { G.cs = {id: c.id, x0: x, xT: Math.max(x, PS.xWait), tW: t, fresh: false}; br.Jl = 0; br.Jr = 0; return; }
+    G.lv = {id: c.id, kind: S.kind, x, t}; landed(t, p, S.q, !dr);   // the hop sound only in the drift, as it lands
+    G.cs = {id: G.sid++, x0: PS.xIn0, xT: PS.xWait, tW: t + PS.wDelay * S.ts, fresh: true};
+    const was = S.kind; S.kind = 'plain'; S.capT = null; S.sitT = S.goT = null;
+    if (dr && !S.last) { const end = G.pt + br.o;   // specials only after the guide: the sheep walking up now
+      if (S.goldT >= 0 && t >= S.goldT && !S.dr) { if (t <= GD.p1 * len && end + 15000 * S.ts <= PL.endP * len) { S.kind = 'gold'; S.gHit = false;
+        S.spawned.gold++; !S.q && B.emit('special', {kind: 'gold'}); } S.goldT = -1; }
+      if (S.kind === 'plain' && !S.dr) specialG(t, p, was, Math.max(0, end - t)); } }
   // guided breaths: close the last one (it counts), then show, auto, follow or lead
-  function close(t) { const G = S.G, br = G.br; if (br.kind !== 'guide' || br.done) return; br.done = true; G.gb++; G.lv = null; G.rT = t;
+  function close(t) { const G = S.G, br = G.br; if (br.kind !== 'guide' || br.done) return; br.done = true; G.gb++; G.rT = t;
     if (br.touched) B.save.set({breaths: (B.save.get().breaths || 0) + 1});
     B.emit('breath', {n: G.gb, touched: !!br.touched});
-    if (G.gb % PT.per === 0 && G.stars < PT.maxStars) { G.stars++; const q = BR2.place(kAt(t)); S.pst = {t, x0: q.x + 4, y0: q.y - 14 * q.s}; B.emit('catch', {kind: 'puff', n: 1}); } }
+    if (G.gb % PT.per === 0 && G.stars < PT.maxStars) { G.stars++; const q = BR2.place(0); S.pst = {t, x0: q.x + 4, y0: q.y - 14 * q.s}; B.emit('catch', {kind: 'puff', n: 1}); } }
   function nb(t) {                        // the next breath starts at t (or the hand-over, if skipped, done or out of time)
-    const G = S.G, f0 = fAt(t); close(t);
+    const G = S.G, f0 = fAt(t), J0 = jAt(t), fb = fbAt(t); close(t);
     if (G.mode !== 'guide') return gNext(t);
     const i = G.b;
     if (G.skipT != null || i >= G.N || t > lb(i)) { G.skA = skB(t); gMark(t); G.mode = 'settle'; G.j = 0; G.gEnd = t; return gNext(t); }
     if (i >= 1 && i <= 3 && G.hd) return follow(t, f0, true);   // a finger already down takes the breath
     const ts = S.ts, L0 = BR2.len(i), l = i >= 4 && G.np ? BR2.lead(i, G.ins.length ? med(G.ins) : null, G.outs.length ? med(G.outs) : null, ts, G.hx) : {a: L0.a * ts, h: L0.h * ts, o: L0.o * ts, r: L0.r * ts};
-    gMark(t); G.br = {kind: 'guide', mode: i === 0 ? 'show' : i <= 3 ? 'auto' : 'lead', b: i, t, a: l.a, h: l.h, o: l.o, r: l.r, f0, L: 0, amp: 1, touched: i >= 4 && G.hd};
+    gMark(t); G.br = sj({kind: 'guide', mode: i === 0 ? 'show' : i <= 3 ? 'auto' : 'lead', b: i, t, a: l.a, h: l.h, o: l.o, r: l.r, f0, amp: 1, touched: i >= 4 && G.hd}, J0, PS.lift, fb);
     G.b++; G.last = l; G.hx = Math.max(G.hx || 0, l.h); G.ph = 'in'; G.pt = t; pe('in', l.a, 0, 0, 'tok'); }
   function follow(t, f0, fresh) {         // your press is the in: a new breath (fresh) or the auto breath under way, taken over
-    const G = S.G, ts = S.ts, i = fresh ? G.b : G.br.b, inAlready = !fresh && (G.ph === 'in' || G.ph === 'hold');   // joining him mid-breath: his tok has rung
+    const G = S.G, ts = S.ts, i = fresh ? G.b : G.br.b, inAlready = !fresh && (G.ph === 'in' || G.ph === 'hold'), J0 = jAt(t), fb = fbAt(t);   // joining him mid-breath: his tok has rung
     if (G.lastU != null) G.outs.push(Math.max(LD.oMin * ts, Math.min(LD.oMax * ts, t - G.lastU))); G.lastU = null;
     if (fresh) { gMark(t); G.b++; }
-    G.br = {kind: 'guide', mode: 'follow', b: i, t, a: null, h: 0, o: null, r: 0, f0, exp: true, touched: true, t0: t}; G.np++; G.cap = false;
+    G.br = sj({kind: 'guide', mode: 'follow', b: i, t, a: null, h: 0, o: null, r: 0, f0, exp: true, touched: true, t0: t}, J0, PS.lift, fb); G.np++; G.cap = false;
     if (!G.fp) G.fp = {d: t, u: null, b: i};
     G.ph = 'in'; G.pt = t; pe('in', PT.inMs * ts, 0, 0, inAlready ? null : 'tok'); }
   function again(t) {                     // a press right after a quick tap or lift: the same breath goes on, silently (tap spam is not breathing)
-    const G = S.G, br = G.br; if (br.inp) G.ins.pop(); br.inp = false; G.lastU = null; G.cap = false;
+    const G = S.G, br = G.br, J0 = jAt(t), fb = fbAt(t); if (br.inp) G.ins.pop(); br.inp = false; G.lastU = null; G.cap = false; sj(br, J0, PS.lift, fb);
     br.f0 = fAt(t); br.t = t; br.a = null; br.o = null; br.r = 0; if (G.fp && G.fp.b === br.b) { G.fp.d = t - 400 * S.ts; G.fp.u = null; }
     G.ph = 'in'; G.pt = t; pe('in', PT.inMs * S.ts, 0, 0, null); }
   function lift(t) {                      // your lift is the out: Puff lets go; 1 s after the out he breathes on by himself
-    const G = S.G, br = G.br, ts = S.ts, fu = fAt(t), L0 = BR2.len(br.b);
+    const G = S.G, br = G.br, ts = S.ts, fu = fAt(t), L0 = BR2.len(br.b), J0 = jAt(t);
     br.a = t - br.t; br.fu = fu; br.o = (L0.o + L0.r) * ts; const tap = br.a < PT.tapMs * ts;   // a tap is no breath: no bell, and it teaches Puff no pace
     br.inp = !tap; if (!tap) G.ins.push(Math.max(LD.aMin * ts, Math.min(LD.aMax * ts, br.a))); G.lastU = tap ? null : t; G.last = {a: br.a, h: 0, o: L0.o * ts, r: L0.r * ts};
     if (G.fp && G.fp.u == null && G.fp.b === br.b) G.fp.u = t;
-    G.ph = 'out'; G.pt = t; pe('out', L0.o * ts, 0, 0, tap ? null : 'bell'); }
-  function gOutG(t) { const G = S.G, br = G.br; G.ph = 'out'; G.pt = t; pe('out', br.o, 0, 0, 'bell'); }
+    G.ph = 'out'; G.pt = t; outS(t, J0, fu); pe('out', L0.o * ts, 0, 0, tap ? null : 'bell'); }
+  function gOutG(t) { const G = S.G, br = G.br, J0 = jAt(t), fu = fAt(t); G.ph = 'out'; G.pt = t; outS(t, J0, fu); pe('out', br.o, 0, 0, 'bell'); }
   function curve(p) { return Math.min(T.cycMax, (T.cyc0 + T.cycK * Math.pow(p, T.cycE)) * (1 + T.tapK * S.taps)) * 1000; }
   function gNext(t) {                     // the next settle or drift breath, stretched to meet the ending; or the last sheep
-    const G = S.G, ts = S.ts, p = clamp(t / len);
+    const G = S.G, ts = S.ts, p = clamp(t / len), J0 = jAt(t), fb = fbAt(t);
     if (G.mode === 'settle' && G.j >= PT.settle.n) G.mode = 'drift';
     let a, h, o, L, amp;
     if (G.mode === 'settle') { const k = ss(++G.j / PT.settle.n), l = G.last || {a: PT.inMs * ts, h: PT.keepMs * ts, o: PT.outMs * ts};   // from the last guided breath
-      a = lerp(l.a, PT.settle.in1 * ts, k); h = l.h * (1 - k); o = lerp(l.o, PT.settle.out1 * ts, k); L = hopH(p); amp = lerp(1, 0.6, k); }
+      a = lerp(l.a, PT.settle.in1 * ts, k); h = l.h * (1 - k); o = lerp(l.o, PT.settle.out1 * ts, k); L = lerp(PS.lift, hopH(p), k); amp = lerp(1, 0.6, k); }
     else { const D = PT.drift, k = ss((p - D.slowFrom) / (1 - D.slowFrom)); a = lerp(D.in, D.in2, k) * ts; h = 0; o = lerp(D.out, D.out2, k) * ts; L = hopH(p); amp = 0.6; }
     const c0 = a + h + o, c = ts < 1 ? c0 : Math.max(c0, curve(p)), R = len - N.endMs() - t, k = R / c;
-    if (k < 1) return gLast(t);
+    if (k < 1) return gLast(t, J0);
     const m = (k < 2.5 ? R / Math.floor(k) : c) / c0;      // never faster: only stretched
-    G.br = {kind: G.mode, j: G.j, t, a: a * m, h: h * m, o: o * m, r: 0, f0: fAt(t), L, amp}; G.ph = 'in'; G.pt = t;
+    G.br = sj({kind: G.mode, j: G.j, t, a: a * m, h: h * m, o: o * m, r: 0, f0: fAt(t), amp}, J0, L, fb); G.ph = 'in'; G.pt = t;
     pe(G.mode, G.br.a + G.br.h + G.br.o, 0, G.br.a + G.br.h); }
-  function gLast(t) { const G = S.G; G.ph = 'last'; G.pt = t; G.LU = (T.endMs - T.curlAt) * sc(); G.land = false; G.br = {kind: 'last', t, a: 0, h: 0, o: 0, r: 0, f0: 0, L: hopH(clamp(t / len)), amp: 0.6};
+  function gLast(t, J0) { const G = S.G; G.lJ = J0 || 0; G.ph = 'last'; G.pt = t; G.LU = (T.endMs - T.curlAt) * sc(); G.land = false; G.br = {kind: 'last', t, a: 0, h: 0, o: 0, r: 0, f0: 0, L: hopH(clamp(t / len)), amp: 0.6};
     S.last = true; S.lastT = t; }
-  function gOut(t) {                      // settle or drift: the out starts; in the drift the sheep lands and the next one walks in (maybe special)
-    const G = S.G, br = G.br, p = clamp(t / len), dr = br.kind === 'drift';
-    G.ph = 'out'; G.pt = t; if (!dr) return;
-    landed(t, p, S.q);
-    G.lv = {id: G.sid++, kind: S.kind}; const was = S.kind; S.kind = 'plain'; S.capT = null; S.sitT = S.goT = null;
-    if (!S.last) {
-      if (S.goldT >= 0 && t >= S.goldT && !S.dr) { if (t <= GD.p1 * len && t + br.o + 15000 * S.ts <= PL.endP * len) { S.kind = 'gold'; S.gHit = false;
-        S.spawned.gold++; !S.q && B.emit('special', {kind: 'gold'}); } S.goldT = -1; }
-      if (S.kind === 'plain' && !S.dr) specialG(t, p, was, br.o); } }
+  function gOut(t) {                      // settle or drift: the out starts (the sheep lands on its own curve, landG)
+    const G = S.G, J0 = jAt(t), fu = fAt(t); G.ph = 'out'; G.pt = t; outS(t, J0, fu); }
   function specialG(t, p, was, walk) {    // as special(): stubborn sits at the fence until a nudge (or waitMs), capless walks in bare-headed
     const e = PL.endP * len;
     if (SB.on && p < SB.pMax && S.stubN < SB.max && was !== 'stubborn' && t + walk + SB.waitMs * S.ts <= e && rnd() < SB.odds) { S.kind = 'stubborn'; S.stubN++; }
@@ -360,7 +382,7 @@
     else return;
     S.spawned[S.kind]++; !S.q && B.emit('special', {kind: S.kind}); }
   function gDone(t) {                     // a settle or drift out ends: the next breath (a stubborn sheep sits first)
-    const G = S.G; G.lv = null; G.rT = t;
+    const G = S.G; G.rT = t; G.br.Jr = jAt(t);
     if (S.kind === 'stubborn' && S.goT == null && G.mode === 'drift') { G.ph = 'wait'; G.pt = t; S.sitT = t; return; }
     gNext(t); }
   function gEv(t) {                       // the time of the current phase's next change (or null)
@@ -369,7 +391,7 @@
       case 'intro': return G.ie;
       case 'in': return br.exp ? br.t + PT.pressMax * S.ts : br.t + br.a;   // a press held past pressMax: Puff lets go by himself
       case 'hold': return br.t + br.a + br.h;
-      case 'out': return G.pt + br.o;
+      case 'out': return br.tL != null && !br.land && br.tL <= G.pt + br.o ? br.tL : G.pt + br.o;
       case 'rest': return G.pt + br.r;
       case 'wait': return S.goT == null ? S.sitT + SB.waitMs * S.ts : S.goT + SHAKE * S.ts;
       case 'last': return G.land ? G.pt + G.LU : G.pt + 0.8 * G.LU;
@@ -382,7 +404,9 @@
       case 'in': if (br.exp) { G.cap = true; return lift(e); }
         if (br.h > 0) { G.ph = 'hold'; G.pt = e; if (gd) pe('hold', br.h); return; } return gd ? gOutG(e) : gOut(e);
       case 'hold': return gd ? gOutG(e) : gOut(e);
-      case 'out': if (gd && br.r > 0) { G.ph = 'rest'; G.pt = e; br.fr = 0; pe('gap', br.r); return; } return gd ? nb(e) : gDone(e);
+      case 'out': if (br.tL != null && !br.land && br.tL <= G.pt + br.o) return landG(e);
+        if (br.sj) br.Jr = jAt(e);
+        if (gd && br.r > 0) { G.ph = 'rest'; G.pt = e; br.fr = 0; pe('gap', br.r); return; } return gd ? nb(e) : gDone(e);
       case 'rest': return nb(e);
       case 'wait': if (S.goT == null) { S.goT = e; S.wobT = e; return; } return gNext(e);
       case 'last': if (!G.land) { G.land = true; landed(e, clamp(e / len), S.q); return; } G.ph = 'stop'; S.stop = true; return;
@@ -397,21 +421,16 @@
       if (st === 'run' && t >= endS) go('end');
     }
   }
-  function gSheep(t) {                    // {main, next, act}: no sheep while Puff guides or settles; the first walks in on the last settle out
-    const G = S.G, br = G.br;
-    const mk = (id, kind, x, lift, phase, cloud) => ({id, kind, x, lift, phase, cloud});
-    let main = null, next = null;
-    if (G.mode === 'guide' || G.ph === 'intro') return {main, next, act: null};
-    if (G.mode === 'settle') { if (G.j >= PT.settle.n && G.ph === 'out') main = mk(G.sid, S.kind, BR2.walkIn((t - G.pt) / br.o), 0, 'in', 0); return {main, next, act: main}; }
-    if (G.ph === 'wait') main = mk(G.sid, S.kind, PS.xWait, 0, 'in', 0);
-    else if (G.ph === 'in' || G.ph === 'hold') { const q = BR2.air(t - br.t, br.a, br.h, br.L); main = mk(G.sid, S.kind, q.x, q.lift, q.lift > 0.05 ? 'hop' : 'in', 0); }
-    else if (G.ph === 'out') { const u = (t - G.pt) / br.o;
-      if (G.lv) main = mk(G.lv.id, G.lv.kind, BR2.walkOff(u), 0, 'out', 0);
-      next = mk(G.sid, S.kind, BR2.walkIn(u), 0, 'in', 0); }
-    else if (G.ph === 'last' || G.ph === 'stop') { const u = clamp((t - G.pt) / G.LU), v = u / 0.8;   // the last sheep: one soft hop, lands, stops (and curls in the ending)
-      main = mk(G.sid, S.kind, lerp(PS.xWait, FX + HW + 1, ss(u)), v >= 1 ? 0 : br.L * (v < 0.5 ? sss(2 * v) : 1 - sss(2 * v - 1)), G.ph === 'stop' ? 'stop' : v < 1 ? 'hop' : 'out', 0); }
-    if (!main && next) { main = next; next = null; }
-    return {main, next, act: next || main}; }
+  function gSheep(t) {                    // {main, next, act}: main the current sheep (walking up, jumping), next the one trotting off as it fades
+    const G = S.G, br = G.br, c = G.cs, ts = S.ts;
+    const mk = (id, kind, x, lift, phase, a) => ({id, kind, x, lift, phase, cloud: 0, a});
+    let main = null, next = null; const lv = G.lv;
+    if (lv) { const u = t - lv.t, a = 1 - ss((u - PS.fadeAt * ts) / (PS.fadeMs * ts)); if (a > 0.003) next = mk(lv.id, lv.kind, lv.x + BR2.trot(u, ts), 0, 'out', a); }
+    if (G.ph === 'last' || G.ph === 'stop') { const u = clamp((t - G.pt) / G.LU), v = u / 0.8;   // the last sheep: one soft hop, lands, stops (and curls in the ending)
+      main = mk(c.id, S.kind, wAt(t) + G.lJ + (FX + HW + 1 - c.xT - G.lJ) * ss(u), v >= 1 ? 0 : br.L * (v < 0.5 ? sss(2 * v) : 1 - sss(2 * v - 1)), G.ph === 'stop' ? 'stop' : v < 1 ? 'hop' : 'out', 1); }
+    else if (t >= c.tW || !c.fresh) { const L = liftAt(t), a = c.fresh ? ss((t - c.tW) / (PS.fadeIn * ts)) : 1;
+      if (a > 0.003) main = mk(c.id, S.kind, csX(t), L, L > 0.05 ? 'hop' : 'in', a); }
+    return {main, next, act: main}; }
   // the breath's colour (Puff's soft glow): in lilac, the hold warm cream, out a deeper dusk blue; each phase ramps in from the last one
   // over 0.8 s (the out over 1 s), and where the phase's end is known its last 0.8 s bleeds 30% toward the next
   const CI = PT.col.in, CH = PT.col.hold, CO = PT.col.out;
@@ -441,7 +460,7 @@
       : w('press', 0.75 * ss((t - G.pt) / (600 * ts)));
     return null; }
   function gView(t, curl) {               // view.guide
-    const G = S.G, br = G.br, g = gAt(t), I = BR2.I(g), h = hAt(t), k = sss(h), q = BR2.place(k), ts = S.ts, f = fAt(t);
+    const G = S.G, br = G.br, g = gAt(t), I = BR2.I(g), h = hAt(t), k = sss(h), q = BR2.place(0), z = PT.sleepSpot, ts = S.ts, f = fAt(t);   // Build 24: Puff keeps his place
     const sk = G.skipT == null ? 1 : 1 - ss((t - G.skipT) / (PT.skipFade * ts)), intro = G.N ? ss((t - 500 * ts) / (1500 * ts)) : 1;
     const ph = G.mode === 'guide' ? G.ph : G.mode === 'settle' ? 'settle' : 'drift';
     const d = G.ph === 'in' ? br.a : G.ph === 'hold' ? br.h : G.ph === 'out' ? br.o : G.ph === 'rest' ? br.r : G.ph === 'intro' ? G.ie : null, t0 = G.ph === 'hold' ? br.t + br.a : G.ph === 'in' ? br.t : G.pt;
@@ -452,10 +471,11 @@
     const pulse = wait ? 0.5 - 0.5 * Math.cos(2 * Math.PI * (t - G.pt) / (2400 * ts)) : 0, mirror = plan && (G.ph === 'in' || G.ph === 'hold') ? f : plan && G.ph === 'out' ? 0.6 * f : 0;
     const warm = plan && (G.ph === 'in' || G.ph === 'hold') ? held : 0, m = (1 + PT.swell * f) * (0.95 + 0.1 * f);   // Puff's breath is a third bigger than his art's own swell
     const lift = 1 - ss((h - 0.45) / 0.55);
-    return {b: G.mode === 'guide' ? br.b == null ? 0 : br.b : G.N, N: G.N, ph, sub: G.ph, mode: br.mode || br.kind, u, f, I, g, h, x: q.x, y: q.y, s: q.s * lerp(m, 1, k), base: q.s,
+    return {b: G.mode === 'guide' ? br.b == null ? 0 : br.b : G.N, N: G.N, ph, sub: G.ph, mode: br.mode || br.kind, u, f, I, g, h, x: q.x, y: q.y, s: q.s * lerp(m, 1, k) * lerp(1, 0.85, k), base: q.s,
+      fa: 1 - ss((h - 0.1) / 0.7), zz: {x: z.x, y: z.y, s: z.s, a: ss((h - 0.3) / 0.7)},   // the hand-over: he fades in his place while Puff asleep fades in below
       a: intro * (1 - 0.4 * g), lift, held, warm, skip: Math.max(0, skip), col: colAt(t), word: wordAt(t), touched: !!(br.kind === 'guide' && br.touched),
       pillow: {a: Math.max(0, pa), held, warm, thumb: Math.max(0, (0.3 + 0.3 * Math.max(pulse, mirror)) * pa / PT.pillow.a * (1 - 0.65 * held))},
-      cloud: {a: PT.cloud.a * intro * (1 - ss((h - 0.3) / 0.6)), w: PT.cloud.w * lerp(1, 0.6, k), y: q.y + 4 - 3 * k}, curl}; }
+      cloud: {a: PT.cloud.a * intro * (1 - ss((h - 0.1) / 0.6)), w: PT.cloud.w * lerp(1, 0.8, k), y: q.y + 4}, curl}; }
   N.guiding = () => !!(S && S.G && S.G.mode === 'guide' && S.G.skipT == null && st === 'run');
   N.press = (down, now) => { if (!N.guiding()) return false; if (now == null) now = Date.now();   // play.js: a touch on the pillow band
     const el = Math.min(len, now - t0); step(el, el - S.el > 1000); if (!N.guiding()) return false;
@@ -501,7 +521,7 @@
     const wk = (el - S.wobT) / T.wobMs, wob = wk >= 0 && wk < 1 ? T.wob * Math.sin(wk * Math.PI * 2 * T.wobSwings) * (1 - wk) : 0;
     let sheep, next = null, gh = null;
     if (S.G) { const q = gSheep(el), I = BR2.I(gAt(el)), sv = s => s && s.x > X0 && s.x < X1 ? {x: s.x, y: GY, lift: s.lift, cloud: s.cloud, frame: 0,
-        walk: Math.floor(s.x / 4) & 1, phase: S.stop && s === q.main ? 'stop' : s.phase, curl: s === q.main ? curl : 0, wobble: s === q.main ? wob : 0, n: S.n, id: s.id, k: s.kind, act: s === q.act} : null;
+        walk: Math.floor(s.x / 4) & 1, phase: S.stop && s === q.main ? 'stop' : s.phase, curl: s === q.main ? curl : 0, wobble: s === q.main ? wob : 0, n: S.n, id: s.id, k: s.kind, act: s === q.act, a: s.a == null ? 1 : s.a} : null;
       sheep = sv(q.main); next = sv(q.next); gh = gView(el, curl); void I; }
     else { const ps = pos(S.c, hopH(p));
       sheep = ps.x >= X1 || ps.x <= X0 ? null : {x: Math.round(ps.x), y: Math.round(ps.y),

@@ -350,3 +350,11 @@ The Director's stars before playing: C 5, B 4, A 2.
 - **Look:** Puff at (65,128), scale 1.5, a third bigger at full; a cloud under him; the pillow pad at (65,240) (touch band y > 214); a glow by phase (in lilac, hold cream, out dusk blue). The veil thickens by 0.08 f so his breath never brightens the frame. The dotted ring is gone.
 - **Menu:** the switch reads "Breathe with Puff · 4 min" (the guide's own length for this rhythm).
 - After Bea's play-test: a press shorter than 0.6 s is a tap, not a breath (no bell, no pace learned); a press within 0.7 s of a lift, or after a tap, goes on with the same breath for up to 10 s. A press that joins Puff mid-in or mid-hold rings no second tok. "Hold" and "Breathe out" show on breaths 1-2 only.
+- **Build 24 (25 Dec 2026), the sheep jump with the breath (the Director's order):** there is one sheep per breath from breath 1, through the settle and the drift, with the same movement all night.
+  - In: the sheep runs at the fence and rises as Puff fills. Hold: it floats over the fence, still. Out: it comes down on the far side as he empties, then trots off and fades. Rest: the next sheep walks up and fades in.
+  - Its lift is L·hf(f / amp), measured from the fullness it left the ground at, so it moves with Puff when the player presses early, lets go early, holds or taps.
+  - A breath that never got past 45% full brings the sheep down where it is, and the same sheep tries again on the next breath. x only moves forward.
+  - Each landing over the fence is one hop, counted once. The hop sound plays at the landing, in the drift only. Specials still start only in the drift.
+  - Hand-over: Puff no longer sinks through the sheep. He fades in his place over the settle while Puff asleep fades in at sleepSpot.
+  - Values are in `TUNE.puff.sheep`.
+

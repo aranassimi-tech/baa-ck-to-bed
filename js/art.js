@@ -665,7 +665,8 @@ window.BB = window.BB || {};
       if (J && v.jar) { FV.fill = v.jar.fill; FV.gold = v.jar.gold; FV.p = p; FV.J = J; rimSpr(sk, 'jr|' + v.jar.fill + '|' + v.jar.gold + '|' + Math.round(p * 40), J.x - 5, J.y - J.h - 7, J.w + 10, J.h + 10, jarNow); }
     }
     for (let si = 0; si < 2; si++) { const s = si ? v.sheep : v.next;   // Sleep v2: the one walking in (view.next) behind, then the hopping or leaving one
-    if (s && (si || s.lift != null)) { const q = P, gp = s.kind === 'gold' ? goldPal(q) : ex && EX.dye ? dyePal(q, EX.dye) : q;
+    if (s && (si || s.lift != null) && !(s.a != null && s.a <= 0.003)) { const q = P, gp = s.kind === 'gold' ? goldPal(q) : ex && EX.dye ? dyePal(q, EX.dye) : q, a0 = ctx.globalAlpha;
+      if (s.a != null && s.a < 1) ctx.globalAlpha = a0 * s.a;   // Build 24: the landed sheep fades as it trots off, the next fades in as it walks up
       SO.sit = s.sit; SO.capDrop = s.capDrop; let sx = s.x, sy = s.y, fr = s.frame, cu = s.curl, wk = s.walk;
       if (ti) { const u = NOW - TT0;             // the title sheep hops in from the left: three hops, a landing squat, then it curls up
         if (u < MO.hopIn) { const k = u / MO.hopIn, hop = Math.min(2, Math.floor(k * 3)), hk = k * 3 - hop, hh = HOPH[hop];
@@ -690,7 +691,7 @@ window.BB = window.BB || {};
       if (s.kind === 'gold') glowAt(sx, sy - 5, 12, P.goldNHi, 0.35);
       if (fl) RIB = fl.tk; sheepSpr(sk); RIB = 0; P = q;
       if (s.ring > 0 && s.ring < 1) { const k = 1 - s.ring;   // ring 1 -> 0: an amber dust ring opens out and fades
-        ripple({x: s.x, y: s.y - 6, r: 4 + 10 * k, a: 0.8 * s.ring * Math.min(1, k * 6)}, P.goldNHi); } } }
+        ripple({x: s.x, y: s.y - 6, r: 4 + 10 * k, a: 0.8 * s.ring * Math.min(1, k * 6)}, P.goldNHi); } ctx.globalAlpha = a0; } }
     if (v.puff && A.puff) { const q = v.puff; PFO.a = q.a; PFO.ring = q.ring; PFO.held = q.held; PFO.p = Math.max(p, 0.55); PFO.field = field;   // Breathe with Puff, under the dim
       A.puff(ctx, q.x, q.y, q.s, q.ph, q.state, NOW, PFO); begin(ctx);
       for (let i = 0; i < q.motes.length; i++) { const m = q.motes[i], a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * m.a; circ(m.x, m.y, 0.9, P.wool, 0.4); ctx.globalAlpha = a0; } }

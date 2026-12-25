@@ -72,11 +72,13 @@
 //   place's scale), a (Puff's brightness: darker, never see-through), lift (1 above the veil -> 0 part of the scene), held (eased 0..1),
 //   warm, skip (Skip alpha), col (glow colour), word {k: 'rule' | 'in' | 'hold' | 'out' | 'press' | 'letgo', a} | null, pillow {a, held,
 //   warm, thumb}, cloud {a, w, y}, touched, curl} all night when the guide ran, else null (Puff sleeps at sleepSpot: view.puff as before).
-// view.veil = the sleep veil alpha (5.1; never lets the frame brighten). Breathing night: view.sheep {x, y (ground line), lift, cloud, id,
-//   phase, kind, sit, capDrop, ring, curl, wobble, n} is the hopping (or, during an out, the leaving) sheep; view.next the one walking in
-//   during an out (same fields) or null; no sheep until the drift. The old curve (guide off) keeps view.sheep as before, with no lift.
+// view.veil = the sleep veil alpha (5.1; never lets the frame brighten). Breathing night (Build 24): view.sheep {x, y (ground line), lift,
+//   cloud, id, phase, kind, sit, capDrop, ring, curl, wobble, n, a (alpha)} is the current sheep, from breath 1: it walks up, rises with each
+//   in (lift from Puff's fullness), floats in the hold and comes down over the out; view.next the landed one trotting off as it fades, or
+//   null. The old curve (guide off) keeps view.sheep as before, with no lift. view.guide.zz {x, y, s, a}: Puff asleep at sleepSpot, fading
+//   in over the settle while the guide Puff (fa) fades out in his place.
 // BB.breath (pure, night.js): ss, sss, ease, med, I(g), fIdle(t), fIn(u, f0), fOut(u), fPress(ms, f0), fLift(ms, f0), len(i) (the rhythm's
-//   breath i, ms x1), lead(i, mi, mo, ts), planMs(n), guideMs(n), air(t, inMs, holdMs, L) -> {x, lift}, walkIn(u), walkOff(u),
+//   breath i, ms x1), lead(i, mi, mo, ts), planMs(n), guideMs(n), hf(v) (the sheep's lift share), easeInv(y), trot(ms, ts),
 //   place(k) -> {x, y, s} (0 guideSpot, 1 sleepSpot), count(len, ts, endMs) -> N. One curve each, of time.
 // Events: puff {state, ms, b, I, at, inMs, mark: 'tok' (an in starts) | 'bell' (an out starts) | null}, breath {n, touched},
 //   catch {kind: 'puff', n: 1}.
@@ -159,7 +161,9 @@ window.BB = window.BB || {};
       idleF: 0.15, idleMs: 7000,
       col: {in: '#8a86b8', hold: '#e8d2b0', out: '#6f80b4'},   // Puff's glow by phase
       pillow: {x: 65, y: 240, w: 60, h: 22, r: 8, a: 0.7}, cloud: {w: 50, h: 12, a: 0.5},
-      sheep: {xWait: 48, xIn: 58, xHold: 74, lift: 22, bob: 1, landMs: 1200, cloud: {w: 16, h: 5, a: 0.5, inMs: 150, outMs: 800}},
+      sheep: {xIn0: 26, xWait: 48, xTop: 65, xLand: 84, lift: 18, fl: 0.1, knee: 0.6, fc: 0.45,   // Build 24: one sheep per breath, its lift L * hf(f): up off the ground above f 0.15; over the fence only from f 0.45
+        walkMs: 1300, wDelay: 450, fadeIn: 600, introW: 900, fadeAt: 200, fadeMs: 1000, trotV: 0.016, trotT: 600,   // the next walks up from xIn0 (fading in); the landed one trots off, fading
+        cloud: {w: 16, h: 5, a: 0.5, inMs: 150, outMs: 800}},
       settle: {n: 3, in1: 4500, out1: 7000}, drift: {in: 4500, out: 7000, in2: 5000, out2: 8000, slowFrom: 0.8},
       hitY: 214                                 // the pillow band, y 214-267, is the breath pad (far below Puff)
     },
