@@ -294,8 +294,8 @@
     return BR2.fIdle(t - G.rT); }
   // Build 24: the sheep jumps with the breath. The current sheep G.cs walks up W(t) (x0 -> xT), plus J(t), its jump: during an in J goes
   // from Js to Jt (over the fence top) as Puff fills, still in a hold, and over the out to the landing spot as he empties; its lift is
-  // L * hf(f / amp) all through, so sheep and Puff move as one. A breath that never got high enough (fu / amp < fc) comes down where it
-  // is, and that sheep tries again on the next breath. On a real landing (a hop, counted) it trots off and fades (G.lv), and the next
+  // L * hf(f / amp) all through, so sheep and Puff move as one. Build 25 (the Director: "Always get over"): a press let go too early to
+  // clear the fence (fu / amp < fc) still sends its sheep over, in a small hop on its own clock (G.fly, see flyAt). On a real landing (a hop, counted) it trots off and fades (G.lv), and the next
   // sheep walks up. x only ever moves forward: each term only grows; J is recorded at every turn.
   const eo = u => (u = clamp(u), 1 - (1 - u) * (1 - u));
   function wAt(t) { const c = S.G.cs; return lerp(c.x0, c.xT, ss((t - c.tW) / (PS.walkMs * S.ts))); }
@@ -310,12 +310,19 @@
   function liftAt(t) { const G = S.G, br = G.br; if (!airP(G, br)) return 0;   // L * hf(f / amp), from the fullness it left the ground at (fb), so it never jumps
     const A = br.amp || 1, hb = BR2.hf((br.fb || 0) / A); return br.L * Math.max(0, BR2.hf(fAt(t) / A) - hb) / Math.max(1e-6, 1 - hb); }
   const fbAt = t => liftAt(t) > 1e-6 ? S.G.br.fb : fAt(t);   // the base of the next jump: kept while aloft, else Puff's fullness now
-  function sj(br, J0, L, fb) { br.sj = true; br.Js = J0; br.Jt = Math.max(J0, PS.xTop - S.G.cs.xT); br.L = L; br.fb = fb; br.land = false; br.cl = false; br.tL = null; return br; }
+  function sj(br, J0, L, fb) { br.sj = !S.G.fly; br.Jr = 0; br.Js = J0; br.Jt = Math.max(J0, PS.xTop - S.G.cs.xT); br.L = L; br.fb = fb; br.land = false; br.cl = false; br.tL = null; return br; }
   function outS(t, J0, fu) {             // an out starts at t (G.pt = t set): where and when the sheep lands
-    const G = S.G, br = G.br, A = br.amp || 1; if (!br.sj) return; br.Jl = J0; br.fu = fu; br.land = false; br.tL = null;
+    const G = S.G, br = G.br, A = br.amp || 1; if (!br.sj) return;
+    if (br.exp && fu / A < PS.fc && (t >= G.cs.tW || !G.cs.fresh)) { const x0 = wAt(t) + J0, l0 = liftAt(t);   // let go early: the small hop
+      G.fly = {t, x0, l0, tL: t + Math.max(PS.flyMs, (PS.xLand - x0) * PS.flyPx) * S.ts}; br.sj = false; br.Jr = 0; return; }
+    br.Jl = J0; br.fu = fu; br.land = false; br.tL = null;
     const th = Math.max(PS.fl * A, br.fb || 0); br.cl = fu / A >= PS.fc && fu > th; br.rl = 1 - th / fu; br.Jd = Math.max(J0, PS.xLand - G.cs.xT);
     if (!(fu > th)) return;
     br.tL = br.exp ? t + PT.liftTau * Math.log(fu / th) : t + BR2.easeInv(1 - th / fu) * br.o; }
+  function flyAt(t) { const y = S.G.fly, u = clamp((t - y.t) / (y.tL - y.t)); return {x: lerp(y.x0, PS.xLand, ss(u)), lift: y.l0 * (1 - ss(u)) + PS.flyH * Math.sin(Math.PI * u) ** 2}; }
+  function landF(t) {                     // the small hop lands: counted, it trots off, the next sheep walks up (only in the guide: no specials)
+    const G = S.G; G.lv = {id: G.cs.id, kind: S.kind, x: PS.xLand, t}; landed(t, clamp(t / len), S.q, true); G.fly = null;
+    G.cs = {id: G.sid++, x0: PS.xIn0, xT: PS.xWait, tW: t + PS.wDelay * S.ts, fresh: true}; S.kind = 'plain'; S.capT = null; S.sitT = S.goT = null; }
   function landG(t) {                     // the sheep touches down: over the fence (a hop, counted; the next walks up) or back where it rose
     const G = S.G, br = G.br, c = G.cs, x = csX(t), p = clamp(t / len), dr = br.kind === 'drift'; br.land = true;
     if (!br.cl) { G.cs = {id: c.id, x0: x, xT: Math.max(x, PS.xWait), tW: t, fresh: false}; br.Jl = 0; br.Jr = 0; return; }
@@ -385,7 +392,8 @@
     const G = S.G; G.rT = t; G.br.Jr = jAt(t);
     if (S.kind === 'stubborn' && S.goT == null && G.mode === 'drift') { G.ph = 'wait'; G.pt = t; S.sitT = t; return; }
     gNext(t); }
-  function gEv(t) {                       // the time of the current phase's next change (or null)
+  function gEv(t) { const e = gEv0(t), y = S.G.fly; return y && (e == null || y.tL <= e) ? y.tL : e; }
+  function gEv0(t) {                      // the time of the current phase's next change (or null)
     const G = S.G, br = G.br;
     switch (G.ph) {
       case 'intro': return G.ie;
@@ -399,6 +407,7 @@
     return null; }
   function gGo(e) {
     const G = S.G, br = G.br, gd = br.kind === 'guide';
+    if (G.fly && e >= G.fly.tL) return landF(e);
     switch (G.ph) {
       case 'intro': return nb(e);
       case 'in': if (br.exp) { G.cap = true; return lift(e); }
@@ -429,7 +438,7 @@
     if (G.ph === 'last' || G.ph === 'stop') { const u = clamp((t - G.pt) / G.LU), v = u / 0.8;   // the last sheep: one soft hop, lands, stops (and curls in the ending)
       main = mk(c.id, S.kind, wAt(t) + G.lJ + (FX + HW + 1 - c.xT - G.lJ) * ss(u), v >= 1 ? 0 : br.L * (v < 0.5 ? sss(2 * v) : 1 - sss(2 * v - 1)), G.ph === 'stop' ? 'stop' : v < 1 ? 'hop' : 'out', 1); }
     else if (t >= c.tW || !c.fresh) { const L = liftAt(t), a = c.fresh ? ss((t - c.tW) / (PS.fadeIn * ts)) : 1;
-      if (a > 0.003) main = mk(c.id, S.kind, csX(t), L, L > 0.05 ? 'hop' : 'in', a); }
+      if (a > 0.003) main = G.fly ? Object.assign(mk(c.id, S.kind, 0, 0, 'hop', a), flyAt(t), {fly: true}) : mk(c.id, S.kind, csX(t), L, L > 0.05 ? 'hop' : 'in', a); }
     return {main, next, act: main}; }
   // the breath's colour (Puff's soft glow): in lilac, the hold warm cream, out a deeper dusk blue; each phase ramps in from the last one
   // over 0.8 s (the out over 1 s), and where the phase's end is known its last 0.8 s bleeds 30% toward the next
@@ -520,7 +529,7 @@
     const curl = clamp((el - (len - T.curlAt * E)) / (T.curlMs * E));
     const wk = (el - S.wobT) / T.wobMs, wob = wk >= 0 && wk < 1 ? T.wob * Math.sin(wk * Math.PI * 2 * T.wobSwings) * (1 - wk) : 0;
     let sheep, next = null, gh = null;
-    if (S.G) { const q = gSheep(el), I = BR2.I(gAt(el)), sv = s => s && s.x > X0 && s.x < X1 ? {x: s.x, y: GY, lift: s.lift, cloud: s.cloud, frame: 0,
+    if (S.G) { const q = gSheep(el), I = BR2.I(gAt(el)), sv = s => s && s.x > X0 && s.x < X1 ? {x: s.x, y: GY, lift: s.lift, fly: !!s.fly, cloud: s.cloud, frame: 0,
         walk: Math.floor(s.x / 4) & 1, phase: S.stop && s === q.main ? 'stop' : s.phase, curl: s === q.main ? curl : 0, wobble: s === q.main ? wob : 0, n: S.n, id: s.id, k: s.kind, act: s === q.act, a: s.a == null ? 1 : s.a} : null;
       sheep = sv(q.main); next = sv(q.next); gh = gView(el, curl); void I; }
     else { const ps = pos(S.c, hopH(p));

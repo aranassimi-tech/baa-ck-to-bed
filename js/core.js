@@ -161,7 +161,8 @@ window.BB = window.BB || {};
       idleF: 0.15, idleMs: 7000,
       col: {in: '#8a86b8', hold: '#e8d2b0', out: '#6f80b4'},   // Puff's glow by phase
       pillow: {x: 65, y: 240, w: 60, h: 22, r: 8, a: 0.7}, cloud: {w: 50, h: 12, a: 0.5},
-      sheep: {xIn0: 26, xWait: 48, xTop: 65, xLand: 84, lift: 18, fl: 0.1, knee: 0.6, fc: 0.45,   // Build 24: one sheep per breath, its lift L * hf(f): up off the ground above f 0.15; over the fence only from f 0.45
+      sheep: {xIn0: 26, xWait: 48, xTop: 65, xLand: 84, lift: 18, fl: 0.1, knee: 0.6, fc: 0.45,   // Build 24: one sheep per breath, its lift L * hf(f): up off the ground above f 0.15; from f 0.45 it clears the fence with him
+        flyMs: 1600, flyPx: 42, flyH: 12,       // let go before f fc: a small hop of its own over the fence (at least flyMs, flyPx ms per px)
         walkMs: 1300, wDelay: 450, fadeIn: 600, introW: 900, fadeAt: 200, fadeMs: 1000, trotV: 0.016, trotT: 600,   // the next walks up from xIn0 (fading in); the landed one trots off, fading
         cloud: {w: 16, h: 5, a: 0.5, inMs: 150, outMs: 800}},
       settle: {n: 3, in1: 4500, out1: 7000}, drift: {in: 4500, out: 7000, in2: 5000, out2: 8000, slowFrom: 0.8},

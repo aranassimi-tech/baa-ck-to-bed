@@ -353,7 +353,7 @@ The Director's stars before playing: C 5, B 4, A 2.
 - **Build 24 (25 Dec 2026), the sheep jump with the breath (the Director's order):** there is one sheep per breath from breath 1, through the settle and the drift, with the same movement all night.
   - In: the sheep runs at the fence and rises as Puff fills. Hold: it floats over the fence, still. Out: it comes down on the far side as he empties, then trots off and fades. Rest: the next sheep walks up and fades in.
   - Its lift is L·hf(f / amp), measured from the fullness it left the ground at, so it moves with Puff when the player presses early, lets go early, holds or taps.
-  - A breath that never got past 45% full brings the sheep down where it is, and the same sheep tries again on the next breath. x only moves forward.
+  - Build 25 (the Director's pick, "Always get over"): a press let go before 45% full still sends its sheep over, in a small hop of its own (1.6 s, 12 px). A press during that hop leaves it to land first. x only moves forward.
   - Each landing over the fence is one hop, counted once. The hop sound plays at the landing, in the drift only. Specials still start only in the drift.
   - Hand-over: Puff no longer sinks through the sheep. He fades in his place over the settle while Puff asleep fades in at sleepSpot.
   - Values are in `TUNE.puff.sheep`.

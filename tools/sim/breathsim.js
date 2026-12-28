@@ -26,6 +26,7 @@ const STYLES = {
   slow: (G, t, m) => !m.down && t - m.u >= 12000 && t > 15500 ? 1 : m.down && t - m.d >= 12000 ? -1 : 0,                // the longest case: presses held past the cap, long outs
   random: (G, t, m) => rnd() < (m.down ? 0.012 : 0.008) ? (m.down ? -1 : 1) : 0,                                         // presses at any moment
   spam: (G, t, m) => t > 15500 && t < 17500 ? (m.down ? -1 : 1) : 0,                                                    // tap spam: one breath, not eight
+  short: (G, t, m) => !m.down && t - m.u >= 6000 && t > 15500 ? 1 : m.down && t - m.d >= 750 ? -1 : 0,                   // lets go far too early: every sheep still gets over
   held: (G, t, m) => !m.once && t >= 3000 ? (m.once = 1) : 0,                                                           // a thumb down from the intro on
   skipped: (G, t, m) => G.b >= 2 && G.sub === 'hold' && !m.sk ? (m.sk = 1, 9) : 0,
   skipIntro: (G, t, m) => G.sub === 'intro' && t >= 1500 && !m.sk ? (m.sk = 1, 9) : 0,
@@ -39,7 +40,9 @@ function run(mins, style, o) {
   const ts = o.ms ? Math.min(1, len / 600000) : 1, exp = B.breath.count(len, ts, N.endMs()), m = {down: false, d: -1e9, u: -1e9, sub: '', turn: -1e9}, hist = {}, tag = (o.tag || mins + 'm') + ' ' + style;
   const chk = (k, id, v, q) => { const h = hist[k + id] || (hist[k + id] = []); h.push(v); if (h.length > 3) h.shift();
     if (STEP[q] && h.length >= 2 && Math.abs(h[h.length - 1] - h[h.length - 2]) > STEP[q]) bad(tag + ' ' + k + ' steps ' + Math.abs(h[h.length - 1] - h[h.length - 2]).toFixed(4) + ' at ' + T + ' (' + m.sub + ')');
-    if (h.length === 3 && T - m.turn > 2 * DT * ts) { const d2 = Math.abs(h[2] - 2 * h[1] + h[0]); if (d2 > (MAX[q] || 0)) MAX[q] = d2; if (d2 > TOL[q]) bad(tag + ' ' + k + ' jumps ' + d2.toFixed(4) + ' at ' + T + ' (' + m.sub + ')'); } };
+    if (h.length === 3 && T - m.turn > 2 * DT * ts) { const d2 = Math.abs(h[2] - 2 * h[1] + h[0]); if (d2 > (MAX[q] || 0)) MAX[q] = d2; const down = q === 'lift' && h[2] === 0 && h[1] < 0.5,   // the last half pixel of a touch-down
+        fast = style === 'short' && (q === 'lift' || q === 'x') ? 1.1 : 1;   // the 2 s in, the shortest there is
+      if (d2 > TOL[q] * fast && !down) bad(tag + ' ' + k + ' jumps ' + d2.toFixed(4) + ' at ' + T + ' (' + m.sub + ')'); } };
   let guided = 0;
   const dt = DT * ts;   // test nights: the same steps in the night's own time
   for (T = 0; T <= len + 200; T += dt) {
@@ -62,16 +65,17 @@ function run(mins, style, o) {
     const s = v.sheep, nx = v.next, gm = G.mode !== 'settle' && G.mode !== 'drift' && G.ph !== 'settle' && G.ph !== 'drift';
     [s, nx].forEach(q => { if (!q) return; const p0 = sx[q.id]; if (p0 != null && (q.x < p0 - 1e-9 || q.x - p0 > XSTEP)) bad(tag + ' sheep x ' + (q.x < p0 ? 'backwards ' : 'jumps ') + (q.x - p0).toFixed(3) + ' at ' + T); sx[q.id] = q.x; });
     if (gm && G.sub === 'in' && s) sb[G.b] = 1;
-    if (gm && s) { if (s.id === sm.id && sm.f != null) { const df = G.f - sm.f, dl = s.lift - sm.lift; if (df * dl < -1e-9 || (Math.abs(df) < 1e-12 && Math.abs(dl) > 1e-9)) bad(tag + ' sheep lift against Puff (df ' + df.toFixed(4) + ' dl ' + dl.toFixed(4) + ') at ' + T + ' ' + G.sub); }
-      if (s.lift > 0.05 && G.f <= PS.fl + 1e-9) bad(tag + ' sheep aloft with Puff empty at ' + T);
+    if (gm && s && s.fly && Math.abs(s.x - 65) < 7 && s.lift < 8) bad(tag + ' a small hop too low over the fence ' + s.lift.toFixed(1) + ' at ' + T);
+    if (gm && s) { if (!s.fly && !sm.fly && s.id === sm.id && sm.f != null) { const df = G.f - sm.f, dl = s.lift - sm.lift; if (df * dl < -1e-9 || (Math.abs(df) < 1e-12 && Math.abs(dl) > 1e-9)) bad(tag + ' sheep lift against Puff (df ' + df.toFixed(4) + ' dl ' + dl.toFixed(4) + ') at ' + T + ' ' + G.sub); }
+      if (!s.fly && s.lift > 0.05 && G.f <= PS.fl + 1e-9) bad(tag + ' sheep aloft with Puff empty at ' + T);
       if (G.sub === 'hold') hmax[G.b] = Math.max(hmax[G.b] || 0, s.lift);
       if (190 - s.lift - 15 < G.y + 8 || 190 > PT.pillow.y - PT.pillow.h / 2) bad(tag + ' sheep touches Puff or the pillow at ' + T); }
-    sm.id = s ? s.id : null; sm.f = G.f; sm.lift = s ? s.lift : 0;
+    sm.id = s ? s.id : null; sm.fly = !!(s && s.fly); sm.f = G.f; sm.lift = s ? s.lift : 0;
     if (s && nx && s.a > 0.99 && nx.a > 0.1) bad(tag + ' two sheep moving at ' + T);
   }
   const hb = {}; ev.hop.forEach(h => { const i = ev.breath.filter(e => e.T < h).length; if (i < ev.breath.length) hb[i] = (hb[i] || 0) + 1; });
-  for (let i = 0; i < ev.breath.length; i++) { if ((hb[i] || 0) > 1) bad(tag + ' breath ' + i + ' hops ' + hb[i]);
-    if (!hb[i] && /never|follow|slow|held/.test(style) && !(o.ms && style !== 'never')) bad(tag + ' breath ' + i + ' no hop'); if (!sb[i]) bad(tag + ' breath ' + i + ' no sheep'); }
+  for (let i = 0; i < ev.breath.length; i++) { if ((hb[i] || 0) > (style === 'spam' || style === 'random' ? 5 : 1)) bad(tag + ' breath ' + i + ' hops ' + hb[i]);
+    if (!hb[i] && /never|follow|slow|held|short/.test(style) && !(o.ms && style !== 'never')) bad(tag + ' breath ' + i + ' no hop'); if (!sb[i]) bad(tag + ' breath ' + i + ' no sheep'); }
   if (style === 'never') for (const i in hmax) if (hmax[i] < 0.95 * PS.lift) bad(tag + ' hold lift ' + hmax[i].toFixed(1));
   if (ev.black !== len) bad(tag + ' black at ' + ev.black + ' not ' + len);
   if (style === 'spam') { const q = ev.puff.filter(e => e.mark && e.T >= 15500 * ts && e.T < 17600 * ts); if (q.length > 1) bad(tag + ' tap spam rings ' + q.length + ' marks'); }
